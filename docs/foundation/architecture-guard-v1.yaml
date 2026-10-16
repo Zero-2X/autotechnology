@@ -140,5 +140,6 @@ table_owners:
   media_asset_lineage_edges: media
   media_asset_lineage_checks: media
   media_asset_lineage_commands: media
+  publish_receipts: platforms
 smoke_command: py -3.12 scripts/smoke_foundation.py
 smoke_checks: [architecture, api_liveness, tenant_isolation]

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from adapters.xiaohongshu.browser import BrowserPreparationError, ImageNote, XiaohongshuDraftPreparer
+from adapters.xiaohongshu.browser import BrowserPreparationError, ImageNote, PublishSubmissionUnknown, XiaohongshuDraftPreparer
 
 
 class Control:
@@ -29,6 +29,7 @@ class PublishButton:
     async def count(self): return 1
     async def is_visible(self): return True
     async def is_enabled(self): return True
+    async def inner_text(self): return '发布'
     async def click(self): self.clicked = True
 
 
@@ -86,7 +87,25 @@ def test_publish_submission_is_explicit_and_not_marked_published():
     page = PublishPage()
     result = asyncio.run(XiaohongshuDraftPreparer().submit_publish(page=page))
     assert result == {
-        'status': 'publish_submitted', 'platform_post_id': None,
-        'published': False, 'requires_requery': True,
+        'status': 'submitted_unknown', 'platform_post_id': None,
+        'published': False, 'requires_requery': True, 'success_signal': False,
     }
     assert getattr(page.button, 'clicked', False) is True
+
+
+def test_publish_submission_rejects_nonexact_action():
+    page = PublishPage()
+    async def wrong_label(): return '定时发布'
+    page.button.inner_text = wrong_label
+    with pytest.raises(BrowserPreparationError, match='PUBLISH_BUTTON_AMBIGUOUS'):
+        asyncio.run(XiaohongshuDraftPreparer().submit_publish(page=page))
+    assert not getattr(page.button, 'clicked', False)
+
+
+def test_publish_click_error_is_result_unknown():
+    page = PublishPage()
+    async def click_error():
+        raise RuntimeError('page closed after click')
+    page.button.click = click_error
+    with pytest.raises(PublishSubmissionUnknown, match='PUBLISH_CLICK_OUTCOME_UNKNOWN'):
+        asyncio.run(XiaohongshuDraftPreparer().submit_publish(page=page))

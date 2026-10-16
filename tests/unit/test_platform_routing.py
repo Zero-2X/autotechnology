@@ -7,11 +7,11 @@ def test_xhs_stays_manual_even_when_browser_session_is_ready():
     assert route.reason == "platform action has no registered adapter"
 
 
-def test_unregistered_platform_does_not_claim_api_support():
+def test_youtube_uses_registered_api_when_account_approval_is_present():
     route = resolve_delivery_route(profile=profile_for("YouTube"), action="publish",
                                    api_authorized=True, browser_session_ready=True)
-    assert route.mode == "manual_export"
-    assert route.reason == "platform action has no registered adapter"
+    assert route.mode == "authorized_api"
+    assert route.reason == "approved account capability"
 
 
 def test_registered_api_capability_uses_approved_api_first():
@@ -39,4 +39,12 @@ def test_catalog_separates_official_surface_from_current_adapter():
     assert catalog["小红书"]["official_api_actions"] == []
     assert catalog["小红书"]["current_adapter_actions"] == []
     assert "publish" in catalog["YouTube"]["official_api_actions"]
-    assert catalog["YouTube"]["current_adapter_actions"] == []
+    assert catalog["YouTube"]["current_adapter_actions"] == ["publish"]
+    assert catalog["TikTok"]["current_adapter_actions"] == ["publish"]
+    assert "publish" in catalog["抖音"]["official_api_actions"]
+    assert catalog["抖音"]["current_adapter_actions"] == ["publish"]
+
+
+def test_douyin_uses_registered_api_when_account_approval_is_present():
+    route = resolve_delivery_route(profile=profile_for("抖音"), action="publish", api_authorized=True)
+    assert route.mode == "authorized_api"

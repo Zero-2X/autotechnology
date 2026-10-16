@@ -16,6 +16,16 @@ def test_model_config_is_redacted(monkeypatch):
     assert "secret" not in json.dumps(result)
 
 
+def test_model_key_never_selects_credential_destination_implicitly(monkeypatch):
+    monkeypatch.delenv("MODEL_PROVIDER", raising=False)
+    monkeypatch.delenv("MODEL_BASE_URL", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "secret")
+    result = model_config()
+    assert result["configured"] is False
+    assert result["provider"] == "未配置"
+    assert result["base_url"] == ""
+
+
 def test_generate_structured_uses_configured_responses(monkeypatch):
     monkeypatch.setenv("MODEL_PROVIDER", "zpproxy")
     monkeypatch.setenv("OPENAI_API_KEY", "secret")

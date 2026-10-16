@@ -120,6 +120,47 @@ def test_prepared_draft_uses_dashboard_terminal_status(monkeypatch, tmp_path):
     assert result["published"] is False
 
 
+def test_auto_publish_submits_only_after_preparation_and_waits_for_requery(monkeypatch, tmp_path):
+    image = tmp_path / "cover.png"
+    image.write_bytes(b"cover")
+    job_path = tmp_path / "job.json"
+    job_path.write_text(json.dumps({
+        "account_key": "account-1", "title": "标题", "body": "正文",
+        "hashtags": [], "cover_path": str(image),
+    }), encoding="utf-8")
+    calls = []
+
+    class Preparer:
+        async def prepare(self, **kwargs):
+            calls.append("prepare")
+            return {"status": "awaiting_operator_review", "published": False}
+
+        async def submit_publish(self, **kwargs):
+            calls.append("submit")
+            return {"status": "publish_submitted", "published": False, "requires_requery": True}
+
+    async def no_op(_page):
+        return None
+
+    async def current_url(page):
+        return page.url
+
+    monkeypatch.setattr(module, "select_image_note", no_op)
+    monkeypatch.setattr(module, "session_url", current_url)
+    monkeypatch.setattr(module, "XiaohongshuDraftPreparer", Preparer)
+    status = asyncio.run(module.prepare_publish(Page(), tmp_path, "account-1", str(job_path), "xhs-auto", True))
+
+    assert calls == ["prepare", "submit"]
+    assert status == "publish_submitted"
+    launch = json.loads((tmp_path / ".local" / "xhs-launches" / "xhs-auto.json").read_text(encoding="utf-8"))
+    assert launch["publish_submitted"] is True
+    assert launch["published"] is False
+    assert launch["requires_requery"] is True
+    assert launch["platform_post_id"] is None
+    result = json.loads(job_path.with_name("result.json").read_text(encoding="utf-8"))
+    assert result["published"] is False and result["requires_requery"] is True
+
+
 def test_queued_publish_preserves_unsaved_creator_editor(monkeypatch, tmp_path):
     job_path = tmp_path / "job.json"
     job_path.write_text(json.dumps({"account_key": "account-1"}), encoding="utf-8")

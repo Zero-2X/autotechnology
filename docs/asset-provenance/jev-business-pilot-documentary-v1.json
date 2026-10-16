@@ -1,0 +1,22 @@
+{
+  "asset_id": "jev-business-pilot-documentary-v1",
+  "file": "jev-business-pilot-documentary-v1.png",
+  "source": "codex_builtin_imagegen",
+  "model_confirmed": false,
+  "model": "unconfirmed",
+  "platforms": [
+    "小红书",
+    "抖音",
+    "YouTube",
+    "TikTok",
+    "X",
+    "LinkedIn"
+  ],
+  "alt": "Jev 企业场景示意：先做小范围验证",
+  "visual_style": "documentary",
+  "original_path": "C:/Users/XC/.codex/generated_images/01a0d3ef-8017-7fb2-9928-c60cd74566f1/exec-657ab221-742d-4a5f-ba8b-6ebbccda16f9.png",
+  "image_prompt": "Original editorial illustration of hypothetical Jev decision routing; documentary; no brand UI, no real deployment claims.",
+  "image_sha256": "5fd4ee328ef0145abfde19a21241ea9a7023a3bc2694c62ed379dd6df1a60131",
+  "visually_inspected": true,
+  "inspection": "Readable, uncluttered metaphor. Staged illustration, not a product screenshot or evidence of a customer deployment."
+}

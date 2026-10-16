@@ -1,0 +1,77 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Jev · 这一笔先别付</title>
+<style>body{margin:0;background:#17292d;display:grid;place-items:center;height:100vh}canvas{height:100vh;max-width:100vw;object-fit:contain}</style><canvas width="1080" height="1920"></canvas>
+<script>
+window.MOTION_VIDEO={width:1080,height:1920,fps:30,duration_seconds:45,title:'Jev · 这一笔先别付',captions:['AI 说通过，这笔钱就该付吗？','你给出选项，Jev 返回一个选择。','格式正确，也可能作出错误判断。','材料不全时，用业务规则先拦下来。','补齐信息，再由人确认。','接入之前，先试最容易分错的单据。'],source_urls:['https://docs.typesafe.ai/introduction'],usage_note:'虚构报销单及业务流程的概念动画，非产品实录或实测。代码原生连续镜头，无音轨。'};
+const c=document.querySelector('canvas').getContext('2d'),P={paper:'#f5f0e2',ink:'#173037',mint:'#cbecad',amber:'#efac63',white:'#f5f4ec',muted:'#91a7a6',red:'#c96b54'};
+const clamp=v=>Math.max(0,Math.min(1,v)),smooth=v=>{v=clamp(v);return v*v*(3-2*v)},mix=(a,b,t)=>a+(b-a)*t;
+function rgb(a,b,p){return '#'+[0,1,2].map(i=>Math.round(mix(parseInt(a.slice(1+i*2,3+i*2),16),parseInt(b.slice(1+i*2,3+i*2),16),p)).toString(16).padStart(2,'0')).join('')}
+function box(x,y,w,h,fill,r=20,stroke){c.beginPath();c.roundRect(x,y,w,h,r);if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.lineWidth=3;c.stroke()}}
+function txt(s,x,y,size=40,color=P.ink,weight=600,align='left'){c.font=`${weight} ${size}px "Microsoft YaHei",sans-serif`;c.textBaseline='top';c.textAlign=align;c.fillStyle=color;c.fillText(s,x,y)}
+function line(a,b,color,width=3){c.beginPath();c.moveTo(...a);c.lineTo(...b);c.lineWidth=width;c.strokeStyle=color;c.lineCap='round';c.stroke()}
+function ring(x,y,r,color,width=4){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.strokeStyle=color;c.lineWidth=width;c.stroke()}
+function alpha(t,a,b,fade=.8){return smooth((t-a)/fade)*smooth((b-t)/fade)}
+function layer(op,fn){c.save();c.globalAlpha*=op;fn();c.restore()}
+function tag(s,x,y,w,bg=P.mint,fg=P.ink){box(x,y,w,58,bg,29);txt(s,x+w/2,y+14,25,fg,600,'center')}
+function stamp(x,y,p=1,scale=1){c.save();c.translate(x,y);c.rotate(-.14);c.scale(scale,scale);c.globalAlpha*=p;box(-100,-45,200,90,null,7,'#32825c');txt('通 过',0,-30,49,'#32825c',700,'center');c.restore()}
+function paper(x,y,s,angle=0,detail=0,approved=1,t=0){c.save();c.translate(x,y);c.rotate(angle);c.scale(s,s);c.shadowColor='#071d2630';c.shadowBlur=35;c.shadowOffsetY=20;box(-220,-285,440,570,P.paper,12);c.shadowColor='transparent';txt('费用报销单',-178,-239,34,P.ink,700);txt('EXPENSE / 024',-178,-185,17,'#708382');line([-178,-143],[178,-143],'#c4cec2',2);txt('¥ 1,280',-178,-110,59,P.ink,700);
+ const rows=[['用途','项目聚餐'],['参与人','—'],['费用说明','—']];rows.forEach(([key,value],i)=>{let yy=10+i*63;txt(key,-178,yy,21,'#718580');txt(value,2,yy,25,value==='—'&&detail>.2?P.red:P.ink,600);if(i&&detail){c.save();c.globalAlpha*=detail;line([0,yy+34],[172,yy+34],P.amber,3);c.restore()}});
+ if(approved)stamp(93,188,approved,.78);txt('虚构单据 · 仅作说明',-178,245,15,'#73877d');c.restore()}
+const keys=[[0,540,970,1.32,-.07],[4.8,540,970,1.32,-.07],[8.5,228,960,.60,0],[12.8,228,960,.60,0],[16.3,765,1000,.88,.045],[20.6,765,1000,.88,.045],[24,540,990,1.47,0],[28.2,540,990,1.47,0],[32,260,830,.52,-.08],[35.4,765,1180,.52,.04],[38,765,1180,.52,.04],[41,540,1040,.64,0],[45,540,1040,.64,0]];
+function pose(t){let a=keys[0],b=a;for(let i=1;i<keys.length;i++){b=keys[i];if(t<=b[0])break;a=b}let p=smooth((t-a[0])/(b[0]-a[0]||1));return a.slice(1).map((v,i)=>mix(v,b[i+1],p))}
+function flow(points,p,color=P.mint){c.beginPath();points.forEach((a,i)=>i?c.lineTo(...a):c.moveTo(...a));c.strokeStyle='#56716e';c.lineWidth=4;c.stroke();const n=points.length-1,q=clamp(p)*n,i=Math.min(n-1,Math.floor(q)),f=q-i,x=mix(points[i][0],points[i+1][0],f),y=mix(points[i][1],points[i+1][1],f);box(x-12,y-12,24,24,color,8)}
+function check(x,y,p,color=P.ink){c.save();c.beginPath();c.moveTo(x-17,y);c.lineTo(x-4,y+13);c.lineTo(x+25,y-22);c.strokeStyle=color;c.lineWidth=7;c.lineCap='round';c.setLineDash([70*p,100]);c.stroke();c.restore()}
+function reviewer(x,y,t){ring(x,y,88,P.mint,4);ring(x,y-20,24,P.mint,5);c.beginPath();c.arc(x,y+60,49,Math.PI,Math.PI*2);c.strokeStyle=P.mint;c.lineWidth=5;c.stroke();txt('人工复核',x,y+122,34,P.white,600,'center');ring(x,y,100+7*Math.sin(t*1.5),'#44605b',2)}
+const subtitles=[
+ [0,4,'AI 说“通过”。','这笔钱，就该付出去吗？'],[4,7,'先别急。','看看这个选择，是怎么来的。'],
+ [7,11,'你先给出可选项。','Jev 返回程序可以使用的选择。'],[11,14,'这一步解决了','“程序怎么接住答案”。'],
+ [14,18,'但答案格式正确，','不等于这笔钱真的该付。'],[18,22,'同样一个“通过”，','可能漏看了一项关键信息。'],
+ [22,26,'用途写了“项目聚餐”。','谁参加？费用说明呢？'],[26,30,'在这个示例里，','材料不全，就先拦住自动付款。'],
+ [30,34,'单据转给人复核。','缺什么，先补什么。'],[34,38,'把判断接进流程时，','也给流程留一个刹车。'],
+ [38,42,'接入 Jev 前，','先拿最容易错分的单据试。'],[42,45,'你最不敢让 AI 直接做的，','是哪一个决定？']];
+window.renderFrame=function(t){
+ let dark=smooth((t-5.8)/2),light=smooth((t-20.5)/2.2)*(1-smooth((t-28.4)/2));let bg=rgb('#e8eadf','#183236',dark);bg=rgb(bg,'#eadcc6',light);c.fillStyle=bg;c.fillRect(0,0,1080,1920);
+ const pale=dark>.6&&light<.5,fg=pale?P.white:P.ink,muted=pale?P.muted:'#647a75';
+ txt('JEV',78,105,34,fg,700);txt('这一笔先别付',78,158,23,muted);txt('45 SEC / DECISION STORY',1002,117,18,muted,500,'right');
+ layer(alpha(t,0,7.1,.55),()=>{
+  txt('AI 说“通过”，',78,290,82,P.ink,700);txt('钱就打出去？',78,399,82,P.ink,700);
+  const p=smooth((t-1.3)/1.1);line([100,1420],[980,1420],'#b9c8b7',4);box(100+780*p,1400,40,40,P.ink,20);
+  tag('付款待确认',723,1450,280,P.ink,P.paper);txt('?',886,703,135,P.red,700,'center');
+ });
+ layer(alpha(t,6.8,14.6),()=>{
+  txt('不是写一段话。',78,300,67,P.white,700);txt('是交回一个选择。',78,389,67,P.mint,700);
+  flow([[360,960],[490,960],[550,960]],((t-7)/3)%1);box(450,880,220,160,P.mint,36);txt('Jev',560,917,66,P.ink,700,'center');
+  ['通过','补材料','人工复核'].forEach((s,i)=>{const y=780+i*184;flow([[670,960],[725,960],[725,y],[798,y]],i===0?clamp((t-9)/2):0,i===0?P.mint:'#68817a');box(790,y-62,230,124,i===0?P.mint:'#3b5350',24);txt(s,905,y-22,33,i===0?P.ink:P.white,600,'center')});
+  tag('预设选项',770,1310,250,'#344e48',P.white);
+ });
+ layer(alpha(t,14,22.5),()=>{
+  txt('两件事，分开看。',78,295,75,P.white,700);line([540,630],[540,1410],'#5a726a',2);
+  txt('格式正确',280,655,42,P.mint,600,'center');txt('依据充分？',795,655,42,P.amber,600,'center');
+  box(78,840,410,330,'#294940',25);txt('choice',112,886,30,P.muted,500);txt('“通过”',280,954,70,P.mint,700,'center');check(280,1092,smooth((t-14.8)/1));
+  txt('≠',540,1370,106,P.amber,500,'center');
+ });
+ layer(alpha(t,21.8,30.6),()=>{
+  txt('放大看一眼。',78,290,82,P.ink,700);txt('少了什么？',78,398,60,'#8b6044',600);
+ });
+ layer(alpha(t,29.8,38.7),()=>{
+  txt('让单据继续流转。',78,290,70,P.white,700);txt('让付款先停一下。',78,385,70,P.mint,700);
+  flow([[260,1000],[260,1190],[565,1190],[765,1190]],clamp((t-31)/4),P.amber);
+  reviewer(765,825,t);line([765,925],[765,1015],P.mint,3);
+  box(76,1340,930,102,'#36514a',24);txt('补齐材料 → 核对 → 再决定',540,1372,37,P.white,600,'center');
+  tag('自动付款暂停',75,670,340,P.amber);
+ });
+ layer(alpha(t,38,46),()=>{
+  txt('别只测顺利的样本。',78,290,71,P.white,700);txt('先试最难分的。',78,388,82,P.mint,700);
+  const p=smooth((t-38.6)/1.2);paper(mix(540,210,p),1110,.5,-.17,0,1,t);paper(mix(540,870,p),1110,.5,.17,1,0,t);
+  tag('正常单据',91,1365,250,'#36514a',P.white);tag('模糊单据',738,1365,250,P.amber);tag('边界样本',412,1365,250,P.mint);
+ });
+ const [x,y,s,a]=pose(t);const approved=t<1.8?smooth((t-.8)/.7):1;paper(x,y+Math.sin(t*1.3)*3,s,a,smooth((t-20)/2),approved,t);
+ layer(alpha(t,23,29.8),()=>{
+  const yy=1000+Math.sin((t-23)*1.1)*105;line([210,yy],[870,yy],'#c67d3b',2);box(686,1208,318,82,P.ink,15);txt('材料还没齐',845,1232,33,P.paper,600,'center');
+ });
+ const sub=subtitles.find(s=>t>=s[0]&&t<s[1])||subtitles.at(-1),op=smooth((t-sub[0])/.25)*smooth((sub[1]-t)/.25);
+ layer(op,()=>{sub.slice(2).forEach((s,i)=>txt(s,540,1570+i*59,40,fg,500,'center'))});
+ line([78,1780],[1002,1780],pale?'#3b5550':'#bdc8b6',3);line([78,1780],[78+924*clamp(t/45),1780],pale?P.mint:P.ink,4);
+ txt('虚构单据与流程 · 非 Jev 产品实录',78,1820,20,muted,500);txt('来源：docs.typesafe.ai/introduction',78,1854,18,muted,500);
+};
+let start;function tick(ms){start??=ms;renderFrame(((ms-start)/1000)%45);requestAnimationFrame(tick)}if(!new URLSearchParams(location.search).has('export'))requestAnimationFrame(tick);else renderFrame(0);
+</script></html>

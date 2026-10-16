@@ -19,16 +19,53 @@ def session_dir(account_key: str, root: Path | None = None) -> Path:
     return base / account_key
 
 
-def write_session_status(account_key: str, *, url: str, root: Path | None = None) -> dict[str, Any]:
+def write_session_status(
+    account_key: str,
+    *,
+    url: str,
+    root: Path | None = None,
+    publish_performed: bool | None = None,
+    last_publish_job_id: str | None = None,
+    last_publish_status: str | None = None,
+) -> dict[str, Any]:
+    """Persist a redacted session marker without erasing publish evidence.
+
+    The runner refreshes the login marker every few seconds.  Previously each
+    refresh reset ``publish_performed`` to ``False`` immediately after the
+    publish click, which made a successful browser submission look as though
+    it had never happened.  Keep the small, non-secret publish marker across
+    refreshes and let publish code update it explicitly.
+    """
+    directory = session_dir(account_key, root)
+    path = directory / 'session.json'
+    previous: dict[str, Any] = {}
+    if path.exists():
+        try:
+            raw = json.loads(path.read_text(encoding='utf-8'))
+            if isinstance(raw, dict):
+                previous = raw
+        except (OSError, json.JSONDecodeError):
+            previous = {}
     payload = {
         'account_key': account_key,
         'url': url,
         'connected_at': datetime.now(timezone.utc).isoformat(),
-        'publish_performed': False,
+        'publish_performed': (
+            bool(publish_performed)
+            if publish_performed is not None
+            else bool(previous.get('publish_performed', False))
+        ),
     }
-    directory = session_dir(account_key, root)
+    for key in ('last_publish_job_id', 'last_publish_status', 'last_publish_at'):
+        if key in previous and previous[key] not in (None, ''):
+            payload[key] = previous[key]
+    if last_publish_job_id is not None:
+        payload['last_publish_job_id'] = str(last_publish_job_id)
+    if last_publish_status is not None:
+        payload['last_publish_status'] = str(last_publish_status)
+        payload['last_publish_at'] = payload['connected_at']
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / 'session.json').write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding='utf-8')
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding='utf-8')
     return payload
 
 

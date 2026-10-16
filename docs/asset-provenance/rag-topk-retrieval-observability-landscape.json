@@ -1,0 +1,16 @@
+{
+  "asset_id": "rag-topk-retrieval-observability-landscape",
+  "source": "codex_builtin_imagegen",
+  "model_confirmed": false,
+  "preferred_model": "gpt-image-2.5-flare",
+  "generated_source": "$CODEX_HOME/generated_images/01a0d3ef-8017-7fb2-9928-c60cd74566f1/exec-1e20f5f2-aca2-438c-a5c6-6577b7f441a3.png",
+  "source_path": "apps/web-console/src/assets/rag-topk-retrieval-observability-landscape.png",
+  "sha256": "6fb1fb9b7f6716a3344864e0f1fd5f5b0ca8c53abf684f7d2d6fd68f2ea5cd69",
+  "width": 1536,
+  "height": 1024,
+  "mime_type": "image/png",
+  "prompt": "Create a high-quality editorial illustration for a technical engineering article about RAG retrieval failure analysis. Show a clean dark-blue observability workspace with a query card, ranked document cards where an evidence card sits at rank 6, a top-k threshold line moving from 5 to 10, a subtle latency gauge, and a branching evidence trace. Professional restrained navy, cyan, teal and amber palette, realistic 3D editorial infographic feel, clear negative space for optional later cropping, no words, no letters, no logos, no watermarks, no UI screenshots, no copied artwork.",
+  "inspected": true,
+  "import_status": "workspace_asset_ready",
+  "created_at": "2026-10-02T04:59:32Z"
+}

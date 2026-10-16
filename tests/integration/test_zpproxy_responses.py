@@ -33,6 +33,28 @@ def test_proxy_payload_parsing_and_deduplication(monkeypatch):
     assert first.output == 'draft' and first.input_tokens == 12 and len(calls) == 1
 
 
+def test_explicit_provider_transport_ignores_ambient_proxy(monkeypatch):
+    captured = {}
+
+    def handle(request):
+        captured.update({"url": str(request.url), "headers": dict(request.headers)})
+        return httpx.Response(200, json=completed('{"ok":true}'))
+
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")
+    provider = ResponsesProvider(
+        base_url="https://proxy.example/v1",
+        api_key="test-secret",
+        transport=httpx.MockTransport(handle),
+    )
+    result = provider(
+        messages=[{"role": "user", "content": "test"}],
+        model="test",
+        response_schema={"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]},
+    )
+    assert result["output"] == {"ok": True}
+    assert captured["url"] == "https://proxy.example/v1/responses"
+
+
 @pytest.mark.parametrize('status', [302, 401, 429, 500])
 def test_errors_do_not_expose_body_or_credentials(status):
     provider = ResponsesProvider(base_url='https://proxy.example/v1', api_key='test-secret',
@@ -56,3 +78,12 @@ def test_credential_destination_requires_explicit_selection(monkeypatch):
     monkeypatch.delenv('MODEL_PROVIDER', raising=False)
     with pytest.raises(ValueError, match='explicitly'):
         zpproxy_adapter()
+
+
+def test_provider_timeout_has_a_safe_distinct_error_code():
+    def timeout(request):
+        raise httpx.ReadTimeout('private transport context',request=request)
+    provider=ResponsesProvider(base_url='https://proxy.example/v1',api_key='test-secret',transport=httpx.MockTransport(timeout))
+    with pytest.raises(ModelError) as error:provider(messages=[],model='test')
+    assert error.value.code=='MODEL_TIMEOUT' and error.value.retryable
+    assert 'private' not in str(error.value) and 'test-secret' not in str(error.value)

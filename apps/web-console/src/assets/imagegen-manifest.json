@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "asset_id": "rag-evaluation-field-note-landscape",
+      "file": "rag-evaluation-field-note-landscape.png",
+      "source": "codex_builtin_imagegen",
+      "model_confirmed": false,
+      "preferred_model": "gpt-image-2.5-flare",
+      "platforms": [
+        "YouTube",
+        "X",
+        "LinkedIn"
+      ],
+      "alt": "RAG retrieval and evaluation pipeline with document cards, failure paths, and metrics",
+      "image_prompt": "Create a high-quality editorial cover image for a technical engineering field note about evaluating Retrieval-Augmented Generation (RAG). Landscape 16:9 composition suitable for YouTube, X, and LinkedIn. Show an abstract but concrete visual metaphor: a clean retrieval pipeline with document cards, a magnifying lens, a few highlighted failure paths, and a measured evaluation board. Sophisticated navy, cobalt, teal, and warm amber palette; crisp studio lighting; premium editorial technology magazine aesthetic; generous negative space for later cropping; no words, no letters, no logos, no watermarks, no UI screenshot, no copied artwork."
+    },
+    {
+      "asset_id": "rag-retrieval-traceability-portrait",
+      "file": "rag-retrieval-traceability-portrait.png",
+      "source": "codex_builtin_imagegen",
+      "model_confirmed": false,
+      "preferred_model": "gpt-image-2.5-flare",
+      "platforms": [
+        "小红书",
+        "抖音",
+        "TikTok"
+      ],
+      "alt": "RAG knowledge traceability diagnosis with evidence cards, failure branch, and inspection path",
+      "image_prompt": "Use case: scientific-educational\nAsset type: vertical editorial cover for a Chinese AI engineering content workspace\nPrimary request: a premium editorial illustration about diagnosing failures in a retrieval-augmented generation system\nScene/backdrop: a dark navy technical workspace with a clean diagnostic path flowing from a user question to document retrieval, ranked evidence cards, context assembly, and a final answer checkpoint\nSubject: abstract document cards, search nodes, a highlighted failure branch, and a small magnifying-glass inspection cue; make the visual communicate investigation and traceability without readable text\nStyle/medium: polished modern editorial 3D illustration with restrained glassmorphism, crisp geometric forms, subtle grain, and realistic soft lighting\nComposition/framing: portrait 4:5 composition, strong central flow, clear negative space near the upper third for a title overlay, balanced visual weight, no cropped major objects\nLighting/mood: calm, analytical, premium, focused; cool blue with a small coral warning accent\nColor palette: deep navy, cobalt blue, ice blue, muted teal, restrained coral accent\nMaterials/textures: translucent glass cards, matte paper document layers, subtle glow, fine grain\nText (verbatim): \"\"\nConstraints: no readable text, no logos, no brand marks, no watermark, no UI screenshot, suitable for a Chinese social content cover\nAvoid: clutter, random letters, fake labels, excessive neon, people, hands, photorealistic faces"
+    },
+    {
+      "asset_id": "rag-topk-retrieval-observability-landscape",
+      "file": "rag-topk-retrieval-observability-landscape.png",
+      "source": "codex_builtin_imagegen",
+      "model_confirmed": false,
+      "preferred_model": "gpt-image-2.5-flare",
+      "platforms": [
+        "YouTube",
+        "X",
+        "LinkedIn"
+      ],
+      "alt": "RAG retrieval failure analysis with a rank-six evidence card, top-k threshold and latency gauge",
+      "image_prompt": "Create a high-quality editorial illustration for a technical engineering article about RAG retrieval failure analysis. Show a clean dark-blue observability workspace with a query card, ranked document cards where an evidence card sits at rank 6, a top-k threshold line moving from 5 to 10, a subtle latency gauge, and a branching evidence trace. Professional restrained navy, cyan, teal and amber palette, realistic 3D editorial infographic feel, clear negative space for optional later cropping, no words, no letters, no logos, no watermarks, no UI screenshots, no copied artwork."
+    },
+    {
+      "asset_id": "jev-decision-cover",
+      "file": "jev-decision-cover.png",
+      "source": "codex_builtin_imagegen",
+      "model_confirmed": false,
+      "platforms": [
+        "小红书",
+        "抖音"
+      ],
+      "alt": "Jev 结构化决策模型介绍",
+      "image_prompt": "Jev：让 AI 做选择。输入状态 → 结构化判断 → 程序执行。格式可靠 ≠ 判断永远正确。技术介绍 · 非实测结论。",
+      "original_path": "C:\\Users\\XC\\.codex\\generated_images\\01a0d3ef-8017-7fb2-9928-c60cd74566f1\\exec-f01f197c-4ed5-4699-b5bb-8610716b801b.png"
+    },
+    {
+      "asset_id": "jev-routing-comic-portrait-v1",
+      "file": "jev-routing-comic-portrait-v1.png",
+      "source": "codex_builtin_imagegen",
+      "model_confirmed": false,
+      "model": "unconfirmed",
+      "platforms": [
+        "小红书",
+        "抖音",
+        "YouTube",
+        "TikTok",
+        "X",
+        "LinkedIn"
+      ],
+      "alt": "Jev 场景漫画：整齐分类，仍需人工判断",
+      "visual_style": "comic",
+      "original_path": "C:/Users/XC/.codex/generated_images/01a0d3ef-8017-7fb2-9928-c60cd74566f1/exec-5c7775e0-e8c1-4948-913a-5be268a0978a.png",
+      "image_prompt": "Original editorial illustration of hypothetical Jev decision routing; comic; no brand UI, no real deployment claims.",
+      "title": "Jev · 情景漫画"
+    },
+    {
+      "asset_id": "jev-type-vs-decision-paper-v1",
+      "file": "jev-type-vs-decision-paper-v1.png",
+      "source": "codex_builtin_imagegen",
+      "model_confirmed": false,
+      "model": "unconfirmed",
+      "platforms": [
+        "小红书",
+        "抖音",
+        "YouTube",
+        "TikTok",
+        "X",
+        "LinkedIn"
+      ],
+      "alt": "Jev 纸艺插画：类型正确不等于决策正确",
+      "visual_style": "paper_cut",
+      "original_path": "C:/Users/XC/.codex/generated_images/01a0d3ef-8017-7fb2-9928-c60cd74566f1/exec-24b8bd36-d809-465f-828c-290e00a8ec98.png",
+      "image_prompt": "Original editorial illustration of hypothetical Jev decision routing; paper_cut; no brand UI, no real deployment claims.",
+      "title": "Jev · 纸艺解释图"
+    },
+    {
+      "asset_id": "jev-business-pilot-documentary-v1",
+      "file": "jev-business-pilot-documentary-v1.png",
+      "source": "codex_builtin_imagegen",
+      "model_confirmed": false,
+      "model": "unconfirmed",
+      "platforms": [
+        "小红书",
+        "抖音",
+        "YouTube",
+        "TikTok",
+        "X",
+        "LinkedIn"
+      ],
+      "alt": "Jev 企业场景示意：先做小范围验证",
+      "visual_style": "documentary",
+      "original_path": "C:/Users/XC/.codex/generated_images/01a0d3ef-8017-7fb2-9928-c60cd74566f1/exec-657ab221-742d-4a5f-ba8b-6ebbccda16f9.png",
+      "image_prompt": "Original editorial illustration of hypothetical Jev decision routing; documentary; no brand UI, no real deployment claims.",
+      "title": "Jev · 企业试点场景"
+    }
+  ]
+}

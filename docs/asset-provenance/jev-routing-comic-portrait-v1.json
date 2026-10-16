@@ -1,0 +1,22 @@
+{
+  "asset_id": "jev-routing-comic-portrait-v1",
+  "file": "jev-routing-comic-portrait-v1.png",
+  "source": "codex_builtin_imagegen",
+  "model_confirmed": false,
+  "model": "unconfirmed",
+  "platforms": [
+    "小红书",
+    "抖音",
+    "YouTube",
+    "TikTok",
+    "X",
+    "LinkedIn"
+  ],
+  "alt": "Jev 场景漫画：整齐分类，仍需人工判断",
+  "visual_style": "comic",
+  "original_path": "C:/Users/XC/.codex/generated_images/01a0d3ef-8017-7fb2-9928-c60cd74566f1/exec-5c7775e0-e8c1-4948-913a-5be268a0978a.png",
+  "image_prompt": "Original editorial illustration of hypothetical Jev decision routing; comic; no brand UI, no real deployment claims.",
+  "image_sha256": "db0b3c81e88b6f5de1b06a9317dea8bf27df089abd2ad4d84cd255c8ff36e2fd",
+  "visually_inspected": true,
+  "inspection": "Readable, uncluttered metaphor. Staged illustration, not a product screenshot or evidence of a customer deployment."
+}

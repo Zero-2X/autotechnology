@@ -12,6 +12,7 @@ from __future__ import annotations
 from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
 import json
+import re
 from pathlib import Path
 from threading import RLock
 from typing import Any, Mapping
@@ -82,6 +83,44 @@ def _clean_policy(value: Mapping[str, Any]) -> dict[str, Any]:
         raise OperationsPolicyError("INVALID_POLICY_LIMIT", "weekly_publish cannot be smaller than daily_publish")
 
     raw_accounts = value.get("accounts", {})
+    manual_platforms = value.get('manual_only_platforms', [])
+    if not isinstance(manual_platforms, list) or any(not isinstance(item, str) for item in manual_platforms):
+        raise OperationsPolicyError('INVALID_POLICY', 'manual_only_platforms must be an array of platform names')
+    controls = value.get('automation_controls', {})
+    if not isinstance(controls, Mapping):
+        raise OperationsPolicyError('INVALID_POLICY', 'automation_controls must be an object')
+    continuous = controls.get('continuous_publish_enabled', False)
+    review_mode = controls.get('review_mode', 'manual')
+    if type(continuous) is not bool or review_mode not in {'manual', 'exceptions'}:
+        raise OperationsPolicyError('INVALID_POLICY', 'invalid continuous publishing settings')
+    windows = controls.get('publish_windows', [])
+    if not isinstance(windows, list) or any(not isinstance(row, str) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d-(?:[01]\d|2[0-3]):[0-5]\d', row) for row in windows):
+        raise OperationsPolicyError('INVALID_POLICY', 'publish_windows must contain HH:MM-HH:MM ranges')
+    interval = controls.get('min_publish_interval_seconds', 0)
+    minimum_score = controls.get('minimum_editorial_score', 0)
+    quality_required = controls.get('quality_required', False)
+    duplicate_check = controls.get('block_duplicate_content', False)
+    if type(interval) is not int or not 0 <= interval <= 604800 or type(minimum_score) is not int or not 0 <= minimum_score <= 100 or type(quality_required) is not bool or type(duplicate_check) is not bool:
+        raise OperationsPolicyError('INVALID_POLICY', 'invalid automation controls')
+    reply_controls = value.get('reply_controls')
+    if reply_controls is not None:
+        if not isinstance(reply_controls, Mapping) or not isinstance(reply_controls.get('accounts', {}), Mapping):
+            raise OperationsPolicyError('INVALID_POLICY', 'reply_controls.accounts must be an object')
+        reply_accounts = {}
+        for key, config in reply_controls.get('accounts', {}).items():
+            if not isinstance(key, str) or not key or not isinstance(config, Mapping) or type(config.get('enabled', False)) is not bool or not isinstance(config.get('content_ids', []), list) or len(config.get('content_ids', [])) > 5 or any(not isinstance(cid, str) or not cid or len(cid) > 250 for cid in config.get('content_ids', [])):
+                raise OperationsPolicyError('INVALID_POLICY', 'invalid comment automation account')
+            reply_accounts[key] = {'enabled': config.get('enabled', False), 'content_ids': list(dict.fromkeys(config.get('content_ids', [])))}
+        daily_reply = _int_limit(reply_controls.get('daily_reply', 10), 'reply_controls.daily_reply')
+        reply_interval = reply_controls.get('min_reply_interval_seconds', 120)
+        poll_interval = reply_controls.get('poll_interval_seconds', 1800)
+        reply_windows = reply_controls.get('reply_windows', [])
+        if not isinstance(reply_windows, list) or any(not isinstance(row, str) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d-(?:[01]\d|2[0-3]):[0-5]\d', row) for row in reply_windows):
+            raise OperationsPolicyError('INVALID_POLICY', 'reply_windows must contain HH:MM-HH:MM ranges')
+        if type(reply_interval) is not int or not 120 <= reply_interval <= 86400 or type(poll_interval) is not int or not 900 <= poll_interval <= 86400:
+            raise OperationsPolicyError('INVALID_POLICY', 'comment polling must be >= 900 seconds and reply interval >= 120 seconds')
+        reply_controls = {'accounts': reply_accounts, 'daily_reply': daily_reply,
+                          'min_reply_interval_seconds': reply_interval, 'poll_interval_seconds': poll_interval, 'reply_windows': reply_windows}
     if not isinstance(raw_accounts, Mapping):
         raise OperationsPolicyError("INVALID_POLICY", "accounts must be an object")
     accounts: dict[str, dict[str, Any]] = {}
@@ -119,8 +158,15 @@ def _clean_policy(value: Mapping[str, Any]) -> dict[str, Any]:
         "allow_browser_submit": allow_browser_submit,
         "allow_browser_reply": allow_browser_reply,
         "accounts": accounts,
+        "manual_only_platforms": list(dict.fromkeys(manual_platforms)),
+        "automation_controls": {'publish_windows': windows, 'min_publish_interval_seconds': interval,
+                                'continuous_publish_enabled': continuous, 'review_mode': review_mode,
+                                'minimum_editorial_score': minimum_score, 'quality_required': quality_required,
+                                'block_duplicate_content': duplicate_check},
         "updated_at": value.get("updated_at"),
     }
+    if reply_controls is not None:
+        result['reply_controls'] = reply_controls
     return result
 
 
@@ -144,11 +190,13 @@ class OperationsPolicyStore:
         self.path = Path(path)
         self._lock = RLock()
         self._policy: dict[str, Any] | None = None
+        self._mtime_ns: int | None = None
 
     def get(self) -> dict[str, Any]:
         with self._lock:
-            if self._policy is not None:
-                return deepcopy(self._policy)
+            mtime_ns = self.path.stat().st_mtime_ns if self.path.exists() else None
+            # A second process can replace this small file within the filesystem's
+            # timestamp resolution. Always read it so pause/limits take effect.
             if self.path.exists():
                 try:
                     loaded = json.loads(self.path.read_text(encoding="utf-8"))
@@ -157,6 +205,7 @@ class OperationsPolicyStore:
                 self._policy = _clean_policy(loaded)
             else:
                 self._policy = default_policy()
+            self._mtime_ns = mtime_ns
             return deepcopy(self._policy)
 
     def replace(self, value: Mapping[str, Any]) -> dict[str, Any]:
@@ -171,6 +220,7 @@ class OperationsPolicyStore:
             except OSError as exc:
                 raise OperationsPolicyError("POLICY_WRITE_FAILED", str(exc)) from exc
             self._policy = deepcopy(policy)
+            self._mtime_ns = self.path.stat().st_mtime_ns
             return deepcopy(policy)
 
     def update_stop(self, *, paused: bool, reason: str = "") -> dict[str, Any]:
@@ -184,8 +234,10 @@ class OperationsPolicyStore:
     def guard(
         self, *, action: str, account_key: str | None = None,
         state: Mapping[str, Any] | None = None, now: datetime | None = None,
+        development_direct_publish: bool = False,
+        content_id: str | None = None,
     ) -> dict[str, Any]:
-        if action not in {"prepare_publish", "publish", "reply"}:
+        if action not in {"prepare_publish", "publish", "publish_api", "reply"}:
             raise OperationsPolicyError("INVALID_POLICY_ACTION", "unsupported operations guard action")
         policy = self.get()
         account = str(account_key or "").strip()
@@ -193,12 +245,18 @@ class OperationsPolicyStore:
         limits = account_policy.get("limits", policy["default_limits"])
         enabled = account_policy.get("enabled", True)
         reasons: list[str] = []
-        if policy["emergency_stop"] and action in {"prepare_publish", "publish", "reply"}:
+        if policy["emergency_stop"] and action in {"prepare_publish", "publish", "publish_api", "reply"}:
             reasons.append(policy["emergency_stop_reason"] or "运营人员已启用紧急停止")
-        if action == "publish" and not policy["allow_browser_submit"]:
+        if action == "publish" and not policy["allow_browser_submit"] and not development_direct_publish:
             reasons.append("网页自动点击发布未启用")
         if action == "reply" and not policy["allow_browser_reply"]:
             reasons.append("网页自动回复未启用")
+        if action == 'reply' and 'reply_controls' in policy:
+            config = policy['reply_controls']['accounts'].get(account, {})
+            if not config.get('enabled'):
+                reasons.append('该账号未开启自动评论回复')
+            if content_id and content_id not in config.get('content_ids', []):
+                reasons.append('该作品未加入自动回复范围')
         if not enabled:
             reasons.append("该账号已在运营规则中停用")
 
@@ -210,6 +268,15 @@ class OperationsPolicyStore:
         except ZoneInfoNotFoundError:  # persisted files are revalidated on read; keep the guard fail-safe
             local_zone = timezone.utc
         current = current.astimezone(local_zone)
+        if action == 'reply':
+            minute = current.hour * 60 + current.minute
+            def allowed_reply_window(window):
+                start, end = window.split('-')
+                begin = int(start[:2])*60+int(start[3:]); finish = int(end[:2])*60+int(end[3:])
+                return begin <= minute < finish if begin < finish else minute >= begin or minute < finish
+            reply_windows = (policy.get('reply_controls') or {}).get('reply_windows', [])
+            if reply_windows and not any(allowed_reply_window(row) for row in reply_windows):
+                reasons.append('当前不在允许的自动回复时段内')
         records: list[Mapping[str, Any]] = []
         account_aliases = {account} if account else set()
         if isinstance(state, Mapping):
@@ -218,7 +285,11 @@ class OperationsPolicyStore:
                 for item in raw_accounts:
                     if not isinstance(item, Mapping):
                         continue
+                    if content_id and str(item.get('id')) == content_id and item.get('status') != 'published':
+                        continue
                     if account and str(item.get("id", "")).strip() == account:
+                        if action in {'prepare_publish', 'publish', 'reply'} and item.get('platform') in policy.get('manual_only_platforms', []):
+                            reasons.append(f"{item['platform']} 当前仅允许人工操作，已关闭浏览器自动发布和自动回复")
                         for field in ("name", "handle"):
                             value = str(item.get(field, "")).strip()
                             if value:
@@ -226,7 +297,15 @@ class OperationsPolicyStore:
             raw_contents = state.get("contents", [])
             if isinstance(raw_contents, list):
                 for item in raw_contents:
-                    if not isinstance(item, Mapping) or item.get("status") != "published":
+                    if not isinstance(item, Mapping):
+                        continue
+                    deliveries = item.get('deliveries') if isinstance(item.get('deliveries'), Mapping) else {}
+                    account_deliveries = [row for row in deliveries.values() if isinstance(row, Mapping) and str(row.get('accountId')) == account and row.get('status') in {'dispatching','verification_required','submitted','outcome_unknown','verified'}]
+                    if account_deliveries:
+                        newest = max(account_deliveries, key=lambda row: str(row.get('submittedAt') or row.get('verifiedAt') or ''))
+                        records.append({**item, 'publishedAt': newest.get('submittedAt') or newest.get('verifiedAt') or item.get('publishedAt')})
+                        continue
+                    if item.get('status') != 'published':
                         continue
                     item_account = str(item.get("accountId") or item.get("account") or "").strip()
                     if account and item_account not in account_aliases:
@@ -249,11 +328,47 @@ class OperationsPolicyStore:
                 day_count += 1
             if local_stamp.date() >= week_start:
                 week_count += 1
-        if action in {"prepare_publish", "publish"}:
+        if action in {"prepare_publish", "publish", "publish_api"}:
             if day_count >= limits["daily_publish"]:
                 reasons.append(f"已达到今日发布上限 {limits['daily_publish']} 条")
             if week_count >= limits["weekly_publish"]:
                 reasons.append(f"已达到本周发布上限 {limits['weekly_publish']} 条")
+        if action in {'publish', 'publish_api'}:
+            controls = policy.get('automation_controls', {})
+            minute = current.hour * 60 + current.minute
+            def in_window(window: str) -> bool:
+                start, end = window.split('-')
+                begin = int(start[:2])*60+int(start[3:]); finish = int(end[:2])*60+int(end[3:])
+                return begin <= minute < finish if begin < finish else minute >= begin or minute < finish
+            if controls.get('publish_windows') and not any(in_window(row) for row in controls['publish_windows']):
+                reasons.append('当前不在允许的自动发布时段内')
+            interval = controls.get('min_publish_interval_seconds', 0)
+            latest = max((stamp for item in records if (stamp := _parse_timestamp(item.get('publishedAt'))) is not None), default=None)
+            if interval and latest and (current - latest).total_seconds() < interval:
+                reasons.append('距离该账号上次提交尚未达到最小发布间隔')
+            if controls.get('quality_required') and content_id:
+                rows = state.get('contents', []) if isinstance(state, Mapping) else []
+                draft = next((row for row in rows if isinstance(row, Mapping) and str(row.get('id')) == content_id), {})
+                quality = draft.get('quality') or {}
+                if not isinstance(quality, Mapping) or not isinstance(quality.get('editorial_score'), (int, float)) or quality.get('editorial_score', 0) < controls.get('minimum_editorial_score', 0) or any(flag in quality.get('risk_flags', []) for flag in ('ai_tone_review','editorial_rewrite_required','source_rights_review','editorial_issues_pending')):
+                    reasons.append('内容尚未通过自动质量检查，请补充来源或改写后再发布')
+            if controls.get('block_duplicate_content') and content_id and isinstance(state, Mapping):
+                contents = state.get('contents', [])
+                draft = next((row for row in contents if isinstance(row, Mapping) and str(row.get('id')) == content_id), {})
+                platform = next((row.get('platform') for row in state.get('accounts', []) if str(row.get('id')) == account), None)
+                def body_for(row: Mapping[str, Any]) -> str:
+                    variants = row.get('variants') if isinstance(row.get('variants'), list) else []
+                    variant = next((v for v in variants if isinstance(v, Mapping) and v.get('platform') == platform), {})
+                    return re.sub(r'[^\w\u4e00-\u9fff]', '', str(variant.get('body') or row.get('body') or '')).lower()
+                body = body_for(draft)
+                for previous in contents:
+                    if not isinstance(previous, Mapping) or str(previous.get('id')) == content_id:
+                        continue
+                    deliveries = previous.get('deliveries') if isinstance(previous.get('deliveries'), Mapping) else {}
+                    delivery = deliveries.get(platform) if isinstance(deliveries.get(platform), Mapping) else {}
+                    if body and delivery.get('status') in {'submitted','outcome_unknown','verified'} and body == body_for(previous):
+                        reasons.append('同平台已有相同正文提交，矩阵账号请针对各自受众改写')
+                        break
         allowed = not reasons
         return {
             "allowed": allowed,

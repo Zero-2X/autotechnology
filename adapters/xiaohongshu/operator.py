@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import base64
+import binascii
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from typing import Any
@@ -16,16 +19,32 @@ except ImportError:  # pragma: no cover - optional on minimal installs
     psutil = None
 
 from adapters.xiaohongshu.session import session_dir
-from modules.media.local_demo_generator import DemoContent, generate_cover_png
 from modules.platforms.routing import profile_for, resolve_delivery_route
 
 
 TARGETS = {"home", "inbox", "publish"}
+_IMAGE_DATA_URI = re.compile(r"^data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$")
 
 
-def experimental_browser_submit_enabled() -> bool:
-    """Return whether the operator explicitly opted into a risky browser click."""
-    return os.getenv("XHS_ALLOW_EXPERIMENTAL_SUBMIT", "").strip().lower() in {"1", "true", "yes"}
+def _write_imported_cover(data_uri: str, queue_dir: Path) -> Path:
+    """Materialize an approved imported image without generating a replacement."""
+    match = _IMAGE_DATA_URI.fullmatch(data_uri)
+    if not match:
+        raise ValueError("小红书发布需要已导入的 JPEG、PNG 或 WebP 配图")
+    try:
+        content = base64.b64decode(match.group(2), validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError("导入的配图不是有效的 base64 图片") from exc
+    signatures = {"jpeg": b"\xff\xd8\xff", "png": b"\x89PNG\r\n\x1a\n", "webp": b"RIFF"}
+    if not content.startswith(signatures[match.group(1)]) or not 0 < len(content) <= 5_000_000:
+        raise ValueError("导入的配图格式或大小无效")
+    if match.group(1) == "webp" and content[8:12] != b"WEBP":
+        raise ValueError("导入的 WebP 配图无效")
+    queue_dir.mkdir(parents=True, exist_ok=True)
+    extension = "jpg" if match.group(1) == "jpeg" else match.group(1)
+    output = queue_dir / f"cover.{extension}"
+    output.write_bytes(content)
+    return output
 
 
 def command_queue_path(account_key: str, root: Path | None = None) -> Path:
@@ -138,10 +157,10 @@ def launch_operator_session(
             hashtags = tuple(str(item).strip() for item in payload.get("hashtags", []) if str(item).strip())
             if not title or not body:
                 raise ValueError("publish preview requires title and body")
-            queue_dir.mkdir(parents=True, exist_ok=True)
-            cover_path = generate_cover_png(DemoContent(title, body, hashtags), queue_dir / "cover.png")
+            cover_path = _write_imported_cover(str(payload.get("cover_data_uri", "")), queue_dir)
             payload = {"job_id": job_id, "account_key": account_key, "title": title,
-                       "body": body, "hashtags": list(hashtags), "cover_path": str(cover_path.resolve())}
+                       "body": body, "hashtags": list(hashtags), "cover_path": str(cover_path.resolve()),
+                       "content_id": str(payload.get('content_id') or '')}
         else:
             message_id = str(payload.get("message_id", "")).strip()
             reply = str(payload.get("reply", "")).strip()
@@ -181,9 +200,9 @@ def launch_operator_session(
         "status": "command_queued" if command_queued else "browser_starting",
         "pid": existing_pid,
         "started_at": datetime.now(timezone.utc).isoformat(),
-        "publishes_automatically": False,
+        "publishes_automatically": bool(auto_publish),
         "auto_publish_requested": bool(auto_publish),
-        "auto_publish_allowed": bool(auto_publish and experimental_browser_submit_enabled()),
+        "auto_publish_allowed": bool(auto_publish),
         "reused_existing": bool(existing_pid),
     }
     if target in {"publish", "inbox"}:
@@ -191,8 +210,15 @@ def launch_operator_session(
             profile=profile_for("小红书"), action=target,
             browser_session_ready=True, prefer_api=False,
         )
-        result["delivery_mode"] = route.mode
-        result["delivery_reason"] = route.reason
+        result["delivery_mode"] = "browser_automation" if auto_publish and target == "publish" else route.mode
+        if auto_publish and target == "publish":
+            result["delivery_reason"] = (
+                "development direct draft queued for browser submit"
+                if os.environ.get("WORKFLOW_DEV_DIRECT_PUBLISH", "").strip().lower() in {"1", "true", "yes"}
+                else "approved draft queued for browser submit"
+            )
+        else:
+            result["delivery_reason"] = route.reason
     launch_dir = project_root / ".local" / "xhs-launches"
     launch_dir.mkdir(parents=True, exist_ok=True)
     launch_status_path(job_id, project_root).write_text(

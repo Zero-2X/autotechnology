@@ -1,0 +1,25 @@
+/* Clear operational states across the account matrix and comment workbench. */
+#nextStepPanel[hidden]{display:none!important}
+.platform-chip[data-connection="paused"]{border-color:#e3c4b5;background:#fff8f3}
+.platform-chip[data-connection="paused"] .platform-chip-state{color:#a56641}
+.platform-chip[data-connection="paused"] .platform-chip-state i{background:#ba815d;box-shadow:0 0 0 3px #f8e8dd}
+.platform-route-state.paused{color:#a56641}
+.platform-route-state.paused:before{background:#ba815d;box-shadow:0 0 0 3px #f8e8dd}
+.platform-route-card:has(.platform-route-state.paused){border-color:#ead9ce;background:#fffbf7}
+.overview-hero{box-shadow:0 8px 24px rgba(31,55,96,.04)}
+.overview-hero-copy h2{line-height:1.4}
+.platform-strip{box-shadow:0 6px 20px rgba(31,55,96,.035)}
+.account-card .row-actions{gap:7px}
+.primary-btn:focus-visible,.ghost-btn:focus-visible,.tiny-btn:focus-visible,.nav-btn:focus-visible{outline:3px solid #91b3ff;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+#view-content #contentGrid .content-card .studio-quality{display:none}
+#view-content #contentGrid .content-card .studio-variant-strip{padding:0 18px;margin:12px 0}
+#view-content #contentGrid .content-card>.row-actions{border:0;padding:0;margin-top:6px!important;margin-bottom:12px!important}
+#contentPerformancePanel table{border-collapse:collapse;font-size:12px;text-align:left}
+#contentPerformancePanel th{padding:10px 12px;background:#f7faff;color:#667b96;font-size:11px;font-weight:700;text-align:left;white-space:nowrap}
+#contentPerformancePanel td{padding:12px;border-top:1px solid #e7eef7;vertical-align:top;line-height:1.6}
+#contentPerformancePanel td:first-child{min-width:180px;max-width:260px}
+#contentPerformancePanel td small{display:block;margin-top:4px;color:#7a8ca5;font-size:10px;line-height:1.5}
+#contentPerformancePanel td:nth-child(3){font-size:18px;font-variant-numeric:tabular-nums;color:#244f8e}
+.workspace-picker-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:560px){.workspace-picker-grid{grid-template-columns:1fr}}

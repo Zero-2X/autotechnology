@@ -2,7 +2,7 @@
 
 Selectors are informed by the supplied xhs_auto repository and need live
 validation. No guessed fallback clicks, cookie rewriting, or publish success
-inferred from clicking a button. This adapter intentionally stops at preview.
+inferred from clicking a button. Submission is reported as pending requery.
 """
 from dataclasses import dataclass
 from hashlib import sha256
@@ -11,10 +11,15 @@ from typing import Any
 from urllib.parse import urlsplit
 import json
 import asyncio
+import re
 
 
 class BrowserPreparationError(RuntimeError):
     pass
+
+
+class PublishSubmissionUnknown(BrowserPreparationError):
+    """The publish click may have reached Xiaohongshu; never retry blindly."""
 
 
 @dataclass(frozen=True)
@@ -56,9 +61,20 @@ class XiaohongshuDraftPreparer:
         # The operator opens the image-note editor. Never guess which tab to click.
         upload = None
         for selector in ('input[type="file"]', '.upload-input'):
-            candidate = page.locator(selector)
-            if await candidate.count() == 1:
-                upload = candidate
+            candidates = page.locator(selector)
+            count = await candidates.count()
+            for index in range(count):
+                candidate = candidates if count == 1 else candidates.nth(index)
+                try:
+                    if selector == 'input[type="file"]' and count == 1:
+                        upload = candidate
+                        break
+                    if not hasattr(candidate, 'is_visible') or await candidate.is_visible():
+                        upload = candidate
+                        break
+                except Exception:
+                    continue
+            if upload is not None:
                 break
         if upload is None:
             raise BrowserPreparationError('IMAGE_UPLOAD_CONTROL_AMBIGUOUS')
@@ -68,6 +84,7 @@ class XiaohongshuDraftPreparer:
         await asyncio.sleep(3)
         title = None
         body = None
+        body_selector = ''
         for _ in range(8):
             for selector in (
                 'input[placeholder*="标题"]',
@@ -81,25 +98,120 @@ class XiaohongshuDraftPreparer:
                     title = candidate
                     break
             for selector in ('.ql-editor', '[data-placeholder="添加正文"]', '#post-textarea',
-                             '.post-content', 'div[contenteditable="true"]', '[role="textbox"]'):
+                             'div[contenteditable="true"]', '[role="textbox"]', '.post-content'):
                 candidate = page.locator(selector)
                 visible = await candidate.is_visible() if hasattr(candidate, 'is_visible') else True
                 if await candidate.count() == 1 and visible:
                     body = candidate
+                    body_selector = selector
                     break
             if title is not None and body is not None:
                 break
             await asyncio.sleep(1)
         if title is None or body is None:
             raise BrowserPreparationError('EDITOR_CONTROL_AMBIGUOUS')
+        # Creator Center can restore an autosaved body after a previous run;
+        # clear the rich editor before filling so a retry cannot append text.
+        try:
+            if hasattr(title, 'click') and hasattr(title, 'press'):
+                await title.click()
+                await title.press('Control+A')
+                await title.press('Backspace')
+            if hasattr(body, 'click') and hasattr(body, 'press'):
+                await body.click()
+                await body.press('Control+A')
+                await body.press('Backspace')
+        except Exception:
+            pass
         await title.fill(note.title)
         await body.fill(note.body)
-        if await title.input_value() != note.title or (await body.inner_text()).strip() != note.body.strip():
-            raise BrowserPreparationError('EDITOR_READBACK_MISMATCH')
+        actual_title = await title.input_value()
+        actual_body = (await body.inner_text()).strip()
+        normalize = lambda value: re.sub(r'\s+', ' ', value.replace('\r\n', '\n').replace('\xa0', ' ')).strip()
+        expected_text = normalize(note.body)
+        actual_text = normalize(actual_body)
+        # The creator editor may append topic suggestions as hashtag tokens
+        # after the text. They are platform UI metadata, so accept them only
+        # when the operator-supplied body remains an exact prefix and every
+        # extra token is a hashtag.
+        body_matches = actual_text == expected_text or (
+            actual_text.startswith(expected_text)
+            and all(token.startswith('#') for token in actual_text[len(expected_text):].strip().split())
+        )
+        if actual_title != note.title or not body_matches:
+            raise BrowserPreparationError(
+                f'EDITOR_READBACK_MISMATCH: selector={body_selector!r}; title={actual_title[:120]!r}; body_prefix={actual_body[:240]!r}'
+            )
         return {'status': 'awaiting_operator_review', 'account_key': note.account_key,
                 'content_hash': fingerprint, 'platform_post_id': None,
                 'published': False, 'images_require_visual_check': True,
                 'account_identity_requires_visual_check': True}
+
+    async def _click_shadow_publish_button(self, *, page: Any) -> bool:
+        """Click a visible publish button exposed only through a shadow root."""
+        try:
+            client = await page.context.new_cdp_session(page)
+            try:
+                document = await client.send("DOM.getDocument", {"depth": -1, "pierce": True})
+                root = document.get("root", {}) if isinstance(document, dict) else {}
+                stack = [root]
+                matches = []
+                while stack:
+                    node = stack.pop()
+                    if not isinstance(node, dict):
+                        continue
+                    attrs = node.get("attributes") if isinstance(node.get("attributes"), list) else []
+                    attr_map = {str(attrs[index]): str(attrs[index + 1]) for index in range(0, len(attrs) - 1, 2)}
+                    node_name = str(node.get("nodeName", "")).upper()
+                    class_name = attr_map.get("class", "")
+                    if node_name == "BUTTON" and ("bg-red" in class_name or "publish" in class_name.lower()):
+                        matches.append(node)
+                    for key in ("children", "shadowRoots", "contentDocument"):
+                        value = node.get(key)
+                        if isinstance(value, list):
+                            stack.extend(value)
+                        elif isinstance(value, dict):
+                            stack.append(value)
+                for node in matches:
+                    node_id = node.get("nodeId")
+                    if not isinstance(node_id, int):
+                        continue
+                    try:
+                        resolved = await client.send('DOM.resolveNode', {'nodeId': node_id})
+                        object_id = (resolved.get('object') or {}).get('objectId')
+                        if not object_id:
+                            continue
+                        label = await client.send('Runtime.callFunctionOn', {
+                            'objectId': object_id,
+                            'functionDeclaration': "function(){return {text:(this.innerText||this.textContent||'').trim(),disabled:!!this.disabled}}",
+                            'returnByValue': True,
+                        })
+                        value = (label.get('result') or {}).get('value') or {}
+                        if value.get('text') != '发布' or value.get('disabled'):
+                            continue
+                        box = await client.send("DOM.getBoxModel", {"nodeId": node_id})
+                        quad = (box.get("model") or {}).get("content") if isinstance(box, dict) else None
+                        if not isinstance(quad, list) or len(quad) < 8:
+                            continue
+                        xs, ys = quad[0::2], quad[1::2]
+                        if max(xs) <= min(xs) or max(ys) <= min(ys):
+                            continue
+                        try:
+                            await page.mouse.click((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
+                        except Exception as exc:
+                            raise PublishSubmissionUnknown("PUBLISH_CLICK_OUTCOME_UNKNOWN") from exc
+                        return True
+                    except PublishSubmissionUnknown:
+                        raise
+                    except Exception:
+                        continue
+            finally:
+                await client.detach()
+        except PublishSubmissionUnknown:
+            raise
+        except Exception:
+            return False
+        return False
 
     async def submit_publish(self, *, page: Any) -> dict[str, Any]:
         """Click the explicit platform publish button and leave result for recheck."""
@@ -107,28 +219,58 @@ class XiaohongshuDraftPreparer:
         if url.hostname != 'creator.xiaohongshu.com' or url.scheme != 'https' or 'publish' not in url.path:
             raise BrowserPreparationError('OPEN_CREATOR_PUBLISH_PAGE')
         selectors = (
-            'button:has-text("发布")',
+            'button:text-is("发布")',
             '.submit-button',
             '.publish-btn',
             '[class*="submit"] button',
         )
         clicked = False
-        candidates = []
-        if hasattr(page, 'get_by_role'):
-            candidates.append(page.get_by_role('button', name='发布', exact=True))
-        candidates.extend(page.locator(selector) for selector in selectors)
-        for candidate in candidates:
-            if await candidate.count() != 1:
-                continue
-            if hasattr(candidate, 'is_visible') and not await candidate.is_visible():
-                continue
-            if hasattr(candidate, 'is_enabled') and not await candidate.is_enabled():
-                continue
-            await candidate.click()
-            clicked = True
-            break
+        diagnostics = []
+        for _ in range(15):
+            candidates = []
+            if hasattr(page, 'get_by_role'):
+                candidates.append(page.get_by_role('button', name='发布', exact=True))
+            candidates.extend(page.locator(selector) for selector in selectors)
+            for candidate in candidates:
+                count = await candidate.count()
+                for index in range(count):
+                    current = candidate if count == 1 else candidate.nth(index)
+                    visible = await current.is_visible() if hasattr(current, 'is_visible') else True
+                    enabled = await current.is_enabled() if hasattr(current, 'is_enabled') else True
+                    text = (await current.inner_text()).strip() if hasattr(current, 'inner_text') else ''
+                    diagnostics.append((count, index, visible, enabled, text[:80]))
+                    if not visible or not enabled or text != '发布':
+                        continue
+                    try:
+                        await current.click()
+                    except Exception as exc:
+                        raise PublishSubmissionUnknown("PUBLISH_CLICK_OUTCOME_UNKNOWN") from exc
+                    clicked = True
+                    break
+                if clicked:
+                    break
+            if clicked:
+                break
+            await asyncio.sleep(1)
         if not clicked:
-            raise BrowserPreparationError('PUBLISH_BUTTON_AMBIGUOUS')
-        await asyncio.sleep(2)
-        return {'status': 'publish_submitted', 'platform_post_id': None,
-                'published': False, 'requires_requery': True}
+            clicked = await self._click_shadow_publish_button(page=page)
+        if not clicked:
+            raise BrowserPreparationError(f'PUBLISH_BUTTON_AMBIGUOUS: {diagnostics[:20]!r}')
+        try:
+            await asyncio.sleep(2)
+        except Exception as exc:
+            raise PublishSubmissionUnknown("PUBLISH_CLICK_OUTCOME_UNKNOWN") from exc
+        try:
+            visible_text = await page.locator('body').inner_text()
+        except Exception:
+            visible_text = ''
+        accepted = '/publish/success' in page.url or '发布成功' in visible_text
+        if not accepted and hasattr(page, 'wait_for_timeout'):
+            for _ in range(15):
+                await page.wait_for_timeout(2000)
+                visible_text = await page.locator('body').inner_text()
+                accepted = '/publish/success' in page.url or '发布成功' in visible_text
+                if accepted:
+                    break
+        return {'status': 'publish_submitted' if accepted else 'submitted_unknown', 'platform_post_id': None,
+                'published': False, 'requires_requery': True, 'success_signal': accepted}

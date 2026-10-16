@@ -1,0 +1,22 @@
+{
+  "asset_id": "jev-type-vs-decision-paper-v1",
+  "file": "jev-type-vs-decision-paper-v1.png",
+  "source": "codex_builtin_imagegen",
+  "model_confirmed": false,
+  "model": "unconfirmed",
+  "platforms": [
+    "小红书",
+    "抖音",
+    "YouTube",
+    "TikTok",
+    "X",
+    "LinkedIn"
+  ],
+  "alt": "Jev 纸艺插画：类型正确不等于决策正确",
+  "visual_style": "paper_cut",
+  "original_path": "C:/Users/XC/.codex/generated_images/01a0d3ef-8017-7fb2-9928-c60cd74566f1/exec-24b8bd36-d809-465f-828c-290e00a8ec98.png",
+  "image_prompt": "Original editorial illustration of hypothetical Jev decision routing; paper_cut; no brand UI, no real deployment claims.",
+  "image_sha256": "feb48e976c41d90bae8d874bf1fcd58fd54c9d836291146681ae84cddb529c5b",
+  "visually_inspected": true,
+  "inspection": "Readable, uncluttered metaphor. Staged illustration, not a product screenshot or evidence of a customer deployment."
+}

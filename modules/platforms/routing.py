@@ -3,7 +3,8 @@
 The router does not infer permissions from a platform name. An API route is
 selected only when the account has an explicit approved capability snapshot;
 otherwise a platform-specific browser adapter may be used when the operator
-has a logged-in session.
+has a logged-in session.  Browser actions are explicit fallbacks; they do not
+imply platform API authorization.
 """
 from __future__ import annotations
 
@@ -53,6 +54,39 @@ XHS_PROFILE = PlatformProfile(
     browser_actions=frozenset(),
 )
 
+X_PROFILE = PlatformProfile(
+    platform="X",
+    api_actions=frozenset({"publish"}),
+    browser_actions=frozenset({"publish"}),
+)
+
+LINKEDIN_PROFILE = PlatformProfile(
+    platform="LinkedIn",
+    api_actions=frozenset({"publish"}),
+    browser_actions=frozenset({"publish"}),
+)
+
+YOUTUBE_PROFILE = PlatformProfile(
+    platform="YouTube",
+    api_actions=frozenset({"publish"}),
+    browser_actions=frozenset({"publish"}),
+)
+
+TIKTOK_PROFILE = PlatformProfile(
+    platform="TikTok",
+    api_actions=frozenset({"publish"}),
+    browser_actions=frozenset({"publish"}),
+)
+
+DOUYIN_PROFILE = PlatformProfile(
+    platform="抖音",
+    # The official Open Platform exposes video.create after application and
+    # user authorization.  The route still falls back to manual export until
+    # the server has a token and the operator has approved the content.
+    api_actions=frozenset({"publish"}),
+    browser_actions=frozenset({"publish"}),
+)
+
 
 # This catalog describes what a platform may offer officially.  It is kept
 # separate from ``PlatformProfile.api_actions`` on purpose: an official API
@@ -75,10 +109,10 @@ PLATFORM_CATALOG: tuple[dict[str, Any], ...] = (
     {
         "platform": "YouTube",
         "official_api_actions": ("publish", "inbox", "comment_reply"),
-        "current_adapter_actions": (),
+        "current_adapter_actions": ("publish",),
         "message_mode": "official_api_or_manual_import",
-        "status": "official_api_possible",
-        "summary": "官方接口支持上传视频、读取评论和回复；需要 Google OAuth、配额和项目审核条件。",
+        "status": "official_api_adapter",
+        "summary": "已接入官方 resumable 视频上传适配器；需要 Google OAuth、视频素材、配额和项目审核条件。",
         "docs": (
             ("上传视频", "https://developers.google.com/youtube/v3/docs/videos/insert"),
             ("评论接口", "https://developers.google.com/youtube/v3/docs/commentThreads"),
@@ -87,13 +121,25 @@ PLATFORM_CATALOG: tuple[dict[str, Any], ...] = (
     {
         "platform": "TikTok",
         "official_api_actions": ("publish",),
-        "current_adapter_actions": (),
+        "current_adapter_actions": ("publish",),
         "message_mode": "manual_import",
-        "status": "official_api_possible",
-        "summary": "Content Posting API 需要 video.publish、账号授权和平台审核；评论/私信不在当前适配器中。",
+        "status": "official_api_adapter",
+        "summary": "已接入 Content Posting API Direct Post；需要 video.publish、视频素材、账号授权和平台审核。评论/私信不在当前适配器中。",
         "docs": (
             ("接入条件", "https://developers.tiktok.com/docs/en/content-posting-api-get-started"),
             ("发布接口", "https://developers.tiktok.com/docs/en/content-posting-api-reference-direct-post"),
+        ),
+    },
+    {
+        "platform": "X",
+        "official_api_actions": ("publish", "inbox", "comment_reply"),
+        "current_adapter_actions": ("publish",),
+        "message_mode": "official_api_or_manual_import",
+        "status": "official_api_adapter",
+        "summary": "工作台已具备 X 文本/Thread 官方发布适配器；需要用户 Access Token 和配额，互动读取仍需单独授权。",
+        "docs": (
+            ("创建帖子", "https://developer.x.com/en/docs/x-api/posts/create-post"),
+            ("开发者文档", "https://developer.x.com/en/docs"),
         ),
     },
     {
@@ -108,20 +154,24 @@ PLATFORM_CATALOG: tuple[dict[str, Any], ...] = (
     {
         "platform": "LinkedIn",
         "official_api_actions": ("publish", "comment_reply"),
-        "current_adapter_actions": (),
+        "current_adapter_actions": ("publish",),
         "message_mode": "official_api_or_manual_import",
-        "status": "official_api_possible",
-        "summary": "组织内容和评论能力受组织管理员角色及开发者权限限制；当前尚未连接应用。",
+        "status": "official_api_adapter",
+        "summary": "工作台已具备 LinkedIn 文本发帖适配器；需要用户 Access Token 和 author URN，组织权限另行核验。",
         "docs": (("评论接口与权限", "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api"),),
     },
     {
         "platform": "抖音",
-        "official_api_actions": (),
-        "current_adapter_actions": (),
-        "message_mode": "manual_import",
-        "status": "not_configured",
-        "summary": "当前没有经过验证的官方适配器；使用官方页面人工发布和导入消息。",
-        "docs": (),
+        "official_api_actions": ("publish",),
+        "current_adapter_actions": ("publish",),
+        "message_mode": "official_api_or_manual_import",
+        "status": "official_api_adapter",
+        "summary": "已接入抖音开放平台视频上传与 video.create 适配器；需要 video.create 权限、用户授权、视频素材和平台审核。",
+        "docs": (
+            ("发布方案", "https://open.douyin.com/platform/resource/docs/ability/content-management/douyin-publish-solution/"),
+            ("上传视频", "https://open.douyin.com/platform/resource/docs/openapi/video-management/douyin/create/upload/"),
+            ("创建视频", "https://open.douyin.com/platform/resource/docs/openapi/video-management/douyin/create/create-video"),
+        ),
     },
     {
         "platform": "微博",
@@ -174,10 +224,20 @@ def profile_for(platform: str) -> PlatformProfile:
     """
     if platform == "小红书":
         return XHS_PROFILE
+    if platform == "X":
+        return X_PROFILE
+    if platform == "LinkedIn":
+        return LINKEDIN_PROFILE
+    if platform == "YouTube":
+        return YOUTUBE_PROFILE
+    if platform == "TikTok":
+        return TIKTOK_PROFILE
+    if platform == "抖音":
+        return DOUYIN_PROFILE
     return PlatformProfile(platform=platform)
 
 
 __all__ = [
-    "DeliveryRoute", "PlatformProfile", "XHS_PROFILE", "PLATFORM_CATALOG",
+    "DeliveryRoute", "PlatformProfile", "XHS_PROFILE", "X_PROFILE", "LINKEDIN_PROFILE", "YOUTUBE_PROFILE", "TIKTOK_PROFILE", "DOUYIN_PROFILE", "PLATFORM_CATALOG",
     "platform_catalog", "profile_for", "resolve_delivery_route",
 ]

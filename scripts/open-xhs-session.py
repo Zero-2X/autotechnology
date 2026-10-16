@@ -13,9 +13,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import playwright
 from playwright.async_api import async_playwright
 
-from adapters.xiaohongshu.browser import BrowserPreparationError, ImageNote, XiaohongshuDraftPreparer
+from adapters.xiaohongshu.browser import BrowserPreparationError, ImageNote, PublishSubmissionUnknown, XiaohongshuDraftPreparer
 from adapters.xiaohongshu.inbox import InboxAutomationError, XiaohongshuInboxOperator
 from adapters.xiaohongshu.session import write_session_status
+from modules.operations import OperationsPolicyStore
 
 
 URLS = {
@@ -28,7 +29,6 @@ URLS = {
 def browser_action_enabled(name: str) -> bool:
     """Require an explicit local opt-in for browser side effects."""
     env_name = {
-        "publish": "XHS_ALLOW_EXPERIMENTAL_SUBMIT",
         "reply": "XHS_ALLOW_EXPERIMENTAL_REPLY",
     }.get(name)
     return bool(env_name and os.getenv(env_name, "").strip().lower() in {"1", "true", "yes"})
@@ -68,24 +68,68 @@ def installed_chromium() -> str | None:
 
 
 async def select_image_note(page) -> None:
+    # Creator Center renders the publish tabs after the initial document load;
+    # give the app a short settle window before inspecting upload controls.
+    try:
+        await page.wait_for_timeout(3000)
+    except Exception:
+        await asyncio.sleep(3)
+    # The SPA can paint only the sidebar for several seconds while the
+    # creator-center bundle and account data hydrate. Poll for the publish
+    # surface instead of treating that transient state as a selector failure.
+    for _ in range(12):
+        if await page.get_by_text("上传图文", exact=True).count() or await page.locator('input[type="file"]').count():
+            break
+        await asyncio.sleep(2)
+    # The creator center commonly opens on the video tab. Select the image
+    # tab by visible label before accepting the hidden file input used by the
+    # React uploader.
+    image_entries = page.get_by_text("上传图文", exact=True)
+    for index in range(await image_entries.count()):
+        entry = image_entries if await image_entries.count() == 1 else image_entries.nth(index)
+        try:
+            if await entry.is_visible():
+                await entry.click()
+                await asyncio.sleep(2)
+                break
+        except Exception:
+            continue
     for upload_selector in ('input[type="file"]', '.upload-input', '.upload-button'):
-        if await page.locator(upload_selector).count() == 1:
-            return
+        candidates = page.locator(upload_selector)
+        count = await candidates.count()
+        for index in range(count):
+            candidate = candidates if count == 1 else candidates.nth(index)
+            try:
+                if upload_selector == 'input[type="file"]' and count == 1:
+                    return
+                if await candidate.is_visible():
+                    return
+            except Exception:
+                continue
     for selector in ('.publish-video .btn', "button:has-text('发布笔记')", ".btn:text('发布笔记')"):
         candidate = page.locator(selector)
-        if await candidate.count() == 1:
+        count = await candidate.count()
+        for index in range(count):
+            current = candidate if count == 1 else candidate.nth(index)
             try:
-                if hasattr(candidate, 'is_visible') and not await candidate.is_visible():
+                if hasattr(current, 'is_visible') and not await current.is_visible():
                     continue
-                await candidate.click()
+                await current.click()
                 await asyncio.sleep(2)
                 break
             except Exception:
                 continue
-    image_entries = page.get_by_text("上传图文", exact=True)
-    if await image_entries.count():
-        await image_entries.first.click()
-        await asyncio.sleep(2)
+    # A transient creator-center route can render only the sidebar after a
+    # persistent-context restart. Reload once and repeat the same state probe
+    # before handing control to the editor adapter.
+    if not getattr(page, '_xhs_publish_surface_retry', False):
+        try:
+            setattr(page, '_xhs_publish_surface_retry', True)
+            await page.reload(wait_until='domcontentloaded')
+            await asyncio.sleep(2)
+            return await select_image_note(page)
+        except Exception:
+            pass
     tabs = page.locator(".creator-tab")
     if await tabs.count() > 1:
         await tabs.nth(1).click()
@@ -241,23 +285,47 @@ async def prepare_publish(page, root: Path, account_key: str, job_path: str,
                    error="请先在小红书窗口完成登录")
         return "login_required"
     update_job(root, job_id, status="preparing", url=page.url)
+    retryable_errors = ("IMAGE_UPLOAD_CONTROL_AMBIGUOUS", "EDITOR_CONTROL_AMBIGUOUS", "EDITOR_READBACK_MISMATCH", "PUBLISH_BUTTON_AMBIGUOUS")
     try:
-        await select_image_note(page)
         note = ImageNote(
             account_key=account_key,
             title=job["title"],
             body=job["body"] + ("\n\n" + " ".join(job["hashtags"]) if job["hashtags"] else ""),
             images=(Path(job["cover_path"]),),
         )
-        result = await XiaohongshuDraftPreparer().prepare(
-            page=page, note=note, bound_account_key=account_key
-        )
-        if auto_publish and browser_action_enabled("publish"):
-            update_job(root, job_id, status="submitting_publish", url=page.url)
-            result.update(await XiaohongshuDraftPreparer().submit_publish(page=page))
-        elif auto_publish:
-            result["auto_submit_blocked"] = True
-            result["auto_submit_reason"] = "默认关闭网页自动点击发布；请在官方页面人工确认。"
+        result = None
+        last_error = None
+        for attempt in range(3):
+            try:
+                await select_image_note(page)
+                result = await XiaohongshuDraftPreparer().prepare(
+                    page=page, note=note, bound_account_key=account_key
+                )
+                if auto_publish:
+                    state_path = root / '.local/workflow-state.json'
+                    stored = json.loads(state_path.read_text(encoding='utf-8')).get('state', {}) if state_path.exists() else {}
+                    guard = OperationsPolicyStore(root / '.local/operations-policy.json').guard(action='publish',
+                        account_key=account_key, state=stored, content_id=str(job.get('content_id') or ''), development_direct_publish=True)
+                    if not guard['allowed']:
+                        raise BrowserPreparationError('OPERATIONS_POLICY_BLOCKED: ' + '；'.join(guard['reasons']))
+                    update_job(root, job_id, status="submitting_publish", url=page.url)
+                    result.update(await XiaohongshuDraftPreparer().submit_publish(page=page))
+                    evidence = Path(job_path).with_name('submission.png')
+                    await page.screenshot(path=str(evidence), full_page=False)
+                    Path(job_path).with_name('submission-text.txt').write_text(await page.locator('body').inner_text(), encoding='utf-8')
+                    result['screenshot'] = str(evidence.resolve())
+                break
+            except PublishSubmissionUnknown:
+                raise
+            except BrowserPreparationError as exc:
+                last_error = exc
+                if attempt >= 2 or not str(exc).startswith(retryable_errors):
+                    raise
+                update_job(root, job_id, status="retrying_publish_surface", attempt=attempt + 1, error=str(exc), url=page.url)
+                await page.goto(URLS["publish"], wait_until="domcontentloaded")
+                await asyncio.sleep(2)
+        if result is None:
+            raise last_error or BrowserPreparationError("PUBLISH_RETRY_EXHAUSTED")
         workflow_status = result.get("status", "awaiting_operator_review")
         if workflow_status == "awaiting_operator_review":
             workflow_status = "draft_prepared"
@@ -265,16 +333,65 @@ async def prepare_publish(page, root: Path, account_key: str, job_path: str,
         Path(job_path).with_name("result.json").write_text(
             json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
         )
-        update_job(root, job_id, status=workflow_status,
-                   preparation_status=result.get("status"),
-                   publish_submitted=bool(auto_publish), error=None, url=page.url)
+        if auto_publish:
+            write_session_status(
+                account_key,
+                url=page.url,
+                root=root / ".local" / "browser-accounts",
+                publish_performed=workflow_status == "publish_submitted",
+                last_publish_job_id=job_id,
+                last_publish_status=workflow_status,
+            )
+        # Keep the launch record aligned with the adapter result.  A browser
+        # click is not a platform receipt, so callers need an explicit
+        # ``requires_requery`` marker even when the visible button click
+        # completed successfully.
+        update_job(
+            root,
+            job_id,
+            status=workflow_status,
+            preparation_status=result.get("status"),
+            publish_submitted=bool(auto_publish),
+            published=bool(result.get("published", False)),
+            requires_requery=bool(result.get("requires_requery", False)),
+            platform_post_id=result.get("platform_post_id"),
+            error=None,
+            url=page.url,
+        )
         return str(workflow_status)
+    except PublishSubmissionUnknown as exc:
+        result = {"status": "submitted_unknown", "published": False, "requires_requery": True,
+                  "error": str(exc), "url": page.url}
+        Path(job_path).with_name("result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        if auto_publish:
+            write_session_status(
+                account_key,
+                url=page.url,
+                root=root / ".local" / "browser-accounts",
+                publish_performed=False,
+                last_publish_job_id=job_id,
+                last_publish_status="submitted_unknown",
+            )
+        update_job(root, job_id, **result)
+        return "submitted_unknown"
     except BrowserPreparationError as exc:
         status = "login_required" if str(exc) == "LOGIN_REQUIRED" else "operator_action_required"
         if status == "login_required":
             write_session_status(account_key, url="https://creator.xiaohongshu.com/login",
                                  root=root / ".local" / "browser-accounts")
         update_job(root, job_id, status=status, error=str(exc), url=page.url)
+        if str(exc).startswith(("IMAGE_UPLOAD_CONTROL_AMBIGUOUS", "EDITOR_CONTROL_AMBIGUOUS", "EDITOR_READBACK_MISMATCH", "PUBLISH_BUTTON_AMBIGUOUS")):
+            try:
+                debug_path = Path(job_path).with_name("page-debug.txt")
+                body_text = await page.locator("body").inner_text()
+                inputs = await page.locator("input").count()
+                files = await page.locator('input[type="file"]').count()
+                debug_path.write_text(
+                    f"url={page.url}\ninputs={inputs}\nfile_inputs={files}\n\n{body_text[:20000]}",
+                    encoding="utf-8",
+                )
+            except Exception:
+                pass
         Path(job_path).with_name("result.json").write_text(
             json.dumps({"status": status, "error": str(exc), "url": page.url},
                        ensure_ascii=False, indent=2), encoding="utf-8"
@@ -367,7 +484,13 @@ async def run(account_key: str, target: str, job_path: str | None, job_id: str |
             await handle_inbox(page, root, account_key, job_path, job_id)
 
         if target == "publish" and job_path:
-            await prepare_publish(page, root, account_key, job_path, job_id, auto_publish)
+            outcome = await prepare_publish(page, root, account_key, job_path, job_id, auto_publish)
+            if auto_publish and outcome in {'publish_submitted', 'submitted_unknown'}:
+                # Flush the saved session and release the profile for read-only
+                # management checks and the next account-bound publish job.
+                await asyncio.sleep(3)
+                await context.close()
+                return
 
         while context.pages:
             await sync_session_status(page, account_key, root)
@@ -401,10 +524,24 @@ async def run_with_status(account_key: str, target: str, job_path: str | None, j
     update_job(root, job_id, status="browser_starting")
     try:
         await run(account_key, target, job_path, job_id, auto_publish)
-        update_job(root, job_id, status="browser_closed")
+        current = _job_status(root, job_id)
+        if current not in {"publish_submitted", "submitted_unknown", "draft_prepared", "operator_action_required", "login_required", "failed"}:
+            update_job(root, job_id, status="browser_closed")
     except Exception as exc:
-        update_job(root, job_id, status="failed", error=f"{type(exc).__name__}: {exc}")
+        unknown = _job_status(root, job_id) in {"submitting_publish", "publish_submitted", "submitted_unknown"}
+        update_job(root, job_id, status="submitted_unknown" if unknown else "failed",
+                   requires_requery=unknown, error=f"{type(exc).__name__}: {exc}")
         raise
+
+
+def _job_status(root: Path, job_id: str | None) -> str:
+    if not job_id:
+        return ""
+    path = root / ".local" / "xhs-launches" / f"{job_id}.json"
+    try:
+        return str(json.loads(path.read_text(encoding="utf-8")).get("status", ""))
+    except (OSError, json.JSONDecodeError, AttributeError):
+        return ""
 
 
 if __name__ == "__main__":

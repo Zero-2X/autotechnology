@@ -1,8 +1,9 @@
 """Small, optional model bridge used by the local web console.
 
-The bridge reads configuration only from the server process environment.  It
-never returns or logs the API key and deliberately keeps a deterministic caller
-available when the provider is not configured or temporarily fails.
+The bridge reads configuration only from the server process environment. It
+never returns or logs the API key. Callers decide whether an unconfigured
+workspace may use a clearly marked local template; a configured provider
+failure is surfaced so a weak draft cannot be mistaken for model output.
 """
 from __future__ import annotations
 
@@ -15,12 +16,16 @@ from integrations.langchain.responses import ResponsesProvider
 
 
 def model_config() -> dict[str, Any]:
-    provider = os.getenv("MODEL_PROVIDER", "").strip()
-    base_url = os.getenv("MODEL_BASE_URL", "https://webaiproxy.top/v1").strip()
+    raw_provider = os.getenv("MODEL_PROVIDER", "").strip()
+    key_present = bool(os.getenv("OPENAI_API_KEY", "").strip())
+    provider = raw_provider
+    base_url = os.getenv("MODEL_BASE_URL", "").strip() or {
+        "openai": "https://api.openai.com/v1",
+        "zpproxy": "https://webaiproxy.top/v1",
+    }.get(provider, "")
     model = (os.getenv("MODEL_ID") or os.getenv("OPENAI_MODEL") or
              os.getenv("MODEL_CONTENT_ID") or "gpt-5.6-sol").strip()
-    key_present = bool(os.getenv("OPENAI_API_KEY", "").strip())
-    enabled = provider == "zpproxy" and key_present and bool(model)
+    enabled = provider in {"zpproxy", "openai"} and key_present and bool(model)
     return {
         "provider": provider or "未配置",
         "base_url": base_url,

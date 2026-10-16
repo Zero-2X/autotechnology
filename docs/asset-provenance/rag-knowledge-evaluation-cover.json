@@ -1,0 +1,16 @@
+{
+  "source": "codex_builtin_imagegen",
+  "model": null,
+  "model_confirmed": false,
+  "generated_source": "$CODEX_HOME/generated_images/01a0d3ef-8017-7fb2-9928-c60cd74566f1/exec-298ae120-36d0-409d-b77d-a6e4aef03ffb.png",
+  "original_asset": "apps/web-console/src/assets/rag-knowledge-evaluation-cover.png",
+  "original_sha256": "d1ca9639907041580595c0515682c1a0855136cb9f2bc17e7380af42f2f93d48",
+  "import_asset": "apps/web-console/src/assets/rag-knowledge-evaluation-cover-web.jpg",
+  "import_sha256": "14297c518451333fc5536157138162e3bb12280fbc42e80c07f912b8bcc09b93",
+  "import_size": [900, 1200],
+  "draft_import_sha256": "d58cd4e7c462de48e331796d3a023595f360e42c276bf5a921d320e0fa9cbd51",
+  "draft_import_note": "The web console re-encoded the selected JPEG on import; the stored draft is 900x1200 and differs by 2.25 RGB RMSE from the selected asset.",
+  "draft_id": "CNT-001",
+  "platform": "小红书",
+  "prompt": "Use case: stylized-concept. Asset type: original 3:4 portrait editorial cover image for a Xiaohongshu technical field note about RAG knowledge-base question answering, from retrieval to evaluation. Create a tactile, sophisticated scene: a small stack of unmarked ivory research cards and layered translucent index sheets, one precise magnifying glass isolating a single relevant card, and a few subtle colored evidence tabs leading toward a compact arrangement of blank evaluation cards. The visual should suggest tracing evidence and checking retrieval quality, not magic AI. Editorial still-life photography mixed with restrained conceptual 3D art; believable paper fibers, acrylic edges, soft directional daylight, deep ink navy, warm off-white, muted cobalt, one restrained coral accent. Clear focal hierarchy, generous quiet space in the upper third for a headline that will be added later in the web console. Crisp professional magazine quality, premium but not flashy. No people, no screens, no interface chrome, no words, letters, numbers, logos, watermarks, branded marks, or copied artwork. Portrait 3:4 composition."
+}

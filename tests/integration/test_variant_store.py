@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
@@ -135,10 +136,11 @@ def test_cross_tenant_draft_and_source_hash_mismatch_rejected() -> None:
 
 def test_region_preflight_is_run_before_variant_write() -> None:
     connection, canonical, drafts, regions, _store, root, source, args = _setup()
+    now = datetime.now(timezone.utc)
     regions.version.update({
         "region_profile_id": str(uuid4()), "version_no": 1, "region_code": "US", "locales": ["en-US"],
         "timezone": "America/New_York", "units": "imperial", "currency": "USD", "data_residency": "US",
-        "valid_from": "2026-09-01T00:00:00Z", "valid_to": "2026-10-01T00:00:00Z",
+        "valid_from": (now - timedelta(days=1)).isoformat(), "valid_to": (now + timedelta(days=1)).isoformat(),
         "disclosure_rules": [], "restricted_topics": [], "platform_eligibility": [],
     })
     rules = RegionRuleService()
@@ -151,10 +153,11 @@ def test_region_preflight_is_run_before_variant_write() -> None:
 
 def test_region_preflight_blocks_restricted_topic_without_writing_variant() -> None:
     connection, canonical, drafts, regions, _store, root, source, args = _setup()
+    now = datetime.now(timezone.utc)
     regions.version.update({
         "region_profile_id": str(uuid4()), "version_no": 1, "region_code": "US", "locales": ["en-US"],
         "timezone": "America/New_York", "units": "imperial", "currency": "USD", "data_residency": "US",
-        "valid_from": "2026-09-01T00:00:00Z", "valid_to": "2026-10-01T00:00:00Z",
+        "valid_from": (now - timedelta(days=1)).isoformat(), "valid_to": (now + timedelta(days=1)).isoformat(),
         "disclosure_rules": [], "restricted_topics": [{"topic": "evidence"}], "platform_eligibility": [],
     })
     store = VariantStore(connection=connection, canonical_versions=canonical, region_versions=regions,

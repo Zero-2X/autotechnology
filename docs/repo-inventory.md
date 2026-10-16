@@ -5,10 +5,10 @@ This report contains repository structure and metadata only. Sensitive filename 
 ## Scan metadata
 
 - Inventory version: `found-000-v1`
-- Generated at (UTC): `2026-09-24T04:40:10+00:00`
-- Source fingerprint: `sha256:ab4dab3024d2c68face03e1157024dc6b01fc1c4f4e87b623a3b6bd81d6e2042`
+- Generated at (UTC): `2026-10-16T12:11:49+00:00`
+- Source fingerprint: `sha256:8c6078ab3461b4eef07beda68a4f46aea43654f325377da497f42bc80eab2a79`
 - Repository root: `D:/akagent`
-- Scanned files: `1656`
+- Scanned files: `1761`
 - Secret contents read: `false`
 - Freshness limit: `24 hours`
 
@@ -16,7 +16,7 @@ This report contains repository structure and metadata only. Sensitive filename 
 
 - Availability: `git worktree`
 - Branch: `master`
-- HEAD: `695a2cda46af09b2dbec5689e9284f354f461a5b`
+- HEAD: `904487f7619bcb911953e545af2a953b858de6f0`
 
 ## Top-level directories
 
@@ -25,32 +25,34 @@ This report contains repository structure and metadata only. Sensitive filename 
 | `.ci-artifacts/` | 3 |
 | `.github/` | 1 |
 | `.openai/` | 0 |
-| `adapters/` | 10 |
-| `apps/` | 31 |
+| `adapters/` | 18 |
+| `apps/` | 62 |
 | `ci/` | 1 |
 | `deploy/` | 8 |
-| `docs/` | 405 |
+| `docs/` | 417 |
 | `infra/` | 31 |
 | `integrations/` | 9 |
-| `modules/` | 251 |
+| `modules/` | 270 |
 | `orchestration/` | 23 |
 | `packages/` | 522 |
-| `scripts/` | 36 |
-| `tests/` | 312 |
+| `scripts/` | 41 |
+| `tests/` | 341 |
 
 ## Existing applications and modules
 
 | Path | Files | Runtime source files |
 |---|---:|---:|
 | `adapters/contract` | 1 | 0 |
+| `adapters/douyin` | 3 | 3 |
 | `adapters/fake` | 3 | 2 |
 | `adapters/manual` | 1 | 0 |
+| `adapters/platform_browser` | 5 | 5 |
 | `adapters/xiaohongshu` | 5 | 5 |
 | `apps/__init__.py` | 1 | 1 |
 | `apps/api` | 4 | 3 |
 | `apps/knowledge-site` | 9 | 4 |
 | `apps/scheduler` | 5 | 4 |
-| `apps/web-console` | 7 | 0 |
+| `apps/web-console` | 38 | 13 |
 | `apps/worker` | 5 | 4 |
 | `infra/__init__.py` | 1 | 1 |
 | `infra/compose` | 3 | 0 |
@@ -62,6 +64,7 @@ This report contains repository structure and metadata only. Sensitive filename 
 | `modules/approval` | 2 | 2 |
 | `modules/audit` | 13 | 7 |
 | `modules/canonical_content` | 10 | 4 |
+| `modules/content_studio` | 12 | 12 |
 | `modules/distribution` | 25 | 19 |
 | `modules/feedback` | 18 | 12 |
 | `modules/geo_content` | 11 | 5 |
@@ -71,13 +74,13 @@ This report contains repository structure and metadata only. Sensitive filename 
 | `modules/knowledge` | 10 | 4 |
 | `modules/media` | 18 | 12 |
 | `modules/model_gateway` | 11 | 5 |
-| `modules/operations` | 3 | 3 |
-| `modules/platforms` | 2 | 2 |
+| `modules/operations` | 4 | 4 |
+| `modules/platforms` | 5 | 5 |
 | `modules/policy` | 9 | 3 |
 | `modules/production` | 13 | 7 |
 | `modules/provenance` | 13 | 7 |
 | `modules/qa` | 10 | 4 |
-| `modules/support` | 9 | 3 |
+| `modules/support` | 12 | 6 |
 | `modules/topic` | 17 | 11 |
 | `modules/workflow` | 9 | 3 |
 | `packages/contracts` | 373 | 0 |
@@ -247,8 +250,10 @@ This report contains repository structure and metadata only. Sensitive filename 
 | Name | Referenced by |
 |---|---|
 | `API_PORT` | `apps/api/__main__.py`, `apps/api/main.py` |
+| `COMMENT_AUTOMATION_ENABLED` | `apps/api/main.py` |
 | `DATABASE_URL` | `packages/db/migrations/env.py` |
 | `DEMO_API_KEY` | `tests/contract/test_found_000_inventory.py` |
+| `FFMPEG_EXECUTABLE` | `modules/content_studio/audio.py`, `modules/content_studio/video.py`, `scripts/render-motion-video.py` |
 | `FORCE_JSON_SCHEMA_REGEN` | `scripts/generate_json_schemas.py` |
 | `MINIO_ROOT_PASSWORD` | `infra/compose/storage.dev.yaml` |
 | `MINIO_ROOT_USER` | `infra/compose/storage.dev.yaml` |
@@ -259,7 +264,9 @@ This report contains repository structure and metadata only. Sensitive filename 
 | `MODEL_TIMEOUT_SECONDS` | `modules/model_gateway/console_provider.py` |
 | `OPENAI_API_KEY` | `integrations/langchain/responses.py`, `modules/model_gateway/console_provider.py` |
 | `OPENAI_MODEL` | `modules/model_gateway/console_provider.py` |
-| `XHS_ALLOW_EXPERIMENTAL_SUBMIT` | `adapters/xiaohongshu/operator.py` |
+| `PUBLISH_RECONCILIATION_ENABLED` | `apps/api/main.py` |
+| `WORKFLOW_API_BASE` | `apps/api/main.py` |
+| `WORKFLOW_DEV_DIRECT_PUBLISH` | `adapters/platform_browser/operator.py`, `adapters/xiaohongshu/operator.py`, `apps/api/main.py` |
 
 ## Sensitive filename hits
 
@@ -387,6 +394,7 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/integration/conftest.py`
 - `tests/integration/test_account_connection_models.py`
 - `tests/integration/test_account_management_api.py`
+- `tests/integration/test_account_matrix.py`
 - `tests/integration/test_agent_core_005b_research.py`
 - `tests/integration/test_agent_core_005c_rights_provenance.py`
 - `tests/integration/test_agent_core_005d_transform.py`
@@ -398,9 +406,14 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/integration/test_audit_persistence.py`
 - `tests/integration/test_canonical_content_api.py`
 - `tests/integration/test_console_startup.py`
+- `tests/integration/test_content_editorial_rewrite.py`
+- `tests/integration/test_content_performance_api.py`
+- `tests/integration/test_content_queue_api.py`
+- `tests/integration/test_creative_quality.py`
 - `tests/integration/test_deletion_persistence.py`
 - `tests/integration/test_dist_010_fake_workflow.py`
 - `tests/integration/test_dist_011_webhook_ingress.py`
+- `tests/integration/test_douyin_reply_binding.py`
 - `tests/integration/test_eval_001_offline_gateway.py`
 - `tests/integration/test_feedback_core_002_recommendation.py`
 - `tests/integration/test_feedback_core_003_migration.py`
@@ -424,6 +437,7 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/integration/test_foundation_bootstrap.py`
 - `tests/integration/test_foundation_failure_facade.py`
 - `tests/integration/test_foundation_worker_runtime.py`
+- `tests/integration/test_generation_job_api.py`
 - `tests/integration/test_geo_content_001.py`
 - `tests/integration/test_geo_content_002.py`
 - `tests/integration/test_geo_content_003.py`
@@ -455,6 +469,7 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/integration/test_model_001_optional_provider.py`
 - `tests/integration/test_operations_policy_api.py`
 - `tests/integration/test_pilot_operations_api.py`
+- `tests/integration/test_platform_browser_api.py`
 - `tests/integration/test_provenance.py`
 - `tests/integration/test_rights_api.py`
 - `tests/integration/test_rights_guard_api.py`
@@ -465,6 +480,8 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/integration/test_site_004_quality.py`
 - `tests/integration/test_sup_001_migration.py`
 - `tests/integration/test_sup_002_migration.py`
+- `tests/integration/test_support_account_context.py`
+- `tests/integration/test_support_reply_quality.py`
 - `tests/integration/test_topic_brief.py`
 - `tests/integration/test_topic_calendar.py`
 - `tests/integration/test_topic_opportunity.py`
@@ -478,6 +495,7 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/integration/test_xhs_inbox_navigation.py`
 - `tests/integration/test_xhs_inbox_operator.py`
 - `tests/integration/test_xhs_launch_status.py`
+- `tests/integration/test_youtube_browser_wizard.py`
 - `tests/integration/test_zpproxy_responses.py`
 - `tests/unit/agent/test_ledger.py`
 - `tests/unit/agent/test_planner.py`
@@ -498,6 +516,15 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/unit/audit/test_service.py`
 - `tests/unit/canonical_content/test_lineage.py`
 - `tests/unit/canonical_content/test_service.py`
+- `tests/unit/content_studio/test_audio.py`
+- `tests/unit/content_studio/test_editorial.py`
+- `tests/unit/content_studio/test_jobs.py`
+- `tests/unit/content_studio/test_motion.py`
+- `tests/unit/content_studio/test_performance.py`
+- `tests/unit/content_studio/test_recording.py`
+- `tests/unit/content_studio/test_service.py`
+- `tests/unit/content_studio/test_source_import.py`
+- `tests/unit/content_studio/test_video.py`
 - `tests/unit/distribution/test_deadletter.py`
 - `tests/unit/distribution/test_fake.py`
 - `tests/unit/distribution/test_idempotency.py`
@@ -554,6 +581,7 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/unit/model_gateway/test_budget.py`
 - `tests/unit/model_gateway/test_gateway.py`
 - `tests/unit/model_gateway/test_service.py`
+- `tests/unit/operations/test_content_queue.py`
 - `tests/unit/operations/test_pilot.py`
 - `tests/unit/operations/test_policy.py`
 - `tests/unit/orchestration/test_content_graph.py`
@@ -563,7 +591,11 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/unit/orchestration/test_runtime.py`
 - `tests/unit/orchestration/test_state_lint.py`
 - `tests/unit/orchestration/test_task_feedback_topology.py`
+- `tests/unit/platform_adapter/test_browser_operator.py`
+- `tests/unit/platform_adapter/test_browser_reservations.py`
+- `tests/unit/platform_adapter/test_delivery_bridge.py`
 - `tests/unit/platform_adapter/test_fake_official_server.py`
+- `tests/unit/platform_adapter/test_publish_receipts.py`
 - `tests/unit/policy/test_expiry.py`
 - `tests/unit/policy/test_gate.py`
 - `tests/unit/production/test_region_rules.py`
@@ -577,7 +609,10 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/unit/qa/test_service.py`
 - `tests/unit/scheduler/test_service.py`
 - `tests/unit/support/test_inbox_service.py`
+- `tests/unit/test_browser_reply_store.py`
+- `tests/unit/test_comment_worker_diagnostics.py`
 - `tests/unit/test_console_provider.py`
+- `tests/unit/test_douyin_comments.py`
 - `tests/unit/test_found_009_testkit.py`
 - `tests/unit/test_found_010_platform_registry.py`
 - `tests/unit/test_local_demo_generator.py`
@@ -594,7 +629,145 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 
 ## Uncommitted changes
 
-Clean worktree.
+- `A  AGENTS.md`
+- `A  adapters/douyin/__init__.py`
+- `A  adapters/douyin/comment_jobs.py`
+- `A  adapters/douyin/inbox.py`
+- `A  adapters/platform_browser/__init__.py`
+- `A  adapters/platform_browser/operator.py`
+- `A  adapters/platform_browser/profiles.py`
+- `A  adapters/platform_browser/reservations.py`
+- `A  adapters/platform_browser/youtube.py`
+- `A  apps/web-console/src/assets/account-matrix.js`
+- `A  apps/web-console/src/assets/console-refinements.css`
+- `A  apps/web-console/src/assets/content-performance-controls.js`
+- `A  apps/web-console/src/assets/creative-studio-controls.js`
+- `A  apps/web-console/src/assets/douyin-comment-controls.js`
+- `A  apps/web-console/src/assets/editorial-audit-controls.js`
+- `A  apps/web-console/src/assets/editorial-support-controls.js`
+- `A  apps/web-console/src/assets/imagegen-manifest.json`
+- `A  apps/web-console/src/assets/jev-business-pilot-documentary-v1.png`
+- `A  apps/web-console/src/assets/jev-decision-cover.png`
+- `A  apps/web-console/src/assets/jev-decision-motion-v3.html`
+- `A  apps/web-console/src/assets/jev-decision-motion.html`
+- `A  apps/web-console/src/assets/jev-routing-comic-portrait-v1.png`
+- `A  apps/web-console/src/assets/jev-type-vs-decision-paper-v1.png`
+- `A  apps/web-console/src/assets/motion-continuous-storyboard.html`
+- `A  apps/web-console/src/assets/motion-storyboard.html`
+- `A  apps/web-console/src/assets/product-finish.css`
+- `A  apps/web-console/src/assets/production-backlog.js`
+- `A  apps/web-console/src/assets/publishing-queue.js`
+- `A  apps/web-console/src/assets/rag-evaluation-cover.png`
+- `A  apps/web-console/src/assets/rag-evaluation-field-note-landscape.png`
+- `A  apps/web-console/src/assets/rag-knowledge-evaluation-cover-web.jpg`
+- `A  apps/web-console/src/assets/rag-knowledge-evaluation-cover.png`
+- `A  apps/web-console/src/assets/rag-retrieval-traceability-portrait.png`
+- `A  apps/web-console/src/assets/rag-topk-retrieval-observability-landscape.png`
+- `A  apps/web-console/src/assets/recording-studio.js`
+- `A  apps/web-console/src/assets/studio-generation-jobs.js`
+- `A  apps/web-console/src/assets/workspace-design.css`
+- `A  apps/web-console/src/assets/workspace-design.js`
+- `A  apps/web-console/src/assets/workspace-image-picker.js`
+- `A  apps/web-console/src/assets/youtube-publish-controls.js`
+- `A  docs/asset-provenance/jev-business-pilot-documentary-v1.json`
+- `A  docs/asset-provenance/jev-routing-comic-portrait-v1.json`
+- `A  docs/asset-provenance/jev-type-vs-decision-paper-v1.json`
+- `A  docs/asset-provenance/rag-evaluation-field-note-landscape.json`
+- `A  docs/asset-provenance/rag-knowledge-evaluation-cover.json`
+- `A  docs/asset-provenance/rag-retrieval-traceability-portrait.json`
+- `A  docs/asset-provenance/rag-topk-retrieval-observability-landscape.json`
+- `A  docs/content-generation-recovery.md`
+- `A  docs/content-workspace-upgrade.md`
+- `A  docs/douyin-comment-automation.md`
+- `A  docs/jev-content-quality-pilot.md`
+- `A  docs/workspace-design.md`
+- `A  modules/content_studio/__init__.py`
+- `A  modules/content_studio/audio.py`
+- `A  modules/content_studio/creative.py`
+- `A  modules/content_studio/discovery.py`
+- `A  modules/content_studio/editorial.py`
+- `A  modules/content_studio/jobs.py`
+- `A  modules/content_studio/motion.py`
+- `A  modules/content_studio/performance.py`
+- `A  modules/content_studio/recording.py`
+- `A  modules/content_studio/service.py`
+- `A  modules/content_studio/source_import.py`
+- `A  modules/content_studio/video.py`
+- `A  modules/operations/content_queue.py`
+- `A  modules/platforms/delivery.py`
+- `A  modules/platforms/receipts.py`
+- `A  modules/platforms/reconciliation.py`
+- `A  modules/support/browser_reply_store.py`
+- `A  modules/support/context.py`
+- `A  modules/support/reply_style.py`
+- `A  scripts/check-platform-post.py`
+- `A  scripts/douyin-comment-worker.py`
+- `A  scripts/inspect-douyin-comments.py`
+- `A  scripts/open-platform-session.py`
+- `A  scripts/render-motion-video.py`
+- `A  tests/integration/test_account_matrix.py`
+- `A  tests/integration/test_content_editorial_rewrite.py`
+- `A  tests/integration/test_content_performance_api.py`
+- `A  tests/integration/test_content_queue_api.py`
+- `A  tests/integration/test_creative_quality.py`
+- `A  tests/integration/test_douyin_reply_binding.py`
+- `A  tests/integration/test_generation_job_api.py`
+- `A  tests/integration/test_platform_browser_api.py`
+- `A  tests/integration/test_support_account_context.py`
+- `A  tests/integration/test_support_reply_quality.py`
+- `A  tests/integration/test_youtube_browser_wizard.py`
+- `A  tests/unit/content_studio/__init__.py`
+- `A  tests/unit/content_studio/test_audio.py`
+- `A  tests/unit/content_studio/test_editorial.py`
+- `A  tests/unit/content_studio/test_jobs.py`
+- `A  tests/unit/content_studio/test_motion.py`
+- `A  tests/unit/content_studio/test_performance.py`
+- `A  tests/unit/content_studio/test_recording.py`
+- `A  tests/unit/content_studio/test_service.py`
+- `A  tests/unit/content_studio/test_source_import.py`
+- `A  tests/unit/content_studio/test_video.py`
+- `A  tests/unit/operations/test_content_queue.py`
+- `A  tests/unit/platform_adapter/test_browser_operator.py`
+- `A  tests/unit/platform_adapter/test_browser_reservations.py`
+- `A  tests/unit/platform_adapter/test_delivery_bridge.py`
+- `A  tests/unit/platform_adapter/test_publish_receipts.py`
+- `A  tests/unit/test_browser_reply_store.py`
+- `A  tests/unit/test_comment_worker_diagnostics.py`
+- `A  tests/unit/test_douyin_comments.py`
+- `M  "docs/\345\256\242\346\234\215\345\233\236\345\244\215\347\255\226\347\225\245\346\226\271\346\241\210.md"`
+- `M  "docs/\345\271\263\345\217\260\345\217\221\345\270\203\346\216\245\345\217\243\350\260\203\347\240\224\344\270\216\345\260\217\347\272\242\344\271\246\350\277\201\347\247\273\346\226\271\346\241\210.md"`
+- `M  "docs/\347\234\237\345\256\236\350\264\246\345\217\267\350\207\252\345\212\250\345\214\226\350\277\220\350\220\245\346\223\215\344\275\234\346\211\213\345\206\214.md"`
+- `M  "docs/\347\275\221\351\241\265\347\256\241\347\220\206\345\220\216\345\217\260\346\265\213\350\257\225\350\257\264\346\230\216.md"`
+- `M  "docs/\350\277\220\350\220\245\350\247\204\345\210\231\344\270\216\350\267\250\345\271\263\345\217\260\344\275\216\351\243\216\351\231\251\346\223\215\344\275\234.md"`
+- `M  README.md`
+- `M  adapters/xiaohongshu/browser.py`
+- `M  adapters/xiaohongshu/operator.py`
+- `M  adapters/xiaohongshu/session.py`
+- `M  apps/api/main.py`
+- `M  apps/web-console/scripts/build.mjs`
+- `M  apps/web-console/src/index.html`
+- `M  docs/foundation/architecture-guard-v1.yaml`
+- `M  docs/repo-inventory.md`
+- `M  integrations/langchain/responses.py`
+- `M  modules/model_gateway/console_provider.py`
+- `M  modules/operations/policy.py`
+- `M  modules/platforms/__init__.py`
+- `M  modules/platforms/routing.py`
+- `M  modules/support/local_reply_generator.py`
+- `M  scripts/open-xhs-session.py`
+- `M  scripts/start-workflow.ps1`
+- `M  tests/integration/test_console_startup.py`
+- `M  tests/integration/test_local_draft_api.py`
+- `M  tests/integration/test_operations_policy_api.py`
+- `M  tests/integration/test_variant_store.py`
+- `M  tests/integration/test_xhs_browser_preparation.py`
+- `M  tests/integration/test_xhs_inbox_navigation.py`
+- `M  tests/integration/test_xhs_launch_status.py`
+- `M  tests/integration/test_zpproxy_responses.py`
+- `M  tests/unit/operations/test_policy.py`
+- `M  tests/unit/test_console_provider.py`
+- `M  tests/unit/test_local_reply_generator.py`
+- `M  tests/unit/test_platform_routing.py`
 
 ## Repository classification
 
@@ -613,6 +786,19 @@ Formal runtime source was detected under apps/modules/services/src:
 - `apps/scheduler/__main__.py`
 - `apps/scheduler/main.py`
 - `apps/scheduler/service.py`
+- `apps/web-console/src/assets/account-matrix.js`
+- `apps/web-console/src/assets/content-performance-controls.js`
+- `apps/web-console/src/assets/creative-studio-controls.js`
+- `apps/web-console/src/assets/douyin-comment-controls.js`
+- `apps/web-console/src/assets/editorial-audit-controls.js`
+- `apps/web-console/src/assets/editorial-support-controls.js`
+- `apps/web-console/src/assets/production-backlog.js`
+- `apps/web-console/src/assets/publishing-queue.js`
+- `apps/web-console/src/assets/recording-studio.js`
+- `apps/web-console/src/assets/studio-generation-jobs.js`
+- `apps/web-console/src/assets/workspace-design.js`
+- `apps/web-console/src/assets/workspace-image-picker.js`
+- `apps/web-console/src/assets/youtube-publish-controls.js`
 - `apps/worker/__init__.py`
 - `apps/worker/__main__.py`
 - `apps/worker/main.py`
@@ -646,6 +832,18 @@ Formal runtime source was detected under apps/modules/services/src:
 - `modules/canonical_content/infrastructure/canonical_schema.py`
 - `modules/canonical_content/lineage.py`
 - `modules/canonical_content/service.py`
+- `modules/content_studio/__init__.py`
+- `modules/content_studio/audio.py`
+- `modules/content_studio/creative.py`
+- `modules/content_studio/discovery.py`
+- `modules/content_studio/editorial.py`
+- `modules/content_studio/jobs.py`
+- `modules/content_studio/motion.py`
+- `modules/content_studio/performance.py`
+- `modules/content_studio/recording.py`
+- `modules/content_studio/service.py`
+- `modules/content_studio/source_import.py`
+- `modules/content_studio/video.py`
 - `modules/distribution/__init__.py`
 - `modules/distribution/account/__init__.py`
 - `modules/distribution/account/service.py`
@@ -712,9 +910,13 @@ Formal runtime source was detected under apps/modules/services/src:
 - `modules/model_gateway/console_provider.py`
 - `modules/model_gateway/service.py`
 - `modules/operations/__init__.py`
+- `modules/operations/content_queue.py`
 - `modules/operations/pilot.py`
 - `modules/operations/policy.py`
 - `modules/platforms/__init__.py`
+- `modules/platforms/delivery.py`
+- `modules/platforms/receipts.py`
+- `modules/platforms/reconciliation.py`
 - `modules/platforms/routing.py`
 - `modules/policy/__init__.py`
 - `modules/policy/expiry.py`
@@ -738,7 +940,10 @@ Formal runtime source was detected under apps/modules/services/src:
 - `modules/qa/sandbox.py`
 - `modules/qa/service.py`
 - `modules/support/__init__.py`
+- `modules/support/browser_reply_store.py`
+- `modules/support/context.py`
 - `modules/support/local_reply_generator.py`
+- `modules/support/reply_style.py`
 - `modules/support/service.py`
 - `modules/topic/__init__.py`
 - `modules/topic/brief.py`
@@ -779,27 +984,36 @@ Formal runtime source was detected under apps/modules/services/src:
 | `.ci-artifacts/scan-report.json` | 139 | `sha256:d373626b817f57596ce45f22812a5eadcf0eaed18c038757e65b52c9ea1dbe58` |
 | `.github/workflows/ci.yml` | 3260 | `sha256:e6ce38893058a70b9c57f96f42ac63ab8ec3de3f0fad709bf93647d858f0e707` |
 | `.gitignore` | 115 | `sha256:1cb21f51d97101ec35fa1a6fda33ba21da12a336ed6e3967ba894d683a1d1726` |
+| `AGENTS.md` | 2204 | `sha256:b468fb94f6bd29bbae8ce7b9973c0502feae22e580e06cdf007e26b3b58b6ce5` |
 | `AI跨境技术内容自动化工作流开发清单_LangGraph_V3.md` | 16550 | `sha256:69b0456e3ddb232b6a4ce4f33cf8505b791b390c9a9fbffc1a9516c632d0e59c` |
 | `AI跨境技术内容自动化工作流开发清单_审计与优化版.md` | 178643 | `sha256:779643afe11e18fc62beae09576f2df517675349a02b78129ec42aecfdf7ed87` |
 | `CODEOWNERS` | 514 | `sha256:152da1963e31d07517b9c4cafaa9b8b497111d7c9df309345a96f9c63e7c0052` |
 | `CONTRIBUTING.md` | 2036 | `sha256:0621ce2d1d50a30c19d34d3ebf62b763ca80abe0dcaf4d348998b98d8a265469` |
-| `README.md` | 4833 | `sha256:00c7e684edc887412959840e5f35e38790c9f078492eeb54d01e8461e27cc1dd` |
+| `README.md` | 15595 | `sha256:2c8bf8971a7d1160ca1cff1a7e235737114deee0f387619e6fe4bfa4bf8e3328` |
 | `adapters/contract/README.md` | 275 | `sha256:4ff153566dfec036aa7e80ee022c5c4ac7e0581b30cb93bffadf877940a3d27c` |
+| `adapters/douyin/__init__.py` | 58 | `sha256:c8299a8a76fdd233640f776248e8f0560a60e82a1652cd1d39d155f8b1e00e49` |
+| `adapters/douyin/comment_jobs.py` | 5838 | `sha256:fdc0ac2876d355fd78eb9022ea47c4d1c689ec724b2be67c064c703c79b26807` |
+| `adapters/douyin/inbox.py` | 6699 | `sha256:6cfa60cdb219295d9877371e50cc522a4de08488b9d1d5cafaed1514c450fdfe` |
 | `adapters/fake/README.md` | 283 | `sha256:ba31e050c12680d184143138f37e6095db03bef747afb09483d946f3e39c5ab3` |
 | `adapters/fake/__init__.py` | 181 | `sha256:700998fe8f70d81fee803803aac25cd0b3b325b390f237056325331fd826364c` |
 | `adapters/fake/official_server.py` | 13806 | `sha256:c5441c384b29dc36bf5b5893b24232007b45b382e183f9accb044e95d724ca91` |
 | `adapters/manual/README.md` | 273 | `sha256:d59bef0fc5f4a9cc268df05437b9ce4ee8f4242ecca67fee326bb5e4e7b87195` |
+| `adapters/platform_browser/__init__.py` | 689 | `sha256:440133dac031677ec4d8a3084dce93b1898cead5b4e6bf7294335c78ee961e94` |
+| `adapters/platform_browser/operator.py` | 12410 | `sha256:fd7ec0abbeb3f85c49d8be88c621f30528c30843d093cf5731e0e1f4ac7faaae` |
+| `adapters/platform_browser/profiles.py` | 9027 | `sha256:42a2f9bde8d04b1f9506d889a9b58d8f89d47bc49a05800118c62590f82acab5` |
+| `adapters/platform_browser/reservations.py` | 4810 | `sha256:307cf8326c188191283894f9cc7c1200246fe022b1bf0514a864f73c0678d039` |
+| `adapters/platform_browser/youtube.py` | 5954 | `sha256:44ae9d2943f4966c219cc009541aad1a0cc8903af9245964e99417e64eb14ffd` |
 | `adapters/xiaohongshu/__init__.py` | 75 | `sha256:bf99d42faa7c125384db75b10d0f90c78a4f212c45b18eb9df7d94f0aee7f39c` |
-| `adapters/xiaohongshu/browser.py` | 6263 | `sha256:be18963a5eb9ebfa7ac18d07763743f676cbe69e2c21d5cfa809816b075ca959` |
+| `adapters/xiaohongshu/browser.py` | 13745 | `sha256:9ae97fa52a541aa321f038eac3c8ee670c7ed9d9448d9c6c5c5aa9e94a75689e` |
 | `adapters/xiaohongshu/inbox.py` | 4852 | `sha256:5b02f9726903f6cdcf3dc87ce294924d1f456394dafb1c1acf4ac8419fa0c1ef` |
-| `adapters/xiaohongshu/operator.py` | 9748 | `sha256:2cc3d0a39490b1c9eae4f546ffbe9a24e7ea4e86d5887771e1814454012673c5` |
-| `adapters/xiaohongshu/session.py` | 4744 | `sha256:843613cc75419c400c78b9c0c749afb4ba66a19e58c9e85c8235098951ed7a93` |
+| `adapters/xiaohongshu/operator.py` | 11070 | `sha256:7b986b85cc2f767f6c149aecd4950577b6d7c20542d931b344b0a387ae113279` |
+| `adapters/xiaohongshu/session.py` | 6242 | `sha256:6e419247aa0beb2b257b43cebf2b091aa4ea4837717635a1eea9c70a1404dbee` |
 | `alembic.ini` | 576 | `sha256:43cb71b556fae313d03aea59033aab50e46b03d00c5e6857bfd90a920b508247` |
 | `apps/__init__.py` | 62 | `sha256:1cdc47f24c4d8980cd92e816bb63a156ef30cad06aa12d1af84d407bb740c579` |
 | `apps/api/README.md` | 446 | `sha256:00ee4c3fb0d3bdf46ad5086e7ebd73e9b2da477d860283c09b90cbfb92c0ba51` |
 | `apps/api/__init__.py` | 32 | `sha256:28c766504a198d3c17832b792c4924608f4a4fda643c7c3a22f440390f761ba5` |
 | `apps/api/__main__.py` | 161 | `sha256:bae5b4c98263891c73bb5a0ac56635e07eab1321074660c1b1b94dcfffb55ffc` |
-| `apps/api/main.py` | 131641 | `sha256:7fdddd9db5abb09f738a25354dcea244fe56d6fcf260b270be198a2f19742dca` |
+| `apps/api/main.py` | 230593 | `sha256:2e7775d12b5b457af25503aa08c45351df041a8875d1943c538ef89f7a6dee7a` |
 | `apps/knowledge-site/README.md` | 2283 | `sha256:4b2c9d85f876a568737f6a8348461f7ced28bf747c9797aec7aa30c44d8b6a60` |
 | `apps/knowledge-site/package.json` | 170 | `sha256:32d859006b73671808cad8fd910f1db1532d65e8b5a9fd6e1f13f07d0f960238` |
 | `apps/knowledge-site/pnpm-lock.yaml` | 114 | `sha256:17c814b167307942d3609c7b9d916ceddb85839573ab39baa114e30edb132a1a` |
@@ -819,8 +1033,39 @@ Formal runtime source was detected under apps/modules/services/src:
 | `apps/web-console/README.md` | 379 | `sha256:a34c9005c8272c85ffa90e5f0100ca754d18f5ef19eea0c72337a4642a609e04` |
 | `apps/web-console/package.json` | 167 | `sha256:9b5d3d2153ac4164c691902f80b75a3911a4be54f82b3579b9f6f39e078f3066` |
 | `apps/web-console/pnpm-lock.yaml` | 114 | `sha256:17c814b167307942d3609c7b9d916ceddb85839573ab39baa114e30edb132a1a` |
-| `apps/web-console/scripts/build.mjs` | 851 | `sha256:eae2a2b621e5162dde56ffc02b716fc21c71146456cb69cf7bfdd23727030609` |
-| `apps/web-console/src/index.html` | 171173 | `sha256:f1cdd75853becfa1fc05b748c075cd9a9dfbc594725e39ca100d8a8cc592ec2b` |
+| `apps/web-console/scripts/build.mjs` | 938 | `sha256:0ce2154cb920ce87e8137c6eeb58c4eefb4d04b65c71a65112fda3baeeba0b2d` |
+| `apps/web-console/src/assets/account-matrix.js` | 7063 | `sha256:86dbcff50cf0eda1b2a227d938f8473e3435f6adaa8cbc400030c869d7be7f67` |
+| `apps/web-console/src/assets/console-refinements.css` | 2171 | `sha256:ae129b11235a9d0ef491b876a98cd112ed35a32f649d325a1d736e16435f87fd` |
+| `apps/web-console/src/assets/content-performance-controls.js` | 6173 | `sha256:2608262640054d7e05bfbee395b97a424cfdf0f104684be17a89a8f446abe831` |
+| `apps/web-console/src/assets/creative-studio-controls.js` | 20969 | `sha256:f3ccd27fb123bab805e2027abeae16936414cfc8b22a18372cb2a62df330952e` |
+| `apps/web-console/src/assets/douyin-comment-controls.js` | 9980 | `sha256:c19724ded3b9befe0bb9d2a3e65477efc25b9e57164c2be4842a10f5a046e613` |
+| `apps/web-console/src/assets/editorial-audit-controls.js` | 3150 | `sha256:7d583eb94f2e03ce15edd738c623c8a5a54295e44f2a83b9b544aa9072a5dc9d` |
+| `apps/web-console/src/assets/editorial-support-controls.js` | 14141 | `sha256:61e86752f2ac716b8cec51e2a6999893e08952022789ae8b7280e927c1642fac` |
+| `apps/web-console/src/assets/imagegen-manifest.json` | 7280 | `sha256:37417ccf1e7b7041bc59798a68660bb434df01a47e3445a448df508b31f37b47` |
+| `apps/web-console/src/assets/jev-business-pilot-documentary-v1.png` | 1929735 | `sha256:5fd4ee328ef0145abfde19a21241ea9a7023a3bc2694c62ed379dd6df1a60131` |
+| `apps/web-console/src/assets/jev-decision-cover.png` | 1706319 | `sha256:9aba3067a4c95bdd0bd6b8679f1dd7f92e55b0520a69d7d6508e47b2fd467cd9` |
+| `apps/web-console/src/assets/jev-decision-motion-v3.html` | 9200 | `sha256:eb5abcb10ed2c218eee76b1045ce652a1eaa61e673d5246b85ed15e0ffdd1fa5` |
+| `apps/web-console/src/assets/jev-decision-motion.html` | 8877 | `sha256:e9f25eb9cc13ec75e228ce6dd21bd8141e69e2822152c7ab5605e805278a9f18` |
+| `apps/web-console/src/assets/jev-routing-comic-portrait-v1.png` | 2688248 | `sha256:db0b3c81e88b6f5de1b06a9317dea8bf27df089abd2ad4d84cd255c8ff36e2fd` |
+| `apps/web-console/src/assets/jev-type-vs-decision-paper-v1.png` | 2330214 | `sha256:feb48e976c41d90bae8d874bf1fcd58fd54c9d836291146681ae84cddb529c5b` |
+| `apps/web-console/src/assets/motion-continuous-storyboard.html` | 7791 | `sha256:25892a3b5418e2e37d5873ddc398ed292385f76a6c92e6200e0fc11efed57087` |
+| `apps/web-console/src/assets/motion-storyboard.html` | 5053 | `sha256:02e046cc66dbf0f1e4182ada19d1e6b5efac5971eec4105715bf166e1887f3be` |
+| `apps/web-console/src/assets/product-finish.css` | 7174 | `sha256:568ad1e63b01c9a382454598877553e7e15f3e3ab2886a724330e85accb7421b` |
+| `apps/web-console/src/assets/production-backlog.js` | 3478 | `sha256:fc69b2f92e3ecffde12e39e2d3a38192999897dc5e35484a6bccd2df05b5fc05` |
+| `apps/web-console/src/assets/publishing-queue.js` | 7111 | `sha256:b16baf7598e186febaa492aa977c635bab5bdabaa67ce9640743842df27bbe92` |
+| `apps/web-console/src/assets/rag-evaluation-cover.png` | 2027169 | `sha256:b53fcc3d210db9b620c206d87caac36cfeb219748f07fc6083ec68e9bc749489` |
+| `apps/web-console/src/assets/rag-evaluation-field-note-landscape.png` | 1773536 | `sha256:a8ae6de09358fbd2e837dfb1fa423c0d04588bf9d9708436a7316052599af301` |
+| `apps/web-console/src/assets/rag-knowledge-evaluation-cover-web.jpg` | 168121 | `sha256:14297c518451333fc5536157138162e3bb12280fbc42e80c07f912b8bcc09b93` |
+| `apps/web-console/src/assets/rag-knowledge-evaluation-cover.png` | 1963098 | `sha256:d1ca9639907041580595c0515682c1a0855136cb9f2bc17e7380af42f2f93d48` |
+| `apps/web-console/src/assets/rag-retrieval-traceability-portrait.png` | 1781681 | `sha256:495586b6d1b0837faa04880d6288c143f1df1c46123a76138fbccd5c9d77ecb4` |
+| `apps/web-console/src/assets/rag-topk-retrieval-observability-landscape.png` | 1674766 | `sha256:6fb1fb9b7f6716a3344864e0f1fd5f5b0ca8c53abf684f7d2d6fd68f2ea5cd69` |
+| `apps/web-console/src/assets/recording-studio.js` | 8523 | `sha256:f0b8975124c409a1b7f1d6c753e9bf94d6d588434a7f95e27368549a6862f76c` |
+| `apps/web-console/src/assets/studio-generation-jobs.js` | 5666 | `sha256:113c770236814467bb0234ebefc1191708ac3d039e0438f85bf824e07c3bb85b` |
+| `apps/web-console/src/assets/workspace-design.css` | 43775 | `sha256:975e8d4cd8306b9ef5ca7e5284692022509a2b50fbf47ab64264f105b054f1f6` |
+| `apps/web-console/src/assets/workspace-design.js` | 23058 | `sha256:4261159abbe008a1394a3ace75ccc0fad2cb11ee8650f35120d91740d79c4b01` |
+| `apps/web-console/src/assets/workspace-image-picker.js` | 2572 | `sha256:df39e2f7445ba6b5418891f1db05527d66fcc5fcf31a3ac4a6d48e901da4d977` |
+| `apps/web-console/src/assets/youtube-publish-controls.js` | 1995 | `sha256:a0f7bd8db53bef44c097129f3901e061757259038220cebe12d2e14296c1ce87` |
+| `apps/web-console/src/index.html` | 398747 | `sha256:751d3092d24782cd438ff9e4ed05b60e144ca3b65fff271989a172d3524b3cdf` |
 | `apps/worker/README.md` | 843 | `sha256:585eb3815e3271923e72d2c66325ce36be5af3c66135774cb734008315742021` |
 | `apps/worker/__init__.py` | 31 | `sha256:53da4abf7d557e2589aa76efd85c921469f44127a4035ec9f6c2f6361484ee76` |
 | `apps/worker/__main__.py` | 81 | `sha256:954eaddc192523ee47f44769ae571e58baf451c0e67d752edd3874b6393600d0` |
@@ -841,14 +1086,24 @@ Formal runtime source was detected under apps/modules/services/src:
 | `docs/START_HERE.md` | 4326 | `sha256:4c58840d7d30b71869b76b028f89928e6a676315a242ccd72d5c7e4693149feb` |
 | `docs/adr/ADR-001-langchain-langgraph-architecture.md` | 7117 | `sha256:6bcf17ea46d7d2cd484daaa18dca95b40f4801fca984b32171e49fb0fc8212bb` |
 | `docs/adr/ADR-002-live-feedback-observation-port.md` | 1619 | `sha256:e69703200f1c96d80389f30ce1860904c3e60dd44a11457a55cbba130facb035` |
+| `docs/asset-provenance/jev-business-pilot-documentary-v1.json` | 951 | `sha256:16c4036102a862b4b14bb6a1033b225d30edca6317f8efa6a3d57c77f6812599` |
+| `docs/asset-provenance/jev-routing-comic-portrait-v1.json` | 937 | `sha256:ab49fd9657b38395e18afd4d93c75f7492c84b992a483b59a4c95842487fc711` |
+| `docs/asset-provenance/jev-type-vs-decision-paper-v1.json` | 945 | `sha256:920e00da6a399bd3a2a0870a4484980d8eb4a9ffc33d1692cb31a370e31a34b3` |
+| `docs/asset-provenance/rag-evaluation-field-note-landscape.json` | 1097 | `sha256:ed04e79e6ee748a49251456adc7896eab23dc2fb784b9c2ed6dc47987deda7ba` |
+| `docs/asset-provenance/rag-knowledge-evaluation-cover.json` | 2055 | `sha256:9ead805e3f85510fd99bb1141820e3c340d855d0ab761ac0f169231056091f3d` |
+| `docs/asset-provenance/rag-retrieval-traceability-portrait.json` | 2053 | `sha256:5b1ee8a4759970c1247f19636d45bfac9ae641c79bb9f191ae5cf76163a497c5` |
+| `docs/asset-provenance/rag-topk-retrieval-observability-landscape.json` | 1250 | `sha256:5dc77df75b3b6935a6959278b2378d8ed7e69ac0811d42baa6256fecd5a80c99` |
 | `docs/audits/contract-gap-audit.md` | 5408 | `sha256:459bdaccc9b30e1bc261071c2339dea55cc1e184496fc31b9fac35d535e923ed` |
 | `docs/audits/foundation-overall-audit-2026-09-16.md` | 4673 | `sha256:56c57a8e8b88a822bd92caa160ae25a9218cb830eea78fe43012f5531f50648c` |
 | `docs/audits/v2.4-readiness-audit.md` | 8467 | `sha256:b6b55062aeb76aec161e953aee93a3895f3de7a093667de704ffdad05459eb3c` |
+| `docs/content-generation-recovery.md` | 3982 | `sha256:7b58d825394164045bd0e050244c024689288f741617833049902d3e34d8edd6` |
+| `docs/content-workspace-upgrade.md` | 3699 | `sha256:76e4a43b0210dfccda976994f6ff31bc2a917436d6b282ab73077c78bdfd9702` |
 | `docs/contracts/analytics-event-catalog-v1.yaml` | 3824 | `sha256:b2d88dd46cca297df1c20e379da4a6796ba338463fbd3d607e4ba9140d480775` |
 | `docs/contracts/contract-manifest.yaml` | 95060 | `sha256:06c25bd4de27b1e99d6f551d9a7e31cca576b00abe4de3f7512f80fa279f50bd` |
 | `docs/contracts/event-registry.yaml` | 74324 | `sha256:6b41c5bc25869e6e24504c78a4cb684d65eac649993714b55a11e6e02456bb20` |
 | `docs/contracts/migration-manifest.yaml` | 75595 | `sha256:27024feee1e689b54a000b21a0679d06cb2e76b66805fc267260e09a3d8703c3` |
 | `docs/contracts/state-registry.yaml` | 36536 | `sha256:23ed22eeec5acaf98306fdaba94a868f1fbe4296799034152fc80785b7a2cbb2` |
+| `docs/douyin-comment-automation.md` | 5957 | `sha256:52eea6fff23c98140bc294868f9ba66bfa6e755e628863716f71b3045cba7724` |
 | `docs/external-dependencies.yaml` | 1594 | `sha256:6b5093923f164dee704973cf991c855d284e76c708d4f744e66fa6e139052c00` |
 | `docs/foundation/ACCOUNT-CORE-001-EVIDENCE.yaml` | 656 | `sha256:1e92b84f60f17260811f788203d46644272d27d8b7b3bc9233a5191291ffc8c3` |
 | `docs/foundation/ACCOUNT-OAUTH-IMPLEMENTATION-READINESS.yaml` | 3284 | `sha256:7b1f6bb72028c83ff52ea86b61f791c95a40361d1d410452558812d0ec4665ce` |
@@ -983,7 +1238,7 @@ Formal runtime source was detected under apps/modules/services/src:
 | `docs/foundation/WORKFLOW-CORE-001-EVIDENCE.yaml` | 654 | `sha256:d7972abcaaed67d1ccb8e5f2dd1b192db0eb797d4e09860138c4630c52665dc9` |
 | `docs/foundation/WORKFLOW-CORE-002-EVIDENCE.yaml` | 917 | `sha256:8bdc21cfac1e51074b24a1b904e4264ddc1a900edc5d048ef56499bc625628a0` |
 | `docs/foundation/WORKFLOW-CORE-003-EVIDENCE.yaml` | 759 | `sha256:7cb8b851e1e8dc15b349d1afe026a3095db852ba701b12a83a8d71d4a74fc95c` |
-| `docs/foundation/architecture-guard-v1.yaml` | 4834 | `sha256:e063c807b1f60871fbab96b22e50c7efa390e9da34647daf61221fb741615f60` |
+| `docs/foundation/architecture-guard-v1.yaml` | 4864 | `sha256:0ee120fc238a297d976466f0577f3463ea60dc21c74fb143abc8daebe0e03d29` |
 | `docs/foundation/development-progress-2026-09-17.md` | 2794 | `sha256:11b8dbc2e735a2b53ca73de857ac8c14be55aac498e7f8230eb1b151ad9a9ffd` |
 | `docs/foundation/development-progress-2026-09-18.md` | 9469 | `sha256:0d818f9213503ffb995c61d41e8da6aec986ca00ddd06fe94475322e06b9b6bc` |
 | `docs/foundation/development-progress-2026-09-19.md` | 19750 | `sha256:de6c02321c95b00bd39aee2b0b60574141837f7ba1c9f2920c2a5bb739a9fbea` |
@@ -1030,6 +1285,7 @@ Formal runtime source was detected under apps/modules/services/src:
 | `docs/governance/vertical-scope.yaml` | 1959 | `sha256:4a663d60207bb542f14d290b6a1235c046a5fa193df9f9421fa56be5d2f3ce52` |
 | `docs/graphs/README.md` | 869 | `sha256:56407a8905d45c0244ff59f123edf536a876746d6a6356e2652354492a6ad1da` |
 | `docs/graphs/v3-version-policy.yaml` | 607 | `sha256:ae33d260981bc4ee4af1943cd4521f4b002066f51bf73b113c74b8d55099deb8` |
+| `docs/jev-content-quality-pilot.md` | 17192 | `sha256:e81ef7852cf98cc67f7ad42695f164c17c94011a1932e6ae0bc94669030874a2` |
 | `docs/modules/README.md` | 219 | `sha256:948a873bda430e8923104be9e535ce44b2776f0602dee7a2fcb0ea6d067d2fb1` |
 | `docs/runbooks/README.md` | 235 | `sha256:994005e3130cc7a3962801027699a693274b744b35934f262de13aad1cf7350a` |
 | `docs/runbooks/foundation-bootstrap.md` | 1406 | `sha256:ff430ab066c9ae954c0702004de927507890b45b4db0f2ad78a3997196234f47` |
@@ -1234,11 +1490,12 @@ Formal runtime source was detected under apps/modules/services/src:
 | `docs/tasks/WORKFLOW-CORE-002.md` | 4975 | `sha256:a81fe9635ca8a6e18f73ddb7892bd60c34fb6bdc79232ee6a1ad815f47f31333` |
 | `docs/tasks/WORKFLOW-CORE-003.md` | 4559 | `sha256:5151941eb2fe23b6585f097c3992692a9bee91f2943a8111b2e04c15d1c92a3b` |
 | `docs/workflows/README.md` | 217 | `sha256:b5669edc2191f6b372a613724dfca501f25f27895f95dc03b8a9e1abdb520432` |
-| `docs/客服回复策略方案.md` | 4615 | `sha256:b278464a077a3f95186547769672c0bfb53413c1f4c95b49148af06eabb3ace7` |
-| `docs/平台发布接口调研与小红书迁移方案.md` | 10417 | `sha256:46af7f0106d2e98a4676937cbd49d204e6772b8dc5e6b324922a9c8194ad0977` |
-| `docs/真实账号自动化运营操作手册.md` | 15897 | `sha256:8b2d4b5bd041f79184ca50e4d613cb2e31c954748d31b44ab7815f29f879b93b` |
-| `docs/网页管理后台测试说明.md` | 10963 | `sha256:4a6dff7bd88d8329390a63ecd2061ba5a770ed17735942fdfcc42420e35828dd` |
-| `docs/运营规则与跨平台低风险操作.md` | 4769 | `sha256:135eae6b0801d4a1d3bdd2bb9ea65c1578e7f91a14669462bd41ae15037b340c` |
+| `docs/workspace-design.md` | 2749 | `sha256:eebc9999b830ec4f38b9d47e689c00cbe8011e42b10d1802b6d9817080f98082` |
+| `docs/客服回复策略方案.md` | 4784 | `sha256:64f19118501a92979e62edbc5a46f86a9a0e122725760839a9894df7a00150b5` |
+| `docs/平台发布接口调研与小红书迁移方案.md` | 10826 | `sha256:a65c2c50ec4d1bb66753fe6f87797061b8ecb0bd66803547f82e4a565570b937` |
+| `docs/真实账号自动化运营操作手册.md` | 20023 | `sha256:c344c5a8989e667fe21a18dd078e865d824c52854d4dcd387d01d133a4e85b2f` |
+| `docs/网页管理后台测试说明.md` | 11940 | `sha256:763a3da77d37625a5cb2e1d25ea070a56d24fae90d9a7b24bd5758f713fd228f` |
+| `docs/运营规则与跨平台低风险操作.md` | 5661 | `sha256:edf138d37e245bdabe8df6d7242d0e3c25b113cb7e4f6e53bf48e1d8f07a47ff` |
 | `docs/项目开发进度汇报.html` | 24382 | `sha256:a1343ecf06b7f43f629f391bb62b6c40657226cb9578b53e95cb4ba2ba6fa85c` |
 | `infra/__init__.py` | 47 | `sha256:8517a486e9a61a8d1e10284f75abe76808de8d787a0422021f07ba28d935cc82` |
 | `infra/compose/README.md` | 434 | `sha256:1e161168885e43eef8aa36e0db56f7c3efeb1017f724da61d6ff2dd4889f20e7` |
@@ -1277,7 +1534,7 @@ Formal runtime source was detected under apps/modules/services/src:
 | `integrations/langchain/model.py` | 5198 | `sha256:ce8211c99c93dc7f9272e793ed77cbc8aeb4758c7915cc4f3b26b77b362c0506` |
 | `integrations/langchain/parser.py` | 1949 | `sha256:24dff22112d59e8a48fed5e271946fe4ee528b7d27f3cf9280edf2d1d749fbc4` |
 | `integrations/langchain/prompt.py` | 2707 | `sha256:6d8e6202e5029e2376cef66dfd3fe646e223f923f14d41a28677117984dd37e1` |
-| `integrations/langchain/responses.py` | 4503 | `sha256:d588b95939c5fb291465c11aa09aa74a90422108750f8da67b291fcc9b3a405b` |
+| `integrations/langchain/responses.py` | 5076 | `sha256:c39569dba72df7a3a265b7bff3f6f2dd7841decacdbf62d4ec38c652a9a24a58` |
 | `integrations/langchain/retriever.py` | 1617 | `sha256:a47c534a056327241b70227a7e48738dd53dfcb110b1ca66239228de6f2cbe87` |
 | `integrations/langchain/tool.py` | 2666 | `sha256:a7b1bfdddcc4c9522cdfb2702791daee7f582b1c190448cd4afd16bbd1a80a80` |
 | `modules/agent/__init__.py` | 1250 | `sha256:162e013fb16322fe03b8b02f3c4b52d5aa26ce3be8cdac621971ae1631e3744a` |
@@ -1327,6 +1584,18 @@ Formal runtime source was detected under apps/modules/services/src:
 | `modules/canonical_content/ports/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/canonical_content/projections/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/canonical_content/service.py` | 72339 | `sha256:b31d91dddf767e258406221f6a8144d9a43fcb86811d8cde9a5d965984bf3b33` |
+| `modules/content_studio/__init__.py` | 453 | `sha256:058d426e26446bedb11fde62c96101910aa65354254fdc5a20c28f07d6c051b1` |
+| `modules/content_studio/audio.py` | 3458 | `sha256:dfffafa90f7e40db15fda1106db53786a73d2c0e582579c73ea5786906901a8f` |
+| `modules/content_studio/creative.py` | 11205 | `sha256:3308db41dae74bbb7e4a937f0bb34b11b5e61185ada1d411cdc06d540a12a884` |
+| `modules/content_studio/discovery.py` | 1559 | `sha256:c5ec48430f6bea4a104df7a499efacab5bd4c10426b0c4ab2ad80e45a8fd82fe` |
+| `modules/content_studio/editorial.py` | 6512 | `sha256:753e7850990375fb38643159a7ca972f9839cf3a3a64ad97f6e1c0eb9cb23e2f` |
+| `modules/content_studio/jobs.py` | 8270 | `sha256:d08ecc8e1d5a754d7d9b83028011de101db10018c9f540c1745937c129f09af2` |
+| `modules/content_studio/motion.py` | 3807 | `sha256:a956ebc98303424e1dcd1afa401765358c9cec9a65ce97a7a4a16f90673d476b` |
+| `modules/content_studio/performance.py` | 4241 | `sha256:7ada9099db008cc5530aa7d50f599784bf961132ab091659367f61ce716b774e` |
+| `modules/content_studio/recording.py` | 7557 | `sha256:0c0cd244f3839f6462f3824daebc4a0c4b7f1a14cb3350de2e7058583c2465b8` |
+| `modules/content_studio/service.py` | 37633 | `sha256:42ce49d3d38506476e9323059bb6f28c1d955f54dac4d1cc51f53e541baf133c` |
+| `modules/content_studio/source_import.py` | 8459 | `sha256:84fe1f01ffe79ebd68ebeff34b0815c206b652ca66e1dd1750d587de0924b364` |
+| `modules/content_studio/video.py` | 9320 | `sha256:f388653f6a12f92b75d15edee896575d652afbc64051249e31bbf9cf49fcead6` |
 | `modules/distribution/README.md` | 994 | `sha256:787483e08928d109818b917c5d929aa3ef8859bb8bead15dcf6e1927ac05c28e` |
 | `modules/distribution/__init__.py` | 2357 | `sha256:fe221caa6043bec6b75e2c878fa3e6ad9cf7544bbe39c6118418d9f5def9f450` |
 | `modules/distribution/account/__init__.py` | 424 | `sha256:749f177fd52b3ce1d5ffd03a432f9163f157872bb777ed7d4b538d17a13e48e7` |
@@ -1440,17 +1709,21 @@ Formal runtime source was detected under apps/modules/services/src:
 | `modules/model_gateway/application/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/model_gateway/approved_provider.py` | 8066 | `sha256:ce1256f2e219330bec0d65e0a8aa97049a8329047c39c8b4a6fea933b562635f` |
 | `modules/model_gateway/budget.py` | 20144 | `sha256:e51616249c8f4cb563963158cdece5b75cbd8d4c232464ae31ab64a2c2838ec7` |
-| `modules/model_gateway/console_provider.py` | 2483 | `sha256:537408ee982cf2b51cc278b153e4d84da04bc8e815db6626448b315d02c4e862` |
+| `modules/model_gateway/console_provider.py` | 2697 | `sha256:ec7a99a0c3c4abd25858b3db4e08f42805884516504e3e5e5d892a2d68ed38c6` |
 | `modules/model_gateway/domain/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/model_gateway/infrastructure/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/model_gateway/ports/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/model_gateway/projections/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/model_gateway/service.py` | 17409 | `sha256:7f242d7c949105e0184e9603ce1c2c291b67428feaf320cbec4f2ecae09f5a3b` |
 | `modules/operations/__init__.py` | 373 | `sha256:2621db7ff9a10444d1ac3d3d62ff383af2207721b7b6e9f8867dcded46a5beb8` |
+| `modules/operations/content_queue.py` | 6981 | `sha256:8e92475c45224a0643c0ee3e9bbd1537f6a51b8dfac8958365dc4e6acf7a0126` |
 | `modules/operations/pilot.py` | 19759 | `sha256:1b4927986863374a182152f2670d9ef61190a19001afff192e35b23ba097ad2f` |
-| `modules/operations/policy.py` | 13101 | `sha256:caf494c2e4d74e6d6032bec53e36a620db559c44b4b61b0c94b48f0187d1fcdb` |
-| `modules/platforms/__init__.py` | 390 | `sha256:c8b60a2aac0138ce8832ad4405e96927e8c3f93b8600603e8eafe120aaf751e8` |
-| `modules/platforms/routing.py` | 7657 | `sha256:9def8a13de0cb44b1e6b1cacc7bbd866c32364a699f1f71f1fb90380689b3b52` |
+| `modules/operations/policy.py` | 23509 | `sha256:ac2233cb03b9937e18fcd84f366e76f01ddf12dfc91074173a3a0ab01f730db7` |
+| `modules/platforms/__init__.py` | 939 | `sha256:83fe352288937597bbaee5c71952bb1a291408d90e3c7b04ac4c16afa412ad94` |
+| `modules/platforms/delivery.py` | 50090 | `sha256:29fa6f42c971a79488127a438a80123ba9595706169ba9a6b0ccffb032752190` |
+| `modules/platforms/receipts.py` | 5044 | `sha256:ad22deb78275eb4242dfba1aa34f8d1c0b482c09ccbf58701af0a6a7131f1ad8` |
+| `modules/platforms/reconciliation.py` | 2639 | `sha256:e353aa4f032c0ee788d0f2debf6dbf97464e5d503b64fd42390cde865ac98ba3` |
+| `modules/platforms/routing.py` | 10242 | `sha256:809e5ab47b383ddc8cc821d7ce247f0af359427fcb7d54e355bb4757b3ec7e7d` |
 | `modules/policy/README.md` | 975 | `sha256:954bd9759bdc72358078bfaada95d1abc3ca7de4e4844eb865808379e01ee55a` |
 | `modules/policy/__init__.py` | 132 | `sha256:28504aaa39143f70752288a9ffc05d41c9638c5953f7d09e48672619317da930` |
 | `modules/policy/application/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
@@ -1499,11 +1772,14 @@ Formal runtime source was detected under apps/modules/services/src:
 | `modules/support/README.md` | 976 | `sha256:6c1c721d0d7d03658e5b5b85b5621ed22073eea1b51bfb394fe7fecf1228f4fb` |
 | `modules/support/__init__.py` | 178 | `sha256:de732bddabb7325d292b7371f827ebc6acc09aff4d23d61acddf2a0d48569fda` |
 | `modules/support/application/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
+| `modules/support/browser_reply_store.py` | 6630 | `sha256:4fbcb764e02831b5df7e4ee802c68eda1a0849ebc03cf1c3fe6da4a3edf602d5` |
+| `modules/support/context.py` | 1353 | `sha256:d96c9780367457b2aa34f8c854c9a5b654324fa13922ea5e77cd5c5f483d5bf5` |
 | `modules/support/domain/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/support/infrastructure/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
-| `modules/support/local_reply_generator.py` | 945 | `sha256:7d0e61628a277be8b8a52756245da6eda17515a9d6c2557177a97ac241d3ff8b` |
+| `modules/support/local_reply_generator.py` | 3288 | `sha256:eca1103370c4694000614e194d6a1e250a87d54b0c37e379bd3f09a2c01fc819` |
 | `modules/support/ports/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/support/projections/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
+| `modules/support/reply_style.py` | 4590 | `sha256:4d521a35a71d51c864c1edfcc9e2c7ef2bad427ce17340aef7c0834ec6dbe439` |
 | `modules/support/service.py` | 11485 | `sha256:4185c82de63a03e63ce66a327774ef0facd4361959c9eeebda75c334ab73735a` |
 | `modules/topic/README.md` | 988 | `sha256:95494c94fd3731226bbc2e92678b83f43e4c2ebcc617f3cd0e2076881a5e6923` |
 | `modules/topic/__init__.py` | 756 | `sha256:3994949e6a6a237e5470afbc0bec159f8b5dce8e4665bd83dac796da0a9d403a` |
@@ -2083,6 +2359,7 @@ Formal runtime source was detected under apps/modules/services/src:
 | `requirements.lock` | 313 | `sha256:d8ec5d9c0928273a5f1a2a1b6c9a3b19a75b4eb7e46561aad6bf3d795505e943` |
 | `requirements.txt` | 166 | `sha256:794a30850550d8200eb67d54e248f861b27172ecc14cbf9c2440eb5146edb161` |
 | `scripts/bootstrap_foundation_db.py` | 3130 | `sha256:0bac286bf763a8f8e5f395f418bbd6220c6f1f365280ea1e5bfc975bbee44a12` |
+| `scripts/check-platform-post.py` | 5650 | `sha256:5eab2ecd1b01f746ece20ce79abaa1e98421aaead827f0c27c495436ddaf5663` |
 | `scripts/check_architecture.py` | 4219 | `sha256:056484199a6c71f2376ad34adf451e2ab43250e914448ec0668956f973ae10c1` |
 | `scripts/check_ci_configuration.py` | 2255 | `sha256:5d48496d528cf0ee9449a452a21d6572bdd9f888a6b51c4e73dc83aaf844a5a1` |
 | `scripts/check_event_compatibility.py` | 14996 | `sha256:eaf95c341a4d8e330177092a6c3580000774be349e0c3714a8d13b4a24e59a46` |
@@ -2099,6 +2376,7 @@ Formal runtime source was detected under apps/modules/services/src:
 | `scripts/check_task_card_precision.py` | 1912 | `sha256:5b99576f9835a65c80c4a5d5a27c0548583de128187b40e0965597d107d8803b` |
 | `scripts/check_task_card_registry_refs.py` | 1484 | `sha256:a70eafc3d989942f0fa9e61a27e14d69b5252989f8c1608cd4b8fa6d17fb0c2d` |
 | `scripts/check_v3_completion_evidence.py` | 2360 | `sha256:2de829da51edbf44fa23689490a26e2b9e0a41823c64321b4f2ddf27cf47bfde` |
+| `scripts/douyin-comment-worker.py` | 12149 | `sha256:96657a7d155671ca52848ef6f28bde6c80e12efd265071a6aab2ddf124bf8add` |
 | `scripts/generate-demo-content.py` | 714 | `sha256:3e5cfbb11a4974059f8ad226d664fb38f428132bdbd4d1152e2fcfb74f39421e` |
 | `scripts/generate_contract_manifest.py` | 3362 | `sha256:acbaf418c94899097ae599b1b8663924670b7065d44f7b6d1e3f5c6ff2d02875` |
 | `scripts/generate_event_compatibility_baseline.py` | 2492 | `sha256:bd02e5bbfa525130241ef76058143fa1c1af21070bab2aeeb1c08e79afb6ec0f` |
@@ -2108,14 +2386,17 @@ Formal runtime source was detected under apps/modules/services/src:
 | `scripts/generate_state_registry.py` | 1959 | `sha256:853590fcb2159809a39bc09dd7ae3d8541ded167e8722f387292ed4e0d5b7b73` |
 | `scripts/generate_task_cards.py` | 3336 | `sha256:c1a41746312aba12ce1130d839dc02f406385a550a37cb9101873a3be770a3f9` |
 | `scripts/generate_task_registry.py` | 58473 | `sha256:ca307184e7be636e690103f7ea6702d761bded25009fbb0a21e7cb8b84321539` |
-| `scripts/open-xhs-session.py` | 19239 | `sha256:c37f82da2a3646277f79e39241bcf407f7aad61200bb034149a22729b5b89a85` |
+| `scripts/inspect-douyin-comments.py` | 5240 | `sha256:5c6307eec51d3a88e01b9c1f4aa505f958c81a98beea64d3655252e0954681c2` |
+| `scripts/open-platform-session.py` | 33973 | `sha256:7b598bbcdf595d897aa97219a22c1799bf67c5cf508f9f1e4d91aabc33e496a7` |
+| `scripts/open-xhs-session.py` | 26385 | `sha256:bf0c72d42450364f701b8355122f3ef0d842f46d46063df491ecc2b42d38a7d0` |
 | `scripts/prepare-xhs-draft.py` | 4479 | `sha256:3801de621f5d06af87f4353d06f7a110dfcd87d09e2e4691e5a2d8d5040737d8` |
+| `scripts/render-motion-video.py` | 4678 | `sha256:5e64c4545317c846552c8a06030fbc1825a665cce5a7a5000deed60662cee902` |
 | `scripts/repo_inventory.py` | 18479 | `sha256:f2a469a06c788a4449c7db7257c59a6dbaf828aa9cd9989365d8f01690cb56ad` |
 | `scripts/restart-web-console.ps1` | 627 | `sha256:20ab63ddb90f1043036389e8d0df3828352e38b2e6039847b3510545466c1202` |
 | `scripts/setup-browser-dependencies.ps1` | 234 | `sha256:a96476f918a1cafd32b118fd383e733527575c31de63c39faf9e50b8294e4b32` |
 | `scripts/smoke_foundation.py` | 1554 | `sha256:d4943f9fc0c2899145f5ca99dfa31ef181ff4fcd9e72e17217376de0e5c67c46` |
 | `scripts/start-web-console.ps1` | 582 | `sha256:fe46e03fd2143071634967026afdf72018f0ab81905fa23072bee0739dd14d37` |
-| `scripts/start-workflow.ps1` | 2097 | `sha256:9fbb5eb3849f4b41aebc7473ff070c2b0ddfd3f0c80a7ca514db007e9f909362` |
+| `scripts/start-workflow.ps1` | 4669 | `sha256:33ee1c75893b9542556eec4e732d4fc04f302454b18ae9bdf49ecf00416a830f` |
 | `scripts/start-xhs-login.ps1` | 167 | `sha256:0f418e9a703934fefad8ea2d83f623eb544f4e7db29ee5b0b64cc1a51fb67cc5` |
 | `scripts/start-xhs-login.py` | 2385 | `sha256:cb89b1b7a27201cf137ad4f8827f7bdb827ac924e53f76a37a74e342bea99ed4` |
 | `tests/accessibility/README.md` | 243 | `sha256:67b53f18b556cac2dfb0a1f0aa5a2828967494b724bcb2401ad100cf74fdef8c` |
@@ -2203,6 +2484,7 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/integration/conftest.py` | 365 | `sha256:4fa599d39fb04f37b5ce20a11d4268412f9279c7763778bdbff2b7f5b50d322f` |
 | `tests/integration/test_account_connection_models.py` | 2603 | `sha256:0010037103219db11132813afa3bd804570c4e17cf81c9890a1f62c4dab0e71d` |
 | `tests/integration/test_account_management_api.py` | 1715 | `sha256:c0fa903f0e5fe1c46e73e28502a4ae0df4d565b4d104f7027ff2b0747859e31d` |
+| `tests/integration/test_account_matrix.py` | 2611 | `sha256:4d8ee1ed56cfa005bc0d9e61d20373a3d64c056b59809fb8a33cefa3458cdffe` |
 | `tests/integration/test_agent_core_005b_research.py` | 3331 | `sha256:aeb34e595d9f7de2b9eb3d7254c21f93621f626582ef7e28d079cd885d483136` |
 | `tests/integration/test_agent_core_005c_rights_provenance.py` | 4273 | `sha256:dc43f6e36b9acd71957dd25de842d7056fc6677f17d778f6d0e14cf8b42c6e4b` |
 | `tests/integration/test_agent_core_005d_transform.py` | 3519 | `sha256:93e23f23f7971bd5aa0e44937806296a702a7b264be9fbb7608bdccca349a664` |
@@ -2213,10 +2495,15 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/integration/test_analytics_004_migration.py` | 1887 | `sha256:c2e57b4cb15180a535ab1ba909417987f26fb96e1c34e3307fe5a9863277c672` |
 | `tests/integration/test_audit_persistence.py` | 2334 | `sha256:e452ff075aff2a31f72ef1b495eadc468d3b13ab85b9fcbeb1d39f4f5ffb29db` |
 | `tests/integration/test_canonical_content_api.py` | 2537 | `sha256:749b7dcac7b61ce853324f1820e761dd128bef8ececd77e8d06d12b7bed774c7` |
-| `tests/integration/test_console_startup.py` | 3365 | `sha256:6baba718c9acea9c13a79cc5e137e1affd359bcbab5e9b75b1e89028250512f1` |
+| `tests/integration/test_console_startup.py` | 7899 | `sha256:d9775ecb66a0a34b49fa38d9781e5b4a0aa35a61cab89b2284a4820e8efe982e` |
+| `tests/integration/test_content_editorial_rewrite.py` | 2045 | `sha256:21e34d7c9103e20935f0e85089a83404c897e7b1cd35e0667334d444e76f7e13` |
+| `tests/integration/test_content_performance_api.py` | 2331 | `sha256:138451dca7ce4483257031188fecfc36f7198e2328b100cc020e408bc71134fc` |
+| `tests/integration/test_content_queue_api.py` | 4306 | `sha256:8f8ef2243914743d91d28718fc076ae178b084adfef3665573c80cd4dc0a61c7` |
+| `tests/integration/test_creative_quality.py` | 3711 | `sha256:9895f54ba2d0984d8fda43149f15424c147de3b66230e4a8a2711c50d6758086` |
 | `tests/integration/test_deletion_persistence.py` | 1743 | `sha256:03051ff7f73c0ce051db5aa42992a7db9787f890445bdc86917883398edd3b65` |
 | `tests/integration/test_dist_010_fake_workflow.py` | 3873 | `sha256:c2f9a2c888d72461adca1c54ef5cf9f38a33abc9d91739350187b6475d1e18b3` |
 | `tests/integration/test_dist_011_webhook_ingress.py` | 2546 | `sha256:a104f88f335d27cb6ce374538aa4f0665e711f73cd8563991860b1b50816e8dc` |
+| `tests/integration/test_douyin_reply_binding.py` | 2689 | `sha256:e1a821b36f1e61ddd12fb5915d418d6b6058ebe7fba2c2e42be1954ed253cfe3` |
 | `tests/integration/test_eval_001_offline_gateway.py` | 3754 | `sha256:62ea17719380d0bfe8ff02c5604f65538126e539d66d9511b4249f32fd359798` |
 | `tests/integration/test_feedback_core_002_recommendation.py` | 3445 | `sha256:f4f72b1483662263fffe10edd6088f0059b6d96960fee3d174f28cbd8923fb97` |
 | `tests/integration/test_feedback_core_003_migration.py` | 1560 | `sha256:d4218b6b6509873791d10494372662724706275b77beabacbad2d6df75867a59` |
@@ -2240,6 +2527,7 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/integration/test_foundation_bootstrap.py` | 1923 | `sha256:22082f694cb3dc26f8db198413e94927f4826236207c074242a22078c856d0a8` |
 | `tests/integration/test_foundation_failure_facade.py` | 5271 | `sha256:25a5c7198e5d4ae620483cc81456bdfb6899fc08b433858fa539df5c45c3a7ca` |
 | `tests/integration/test_foundation_worker_runtime.py` | 10062 | `sha256:c44ccdc96c529ddd1c038b53a831b3a7e78b214074f9fa8720f063cb6ae29386` |
+| `tests/integration/test_generation_job_api.py` | 2306 | `sha256:a848a95cbdfe619f877736ab292901b5947cfe93aeb128f95daee19a0ac33520` |
 | `tests/integration/test_geo_content_001.py` | 2157 | `sha256:3666dc3fbdd55d6e508d5dc00b19caf25a6f8583e95689b295d38c32e5b70e09` |
 | `tests/integration/test_geo_content_002.py` | 2067 | `sha256:6d827e393070b1af2a9f92cabadfb20c81409c0a624988430a6c0bc76e701a14` |
 | `tests/integration/test_geo_content_003.py` | 10848 | `sha256:710f9126acbb2bdd70b981f5ba638746e0d1c6c76261511f6237066e6f692821` |
@@ -2249,7 +2537,7 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/integration/test_iam_core_001_api.py` | 1363 | `sha256:c3283404357af43840ae92229afb6be3dd697231ee7b906e9efe968077a8fc82` |
 | `tests/integration/test_knowledge_api.py` | 3904 | `sha256:de3313811517038a210eb93fae4e782fadd8878721d1ce6ebcea2c83873716b7` |
 | `tests/integration/test_knowledge_core_api.py` | 4321 | `sha256:a36ada0937a51554ff631ede84a41f52a677f1f8733a6ac0b5d455ecc1d4f699` |
-| `tests/integration/test_local_draft_api.py` | 5500 | `sha256:9adef352e45dae3be98ca7380b04e090901873264ffdf469aef28ce338b59a7f` |
+| `tests/integration/test_local_draft_api.py` | 40524 | `sha256:8af7a405317e645425b94fe62f142088ace7288cf84464925d6684defd650846` |
 | `tests/integration/test_local_recovery_drill.py` | 3886 | `sha256:1569e5e166abcc5256ad4484d42ac24440917313f19063679cbb108736110f61` |
 | `tests/integration/test_media_001.py` | 6752 | `sha256:29f7feaaa7ee8c0f1b036b1a8f81eaf80a7578658fb604c04c7a6abf8d51bf34` |
 | `tests/integration/test_media_001_migration.py` | 8617 | `sha256:17bab71f8fc760ec9c56c4bbaec08da605b86cce643525b879ae798c121b1033` |
@@ -2269,8 +2557,9 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/integration/test_media_005b_migration.py` | 3046 | `sha256:3efab055e35ac8c4578dcea702c87fe79c4bad31c747cd07ee7912dd3cdc9e15` |
 | `tests/integration/test_media_006_migration.py` | 3279 | `sha256:2a7926cf168ae26d947c962b968e504484075402b588bfecb594038e36998ae7` |
 | `tests/integration/test_model_001_optional_provider.py` | 2151 | `sha256:131516641fa1f53e066369be0ee598e6be53452d1b1343399a54277f1c5dd3f8` |
-| `tests/integration/test_operations_policy_api.py` | 2282 | `sha256:b9d3f3d45b847cc991e5d5eb70f9f8fd36b6e28ce9e0eeb69b31061541d20deb` |
+| `tests/integration/test_operations_policy_api.py` | 5255 | `sha256:bd13718e7e1bf664bec525340a8b4e92b21dd575f674b965babba3df94ca81bc` |
 | `tests/integration/test_pilot_operations_api.py` | 1845 | `sha256:7c78d756701199e5ed615ea650d5a454fade1e8887dd5f434f7ca95e23766f48` |
+| `tests/integration/test_platform_browser_api.py` | 7641 | `sha256:776cd129f130f7f02a0c712c50922b6aee7bd420b4ead364d907dfef18d68507` |
 | `tests/integration/test_provenance.py` | 2026 | `sha256:db7aa1930fcb3748bb92d7aa8d61cbffa87d13e2457fe802a2a6dfdae0cc01bd` |
 | `tests/integration/test_rights_api.py` | 2407 | `sha256:be0571c8aa05f479b0ed194ce7e50fbef7239750315ffd54685410cb3013341e` |
 | `tests/integration/test_rights_guard_api.py` | 2323 | `sha256:2c296283aff863411ea4077aa4bc7c9f20b7a0775969184e2c53695a8ed61320` |
@@ -2281,6 +2570,8 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/integration/test_site_004_quality.py` | 3008 | `sha256:423f149ae8a7dc658dc3bb6e7a1f01b1cddf7782b98c425f4fc3f1b55dc58b18` |
 | `tests/integration/test_sup_001_migration.py` | 767 | `sha256:b661169ed1d211497899b47ca8509228692728f6622aec9124f5a67bc310f29f` |
 | `tests/integration/test_sup_002_migration.py` | 905 | `sha256:cc9d517d384a26ce4e3e234654b866c679fe1938ace2ce7b0a3216ff16bdf435` |
+| `tests/integration/test_support_account_context.py` | 3202 | `sha256:ea6e9f136b55dd20bd6f3b8e676de2a210b7c7e913c1e0c90735e6f46612f1c5` |
+| `tests/integration/test_support_reply_quality.py` | 3658 | `sha256:a130f2799602f006d13476c0441f5655415ff77ecb7b5bcb1559e309f31d2483` |
 | `tests/integration/test_topic_brief.py` | 6631 | `sha256:25aed5aaaa66fd4379baf0dc5904ee3ecc40ab8f18bcfb19ce27f69dff2df48c` |
 | `tests/integration/test_topic_calendar.py` | 3646 | `sha256:2686a434e0ca4e0ba836b578f62862f89fac13be4b8c0b0ef32af2ec1d45f76b` |
 | `tests/integration/test_topic_opportunity.py` | 6862 | `sha256:fd202749b10b3032f3915a0ca9da7ef8c36bd07f7fab3452b2e6ee80c42762a3` |
@@ -2288,13 +2579,14 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/integration/test_topic_state_machine.py` | 2371 | `sha256:0e797f21c994b5e3178773728d72234f2ce5af5c00e62119e21ba58dc3a96659` |
 | `tests/integration/test_topic_taxonomy_persistence.py` | 1534 | `sha256:41c7d10f5bc698700ab003b79f744b19527536f7a92be6da4b418bce9d4b14b5` |
 | `tests/integration/test_variant_draft.py` | 2154 | `sha256:6e89890639ca7dfbc402bbd58311ab2fa016f14ed9ae549cfaf9cd01fcf8e42b` |
-| `tests/integration/test_variant_store.py` | 8927 | `sha256:c235503edf6ac7f37e1401c1d6357772a36e14e3e8767ae6bf287530cf256149` |
+| `tests/integration/test_variant_store.py` | 9112 | `sha256:eb2b51d6803ccae72681ffe4a7ed713ae2b325aba6e39bb79d6166f2c5d635ea` |
 | `tests/integration/test_workflow_core_002_api.py` | 3084 | `sha256:685caa20237ee7b0becaa99c8189ec0f30ba2b1188cda9f54687ed32e903334b` |
-| `tests/integration/test_xhs_browser_preparation.py` | 3228 | `sha256:c03a62ec49b0daded5913576cd929947895ebb703914963b460e77725b7a592f` |
-| `tests/integration/test_xhs_inbox_navigation.py` | 5693 | `sha256:da0b4e38416950bf311ff46c3de90f77b5dfe773640f447a2eff3b2d8fd515d4` |
+| `tests/integration/test_xhs_browser_preparation.py` | 4071 | `sha256:91a2fd4ad9e72e4ede6b0961351d9c3a0f1a0094cdd709ef71bef958b75f81a2` |
+| `tests/integration/test_xhs_inbox_navigation.py` | 7410 | `sha256:df4b18f8ac9d5f4b5f03324e48a078c023b83b8714cf53c4d4493fc740513337` |
 | `tests/integration/test_xhs_inbox_operator.py` | 3738 | `sha256:31dab1f21343cdd6e7c52d708f9c979a080babb175d0e2654eb78bb6f7c401e5` |
-| `tests/integration/test_xhs_launch_status.py` | 6155 | `sha256:7e4ff934f03ccb90f2704eddb8ea708b92ba89554d78e0c132e51cfef318cdca` |
-| `tests/integration/test_zpproxy_responses.py` | 2646 | `sha256:91e661372132a009574244cb0fdeb41a231093fb36e88106c06235b3a102eb4e` |
+| `tests/integration/test_xhs_launch_status.py` | 7832 | `sha256:a951b987bb20f39b17aaf670f8f1290abec5002bf3d45496f6f197afd2cb606b` |
+| `tests/integration/test_youtube_browser_wizard.py` | 4243 | `sha256:334e703657e197fd06a6c8da50d168cc8b5da4678f4281780bbd05b90bc44cb2` |
+| `tests/integration/test_zpproxy_responses.py` | 3995 | `sha256:9e663d08998287ee185ae2e9d35badce22d5e87d2bb9cf50a472cdac3f6fe766` |
 | `tests/replay/README.md` | 265 | `sha256:9fee8beefbef9dfa662759a30f00e82177fe2ff53de5b737fb74c64ec7e4bcd3` |
 | `tests/security/README.md` | 233 | `sha256:885531c96c32b9f721256f9aec8f4c4ca0f0b21d257ac46cd4f5bc7c59902fb8` |
 | `tests/unit/README.md` | 279 | `sha256:e415d88e64126c5e05e8dd3b28a3651122bd997c918aafd208d099779e511bd0` |
@@ -2321,6 +2613,16 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/unit/canonical_content/__init__.py` | 0 | `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 | `tests/unit/canonical_content/test_lineage.py` | 8279 | `sha256:a95c413bfe0bba140849cc79de3e5e4653f96729cd5ec536ec0ca28f5cc1a9be` |
 | `tests/unit/canonical_content/test_service.py` | 11957 | `sha256:abbc3c39c086159a4a8abb8e998bc011c9d1ceac6009356e542024ffa3d7912a` |
+| `tests/unit/content_studio/__init__.py` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
+| `tests/unit/content_studio/test_audio.py` | 2068 | `sha256:0d603f102dfa407c92317c9f1faee94f1b8f012ab9d7ea78409c95deeff41104` |
+| `tests/unit/content_studio/test_editorial.py` | 2242 | `sha256:f661ae1b7b6bb3b77bf8d5cce3680103ed2840316611dcb78303442fc4e94efc` |
+| `tests/unit/content_studio/test_jobs.py` | 2309 | `sha256:92bfbd13c5cc8227c3e0faa85463d4092c2775a00c2c980c297345d7a4f36caa` |
+| `tests/unit/content_studio/test_motion.py` | 3287 | `sha256:b813e43198f250910e04b1bc188e44fd82dcc5ac5b500e8956357e3818012900` |
+| `tests/unit/content_studio/test_performance.py` | 1591 | `sha256:8935058e7efb08d2f72a7c3943da1d6a055b0a23849a441814254d1f48625557` |
+| `tests/unit/content_studio/test_recording.py` | 1073 | `sha256:6bf9553bf93002f078267efd73ba73de8e85106d47cdaaab5cff9f0d113e07e4` |
+| `tests/unit/content_studio/test_service.py` | 8258 | `sha256:bef2eda9968c924160852ae743bd1b1a842251daeff84c83c869c61249efb59f` |
+| `tests/unit/content_studio/test_source_import.py` | 2935 | `sha256:0682e9ffe21f8ceb6cb07a97b6c2c79b2935bc6e2e8d8c55b6f6bd1aaecebcd2` |
+| `tests/unit/content_studio/test_video.py` | 2792 | `sha256:a21a22fce905147280b01e80c0646692a10c1502ca2a1e78fe4f6c889e96edd1` |
 | `tests/unit/distribution/__init__.py` | 0 | `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 | `tests/unit/distribution/test_deadletter.py` | 7146 | `sha256:78fb94a1d751506faeb31c97025146fc8723fa82cfc762cf063a2ad487bb7f47` |
 | `tests/unit/distribution/test_fake.py` | 4935 | `sha256:3c7844f857957a6c427a6c2e61466ec3563f1bdb31e0dfe2aa62d502727f153c` |
@@ -2386,8 +2688,9 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/unit/model_gateway/test_budget.py` | 7668 | `sha256:15d95f18f9eaaa2e96431cdd1388fb325397c2015d6ea2dda20e88d2579b7402` |
 | `tests/unit/model_gateway/test_gateway.py` | 1824 | `sha256:342241ba3e87acebc0eb333ee8d767dfc97fffd7291af75f8cf6e4cd9b6714c5` |
 | `tests/unit/model_gateway/test_service.py` | 1961 | `sha256:4bd2bfbb43e7e20b0a43645b207ada2d060214d673521b3bac19f04df9f697f7` |
+| `tests/unit/operations/test_content_queue.py` | 2214 | `sha256:caf4f248ad5737d80f92bc19781692f9b7725a3705dd99fbfd50120bc72f4157` |
 | `tests/unit/operations/test_pilot.py` | 2443 | `sha256:b91d175655c51915ea440a45edf9b5495021ecb5d2841fd2843d6673f101d3e3` |
-| `tests/unit/operations/test_policy.py` | 2509 | `sha256:902273e620bacee4b258484f87c71714f7ad495a51cd0330e84714d37cf1ff5b` |
+| `tests/unit/operations/test_policy.py` | 8053 | `sha256:e50354f16e80e8eca1fe1feadbef6b7bdaf2d933232f6f5adc866dd5ad0f3261` |
 | `tests/unit/orchestration/test_content_graph.py` | 920 | `sha256:f84be70bde8f798bced4fc074f847a3a0128e31250adad9ed4bc3f8c1ab7cc4f` |
 | `tests/unit/orchestration/test_langgraph_adapter.py` | 858 | `sha256:4cd056ada9b9f2bda430421ad0e03f11564dcf7cd10e5873fd8f965b244102b8` |
 | `tests/unit/orchestration/test_ports_and_replay.py` | 2314 | `sha256:e2ec048b8a1b839b9687ae7bb9d8fdeb77fdab04a5c54c16e7821929b97641d8` |
@@ -2396,7 +2699,11 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/unit/orchestration/test_state_lint.py` | 487 | `sha256:80d762651397987041ddead0a0b8f707d498151e180601bd6407e3069e26436a` |
 | `tests/unit/orchestration/test_task_feedback_topology.py` | 1844 | `sha256:8e8a5f60b24c9d19ef6e4a176c39b24e4ff629fccd5e129d59e3601d2482c5f9` |
 | `tests/unit/platform_adapter/__init__.py` | 0 | `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `tests/unit/platform_adapter/test_browser_operator.py` | 12427 | `sha256:b60b93b49fc3b0689051a8712e6cf89eda535a07f2053e96a753d2f27a287e4a` |
+| `tests/unit/platform_adapter/test_browser_reservations.py` | 2628 | `sha256:a070de87c3c63467f6afa6eaae6576e47ce270191e84408eb2adb23f794d8eb7` |
+| `tests/unit/platform_adapter/test_delivery_bridge.py` | 23781 | `sha256:591958d266bd3db3e0131707becd8ebb11f4da3493e611ff4a03654f29dc3f65` |
 | `tests/unit/platform_adapter/test_fake_official_server.py` | 6230 | `sha256:71e3ec9b6bb8eaf9ce1170635468a121b7577a6f1cfb0e23ea56fcade58bf8f2` |
+| `tests/unit/platform_adapter/test_publish_receipts.py` | 3743 | `sha256:614da218aed5a202ec55c3eaaebb9ff67459ee9eedd9e9f78cf5b675ec4046e6` |
 | `tests/unit/policy/__init__.py` | 0 | `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 | `tests/unit/policy/test_expiry.py` | 3170 | `sha256:726508c25f3b5d7a537593a5f06dc4b0117120fcf67c4c90d331d705c336dd1e` |
 | `tests/unit/policy/test_gate.py` | 4861 | `sha256:01c49e6d8c21730ac0e34d796bfeee27edbed25e412da9280f6ab111314eb03a` |
@@ -2414,12 +2721,15 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/unit/scheduler/__init__.py` | 0 | `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 | `tests/unit/scheduler/test_service.py` | 3840 | `sha256:1cfcc5c3fdc202848def24af74105cefb4cae6277f456922df3d1953355a8542` |
 | `tests/unit/support/test_inbox_service.py` | 2359 | `sha256:3567220ba5fdd78fb9d42acca784026dc53d8a9f3f787712d33ade466d65cae7` |
-| `tests/unit/test_console_provider.py` | 1811 | `sha256:0809ef8bc24d80a96462682f2ba2f37fa487bff0e197387258e43b8ce9c8eecb` |
+| `tests/unit/test_browser_reply_store.py` | 2071 | `sha256:62819e16a59811a9c5a4a94dabb64f5af9a34bbcb217647c5ccbc644d0110c05` |
+| `tests/unit/test_comment_worker_diagnostics.py` | 797 | `sha256:633bbf3995310edb749026392f75db63002681c7dca283d91b15058c6ba83b45` |
+| `tests/unit/test_console_provider.py` | 2207 | `sha256:a0e3003252cbbc806873ef80bb3070b9926edf64af7473b2dfc33d577bfb2f1a` |
+| `tests/unit/test_douyin_comments.py` | 2267 | `sha256:9c709cfa811f68ba928589760a50b5cfade1367ce5ef20ea6c4a0da5a01b88f1` |
 | `tests/unit/test_found_009_testkit.py` | 1859 | `sha256:08a9817d07d43037398fe447717a51a7956004dbb77ede3d86c53ab75a9cf717` |
 | `tests/unit/test_found_010_platform_registry.py` | 1433 | `sha256:aa39396db54dbf2327f768a738d9c484cfe3a9f06275c23df0d769d62504cb5a` |
 | `tests/unit/test_local_demo_generator.py` | 452 | `sha256:03399cd990e1304cef74c04d173f60d7c27295fe60a1d16fc5751d4bb79e467d` |
-| `tests/unit/test_local_reply_generator.py` | 520 | `sha256:aa4ba41006621a91799e2f0e89ecbdda8ec66cf1165e8d3ca5e5bdcec9e3ad70` |
-| `tests/unit/test_platform_routing.py` | 1976 | `sha256:075797ccea0ce850421e8cdcc6e2974c11e08c7951efe90ee99331c9d2e00249` |
+| `tests/unit/test_local_reply_generator.py` | 1864 | `sha256:99d79da75439c2f46691a621ba5fd22fa8706a59591bb474584c900cb4fe542f` |
+| `tests/unit/test_platform_routing.py` | 2413 | `sha256:c420ba1764c23d4d52742cb0117e5896964609e47b60677721e000e9a4145f3a` |
 | `tests/unit/topic/__init__.py` | 0 | `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 | `tests/unit/topic/test_brief.py` | 11826 | `sha256:34f0f2db830db78af6618a36e5685c8926a685d56251e870c8c479257f18539b` |
 | `tests/unit/topic/test_calendar.py` | 5723 | `sha256:2dc90de7a09aa2a8dec861998f3b6edeffe6a7cd8794f9a64d9e2e8e14b15abf` |

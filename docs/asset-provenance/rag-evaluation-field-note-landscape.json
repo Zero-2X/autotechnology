@@ -1,0 +1,14 @@
+{
+  "asset_id": "rag-evaluation-field-note-landscape",
+  "source": "codex_builtin_imagegen",
+  "source_path": "apps/web-console/src/assets/rag-evaluation-field-note-landscape.png",
+  "model_confirmed": false,
+  "preferred_model": "gpt-image-2.5-flare",
+  "width": 1668,
+  "height": 939,
+  "mime_type": "image/png",
+  "prompt": "Create a high-quality editorial cover image for a technical engineering field note about evaluating Retrieval-Augmented Generation (RAG). Landscape 16:9 composition suitable for YouTube, X, and LinkedIn. Show an abstract but concrete visual metaphor: a clean retrieval pipeline with document cards, a magnifying lens, a few highlighted failure paths, and a measured evaluation board. Sophisticated navy, cobalt, teal, and warm amber palette; crisp studio lighting; premium editorial technology magazine aesthetic; generous negative space for later cropping; no words, no letters, no logos, no watermarks, no UI screenshot, no copied artwork.",
+  "inspected": true,
+  "import_status": "workspace_asset_ready",
+  "created_at": "2026-09-30T05:31:00+08:00"
+}

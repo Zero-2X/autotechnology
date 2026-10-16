@@ -8,6 +8,7 @@ const output = resolve(root, outArg >= 0 ? process.argv[outArg + 1] : "dist");
 const source = resolve(root, "src/index.html");
 await mkdir(output, { recursive: true });
 await cp(source, resolve(output, "index.html"));
+await cp(resolve(root, "src/assets"), resolve(output, "assets"), { recursive: true });
 const packageJson = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));
 await writeFile(resolve(output, "manifest.json"), JSON.stringify({
   entry: "web-console",

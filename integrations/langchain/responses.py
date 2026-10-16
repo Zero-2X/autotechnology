@@ -39,10 +39,18 @@ class ResponsesProvider:
             payload['text'] = {'format': {'type': 'json_schema', 'name': 'workflow_output',
                                         'strict': True, 'schema': response_schema}}
         try:
+            # The configured base URL is an explicit provider destination.
+            # Ignore ambient HTTP(S)_PROXY variables so a stale desktop or
+            # shell proxy cannot turn a reachable model endpoint into a
+            # misleading MODEL_UNAVAILABLE error.  Tests and callers that
+            # need a proxy can still supply a custom httpx transport.
             with httpx.Client(transport=self._transport, timeout=self._timeout,
-                              follow_redirects=False) as client:
+                              follow_redirects=False, trust_env=False) as client:
                 response = client.post(self._url, json=payload,
                                        headers={'Authorization': f'Bearer {self._key}'})
+        except httpx.TimeoutException:
+            raise ModelError('MODEL_TIMEOUT', 'Model response exceeded the configured timeout',
+                             retryable=True) from None
         except httpx.RequestError:
             raise ModelError('MODEL_UNAVAILABLE', 'Model transport failed; inspect connectivity',
                              retryable=True) from None
