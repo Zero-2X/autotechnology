@@ -19,7 +19,7 @@ from typing import Any, Mapping
 from uuid import UUID, uuid4
 
 
-LOCAL_ORG_ID = UUID("00000000-0000-4000-8000-000000000001")
+from packages.contracts.workspace_identity import LOCAL_ORG_ID as LOCAL_ORG_ID
 _STATUSES = {"planned", "running", "completed", "stopped"}
 _ITEM_STATUSES = {"planned", "ready", "published", "stopped"}
 _TRANSITIONS = {

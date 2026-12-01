@@ -1,0 +1,37 @@
+/* Final interaction layer: naming/focus are handled by the companion script. */
+[hidden]{display:none!important}
+html{scroll-padding-block:80px calc(100px + env(safe-area-inset-bottom,0px))}
+html.workspace-dialog-open{overflow:hidden}
+body :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--color-focus)!important;outline-offset:3px!important}
+.workspace-skip-link{position:fixed;left:12px;top:12px;z-index:20000;transform:translateY(-200%);padding:12px 18px;background:var(--color-action);color:var(--color-text-inverse);border-radius:var(--radius-control)}
+.workspace-skip-link:focus{transform:none}
+body :is(button,summary){min-height:var(--control-compact)!important;box-sizing:border-box}
+body button.primary-btn{min-height:var(--control-height)!important}
+body .tiny-btn,body .text-link{font-size:var(--text-xs)!important}
+body .content-card-tools :is(button,summary){font-size:var(--text-xs)!important}
+body .content-card-tools .row-actions{gap:var(--space-2)}
+body :is(.panel,.field,.field-row,.toolbar,.page-head,.head-actions,.content-card-body,.setting-card){min-width:0}
+body :is(h1,h2,h3,p,dd,.handle,.small-code){overflow-wrap:anywhere}
+body :is(.modal,.studio-series-dialog,dialog){max-width:calc(100vw - 24px)!important;max-height:calc(100dvh - 24px);min-width:0;box-sizing:border-box}
+body :is(.modal,.studio-series-dialog) :is(input,select,textarea){max-width:100%;box-sizing:border-box}
+body :is(.modal,.studio-series-dialog) pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+body .table-wrap{max-width:100%;overflow:auto}
+body .status.gray{color:var(--color-text-muted);background:var(--color-surface-hover)}
+body .status.green{color:var(--color-success);background:var(--color-success-soft)}
+body .status.amber{color:var(--color-warning);background:var(--color-warning-soft)}
+body .status.red{color:var(--color-danger);background:var(--color-danger-soft)}
+body .status.blue,body .status.purple{color:var(--color-info);background:var(--color-info-soft)}
+body .switch:after{top:50%;transform:translateY(-50%)}
+body .switch.on:after{transform:translate(18px,-50%)}
+@media(max-width:760px),(pointer:coarse){
+ body :is(button,summary,a[data-workspace-route]){min-height:var(--control-height)!important;min-width:44px;box-sizing:border-box}
+ body :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]),select,textarea){font-size:16px!important;min-height:44px}
+ body .modal-backdrop,body .studio-series-layer{padding:12px!important}
+ body .modal-body{padding:16px;min-height:0;overflow:auto}
+ body .modal-head h2{font-size:20px}
+ body .content{padding-bottom:calc(112px + env(safe-area-inset-bottom,0px))!important}
+ body .page-head,body .panel-head{flex-wrap:wrap}
+ body .modal-foot,body .studio-series-dialog-foot{flex-wrap:wrap}
+ body :is(.field-row,.modal .studio-preview-head){grid-template-columns:minmax(0,1fr)}
+ body .modal :is(.head-actions,.row-actions){flex-wrap:wrap}
+}

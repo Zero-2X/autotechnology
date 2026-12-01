@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.ai-content-workflow.local/experiment-workspace.schema.json",
+  "title": "content-studio-experiment-workspace",
+  "oneOf": [
+    { "$ref": "#/$defs/workspace" },
+    { "$ref": "#/$defs/run" }
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[A-Fa-f0-9]{64}$"
+    },
+    "file": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "size": { "type": "integer", "minimum": 0, "maximum": 262144 }
+      },
+      "required": ["path", "sha256", "size"],
+      "additionalProperties": false
+    },
+    "argv": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+    },
+    "workspace": {
+      "type": "object",
+      "properties": {
+        "workspace_id": { "type": "string", "format": "uuid" },
+        "org_id": { "type": "string", "format": "uuid" },
+        "draft_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "topic_brief_id": { "type": "string", "format": "uuid" },
+        "version": { "type": "integer", "minimum": 1 },
+        "manifest_hash": { "$ref": "#/$defs/sha256" },
+        "input_hash": { "$ref": "#/$defs/sha256" },
+        "grounding_content_hash": { "$ref": "#/$defs/sha256" },
+        "claim_keys": { "type": "array", "minItems": 1, "maxItems": 25, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 128 } },
+        "hypothesis": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "method_summary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "image_digest": { "$ref": "#/$defs/sha256" },
+        "dependency_lock_hash": { "$ref": "#/$defs/sha256" },
+        "commands": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/$defs/argv" } },
+        "files": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "$ref": "#/$defs/file" } },
+        "cpu_ms": { "type": "integer", "minimum": 1, "maximum": 600000 },
+        "memory_mb": { "type": "integer", "minimum": 1, "maximum": 2048 },
+        "timeout_ms": { "type": "integer", "minimum": 1, "maximum": 120000 },
+        "recorded_by": { "type": "string", "format": "uuid" },
+        "recorded_at": { "type": "string", "format": "date-time" },
+        "trace_id": { "type": "string", "minLength": 1, "maxLength": 256 }
+      },
+      "required": ["workspace_id", "org_id", "draft_id", "topic_brief_id", "version", "manifest_hash", "input_hash", "grounding_content_hash", "claim_keys", "hypothesis", "method_summary", "seed", "image_digest", "dependency_lock_hash", "commands", "files", "cpu_ms", "memory_mb", "timeout_ms", "recorded_by", "recorded_at", "trace_id"],
+      "additionalProperties": false
+    },
+    "run": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "org_id": { "type": "string", "format": "uuid" },
+        "workspace_id": { "type": "string", "format": "uuid" },
+        "workspace_version": { "type": "integer", "minimum": 1 },
+        "manifest_hash": { "$ref": "#/$defs/sha256" },
+        "image_digest": { "$ref": "#/$defs/sha256" },
+        "status": { "type": "string", "enum": ["passed", "failed", "blocked", "timed_out"] },
+        "network": { "const": "none" },
+        "secret_mounts": { "type": "array", "maxItems": 0 },
+        "cpu_ms": { "type": "integer", "minimum": 1, "maximum": 600000 },
+        "memory_mb": { "type": "integer", "minimum": 1, "maximum": 2048 },
+        "timeout_ms": { "type": "integer", "minimum": 1, "maximum": 120000 },
+        "stdout_ref": { "anyOf": [{ "type": "string", "pattern": "^private://" }, { "type": "null" }] },
+        "stderr_ref": { "anyOf": [{ "type": "string", "pattern": "^private://" }, { "type": "null" }] },
+        "stdout_hash": { "anyOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }] },
+        "stderr_hash": { "anyOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }] },
+        "stdout_size": { "type": "integer", "minimum": 0, "maximum": 262144 },
+        "stderr_size": { "type": "integer", "minimum": 0, "maximum": 262144 },
+        "output_truncated": { "type": "boolean" },
+        "exit_code": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
+        "blocked_reason": { "anyOf": [{ "type": "string", "maxLength": 128 }, { "type": "null" }] },
+        "recorded_by": { "type": "string", "format": "uuid" },
+        "recorded_at": { "type": "string", "format": "date-time" },
+        "trace_id": { "type": "string", "minLength": 1, "maxLength": 256 }
+      },
+      "required": ["id", "org_id", "workspace_id", "workspace_version", "manifest_hash", "image_digest", "status", "network", "secret_mounts", "cpu_ms", "memory_mb", "timeout_ms", "stdout_ref", "stderr_ref", "stdout_hash", "stderr_hash", "stdout_size", "stderr_size", "output_truncated", "exit_code", "blocked_reason", "recorded_by", "recorded_at", "trace_id"],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,5 +1,5 @@
 """Durable local text-generation batches. Never publishes or generates images."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from datetime import datetime,timezone
 from hashlib import sha256
 import json
@@ -8,9 +8,17 @@ from pathlib import Path
 import sqlite3
 import threading
 from uuid import uuid4
+from packages.local_state.media_coordination import media_reference_guard
 
 
 def now():return datetime.now(timezone.utc).isoformat()
+
+
+def imported_generation_ids(path, content_id, account_id):
+    if not path.exists():
+        return []
+    with closing(sqlite3.connect(path.absolute().as_uri() + '?mode=ro', uri=True, timeout=15)) as db:
+        return [row[0] for row in db.execute('SELECT id FROM jobs WHERE imported_content_id=? AND account_id=?', (content_id, account_id))]
 
 
 @contextmanager
@@ -37,9 +45,10 @@ def worker_lease(path):
 
 
 class GenerationJobs:
-    def __init__(self,path,generate_batch):
+    def __init__(self,path,generate_batch,*,measure_batch=None):
         self.path=Path(path);self.path.parent.mkdir(parents=True,exist_ok=True)
         self.lease_path=self.path.with_suffix('.worker.lock');self.generate_batch=generate_batch
+        self.measure_batch = measure_batch or (lambda job, batch: nullcontext())
         self._thread=None;self._start_lock=threading.Lock()
         with self.connect() as db:
             db.executescript('''CREATE TABLE IF NOT EXISTS jobs(
@@ -52,10 +61,11 @@ class GenerationJobs:
 
     @contextmanager
     def connect(self):
-        db=sqlite3.connect(self.path,timeout=30);db.row_factory=sqlite3.Row
-        try:
-            with db:yield db
-        finally:db.close()
+        with media_reference_guard(self.path.parent):
+            db=sqlite3.connect(self.path,timeout=30);db.row_factory=sqlite3.Row
+            try:
+                with db:yield db
+            finally:db.close()
 
     def create(self,command,account_id,pillar):
         self.recover()
@@ -127,7 +137,8 @@ class GenerationJobs:
                 for index,batch in enumerate(job['batches']):
                     if batch['completed']:continue
                     try:
-                        result=self.generate_batch({**job['command'],'platforms':batch['platforms']})
+                        with self.measure_batch(jid, index):
+                            result=self.generate_batch({**job['command'],'platforms':batch['platforms']})
                         if not isinstance(result,dict) or {v.get('platform') for v in result.get('variants',[])}!=set(batch['platforms']):
                             raise ValueError('生成结果的平台与任务不一致')
                         encoded=json.dumps(result,ensure_ascii=False)

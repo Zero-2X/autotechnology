@@ -1,10 +1,67 @@
-param([int]$WebPort = 8766, [int]$ApiPort = 8000)
+param(
+    [ValidateRange(1024, 65535)][int]$WebPort = 8766,
+    [ValidateRange(1024, 65535)][int]$ApiPort = 8000,
+    [ValidateSet('development', 'production')][string]$Mode = $(if ($env:WORKFLOW_MODE) { $env:WORKFLOW_MODE } else { 'development' }),
+    [switch]$EnableCommentAutomation,
+    [switch]$EnablePublishReconciliation,
+    [switch]$CheckOnly
+)
 $ErrorActionPreference = 'Stop'
+if ($WebPort -eq $ApiPort) { throw 'WebPort and ApiPort must differ.' }
+$Mode = $Mode.ToLowerInvariant()
 $root = Split-Path $PSScriptRoot -Parent
-$console = Join-Path $root 'apps\web-console'
-$webBuild = Join-Path $root '.local\web-console-dist'
-# Browser workers inherit a project-local temporary directory. This avoids
-# depending on the system drive for Chromium profiles and upload staging.
+$webBuild = Join-Path $root $(if ($Mode -eq 'production') { '.local\web-console-production-dist' } else { '.local\web-console-dist' })
+$direct = $Mode -eq 'development' -and (-not $env:WORKFLOW_DEV_DIRECT_PUBLISH -or $env:WORKFLOW_DEV_DIRECT_PUBLISH.Trim().ToLowerInvariant() -in @('1', 'true', 'yes'))
+$comments = if ($PSBoundParameters.ContainsKey('EnableCommentAutomation')) { [bool]$EnableCommentAutomation } else { $Mode -eq 'development' -and (-not $env:COMMENT_AUTOMATION_ENABLED -or $env:COMMENT_AUTOMATION_ENABLED -eq '1') }
+$reconciliation = if ($PSBoundParameters.ContainsKey('EnablePublishReconciliation')) { [bool]$EnablePublishReconciliation } else { $Mode -eq 'development' -and (-not $env:PUBLISH_RECONCILIATION_ENABLED -or $env:PUBLISH_RECONCILIATION_ENABLED -eq '1') }
+$apiBase = "http://127.0.0.1:$ApiPort"
+$webBase = "http://127.0.0.1:$WebPort"
+$runtimeJson = & python (Join-Path $root 'modules\operations\runtime.py') --root $root --mode $Mode --direct ([int]$direct) --comments ([int]$comments) --reconciliation ([int]$reconciliation) --web-origin $webBase
+if ($LASTEXITCODE -ne 0) { throw 'Could not validate workflow runtime configuration.' }
+$runtime = $runtimeJson | ConvertFrom-Json
+$plan = [ordered]@{ runtime = $runtime; api_base = $apiBase; web_base = $webBase }
+if ($CheckOnly) { $plan | ConvertTo-Json -Depth 4; return }
+
+function Test-LocalPort([int]$Port) {
+    $client = New-Object System.Net.Sockets.TcpClient
+    try { return $client.ConnectAsync('127.0.0.1', $Port).Wait(300) -and $client.Connected }
+    catch { return $false }
+    finally { $client.Dispose() }
+}
+function Read-LocalJson([string]$Url) {
+    try { return Invoke-RestMethod -Uri $Url -TimeoutSec 3 }
+    catch { throw "Cannot verify service at $Url. Stop the intended old service before restarting; no process was stopped." }
+}
+function Assert-Runtime($Actual) {
+    foreach ($property in $runtime.PSObject.Properties) {
+        $actualProperty = if ($null -ne $Actual) { $Actual.PSObject.Properties[$property.Name] } else { $null }
+        if ($null -eq $actualProperty -or $actualProperty.Value -cne $property.Value) {
+            throw "Runtime mismatch ($($property.Name)). Stop the intended old workflow and its browser workers before changing modes; no process was stopped."
+        }
+    }
+}
+$apiRunning = Test-LocalPort $ApiPort
+if ($apiRunning) {
+    Assert-Runtime (Read-LocalJson "$apiBase/internal/operations/runtime").data
+    if (-not $runtime.authentication_required -and $env:OPENAI_API_KEY -and -not (Read-LocalJson "$apiBase/internal/model/status").data.configured) {
+        throw 'The existing API has no configured model. Restart that workflow explicitly to load model settings; no process was stopped.'
+    }
+}
+$webRunning = Test-LocalPort $WebPort
+if ($webRunning) {
+    $existingWeb = Read-LocalJson "$webBase/runtime-config.json"
+    Assert-Runtime $existingWeb.runtime
+    if ($existingWeb.api_base -cne $apiBase -or $existingWeb.web_base -cne $webBase) { throw 'Web console runtime address mismatch; no process was stopped.' }
+}
+
+# Mutate child-process settings only after both occupied ports have been checked.
+$env:WORKFLOW_MODE = $Mode
+$env:WORKFLOW_DEV_DIRECT_PUBLISH = [string][int]$direct
+$env:COMMENT_AUTOMATION_ENABLED = [string][int]$comments
+$env:PUBLISH_RECONCILIATION_ENABLED = [string][int]$reconciliation
+$env:WORKFLOW_API_BASE = $apiBase
+$env:WORKFLOW_AUTH_REQUIRED = [string][int]$runtime.authentication_required
+$env:WORKFLOW_WEB_ORIGIN = $webBase
 $workflowTemp = Join-Path $root '.local\tmp'
 New-Item -ItemType Directory -Path $workflowTemp -Force | Out-Null
 $env:TEMP = $workflowTemp
@@ -13,69 +70,30 @@ if (-not $env:FFMPEG_EXECUTABLE) {
     $workflowFfmpeg = Get-ChildItem (Join-Path $root '.local\tool-dependencies\imageio_ffmpeg\binaries') -Filter 'ffmpeg*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($workflowFfmpeg) { $env:FFMPEG_EXECUTABLE = $workflowFfmpeg.FullName }
 }
-# Model access is optional.  When a key is present, select the documented
-# OpenAI-compatible proxy without ever writing the key to disk or displaying it.
 if ($env:OPENAI_API_KEY) {
     if (-not $env:MODEL_PROVIDER) { $env:MODEL_PROVIDER = 'zpproxy' }
-    if (-not $env:MODEL_BASE_URL) {
-        $env:MODEL_BASE_URL = if ($env:MODEL_PROVIDER -eq 'openai') { 'https://api.openai.com/v1' } else { 'https://webaiproxy.top/v1' }
-    }
+    if (-not $env:MODEL_BASE_URL) { $env:MODEL_BASE_URL = if ($env:MODEL_PROVIDER -eq 'openai') { 'https://api.openai.com/v1' } else { 'https://webaiproxy.top/v1' } }
     if (-not $env:MODEL_ID) { $env:MODEL_ID = 'gpt-5.6-sol' }
-    # Structured multi-platform generation can take a few minutes through the
-    # configured proxy; keep the timeout server-side so the browser never sees
-    # tokens and a six-platform request does not fail while the model is still
-    # producing the independent variants.
     if (-not $env:MODEL_TIMEOUT_SECONDS) { $env:MODEL_TIMEOUT_SECONDS = '240' }
 }
-$env:PUBLISH_RECONCILIATION_ENABLED = '1'
-$env:COMMENT_AUTOMATION_ENABLED = '1'
-$env:WORKFLOW_API_BASE = "http://127.0.0.1:$ApiPort"
-# Development-only direct publishing: the local test operator explicitly
-# opted out of the review gate while validating browser delivery. Keep this
-# opt-in scoped to the local launcher; production deployments must unset it.
-if (-not $env:WORKFLOW_DEV_DIRECT_PUBLISH) { $env:WORKFLOW_DEV_DIRECT_PUBLISH = '1' }
-node (Join-Path $console 'scripts\build.mjs') --out-dir $webBuild
-function Test-LocalEndpoint([string]$Url) {
-    try { Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 1 | Out-Null; return $true } catch { return $false }
-}
+& node (Join-Path $root 'apps\web-console\scripts\build.mjs') --out-dir $webBuild
+if ($LASTEXITCODE -ne 0) { throw 'Web console build failed.' }
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+[IO.File]::WriteAllText((Join-Path $webBuild 'runtime-config.json'), ($plan | ConvertTo-Json -Depth 4), $utf8)
+$browserConfig = @{ apiBase = $apiBase; mode = $Mode; authenticationRequired = [bool]$runtime.authentication_required } | ConvertTo-Json -Compress
+[IO.File]::WriteAllText((Join-Path $webBuild 'assets\runtime-config.js'), "window.__workflowRuntimeConfig = $browserConfig;", $utf8)
 
-function Test-ModelConfigured([int]$Port) {
-    try {
-        $status = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/internal/model/status" -TimeoutSec 2
-        return [bool]($status.data.configured)
-    } catch {
-        return $false
-    }
+if (-not $apiRunning) {
+    Start-Process -WindowStyle Hidden -FilePath python -ArgumentList @('-m', 'uvicorn', 'apps.api.main:create_app', '--factory', '--host', '127.0.0.1', '--port', "$ApiPort") -WorkingDirectory $root -RedirectStandardOutput (Join-Path $root ".local\api-$Mode-$ApiPort.log") -RedirectStandardError (Join-Path $root ".local\api-$Mode-$ApiPort.err.log")
 }
-
-$apiRunning = Test-LocalEndpoint "http://127.0.0.1:$ApiPort/health/live"
-$apiNeedsStart = -not $apiRunning
-if ($apiRunning -and $env:OPENAI_API_KEY -and -not (Test-ModelConfigured $ApiPort)) {
-    # A long-lived API process may have been started before the model env was
-    # connected.  Restart only this local listener so the current launcher
-    # settings take effect; no credentials are read or written here.
-    $listener = Get-NetTCPConnection -LocalPort $ApiPort -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($listener) { Stop-Process -Id $listener.OwningProcess -Force }
-    Start-Sleep -Milliseconds 500
-    $apiNeedsStart = $true
+for ($i = 0; $i -lt 20 -and -not (Test-LocalPort $ApiPort); $i++) { Start-Sleep -Milliseconds 500 }
+Assert-Runtime (Read-LocalJson "$apiBase/internal/operations/runtime").data
+if (-not $webRunning) {
+    Start-Process -WindowStyle Hidden -FilePath python -ArgumentList @('-m', 'http.server', "$WebPort", '--bind', '127.0.0.1', '--directory', ('"{0}"' -f $webBuild)) -WorkingDirectory $root -RedirectStandardOutput (Join-Path $root ".local\web-$Mode-$WebPort.log") -RedirectStandardError (Join-Path $root ".local\web-$Mode-$WebPort.err.log")
 }
-if ($apiNeedsStart) {
-    Start-Process -WindowStyle Hidden -FilePath python -ArgumentList @('-m','uvicorn','apps.api.main:create_app','--factory','--host','127.0.0.1','--port',"$ApiPort") -WorkingDirectory $root -RedirectStandardOutput (Join-Path $root '.local\api-server.log') -RedirectStandardError (Join-Path $root '.local\api-server-error.log')
-}
-$ready = $false
-for ($i = 0; $i -lt 20; $i++) {
-    if (Test-LocalEndpoint "http://127.0.0.1:$ApiPort/health/live") { $ready = $true; break }
-    Start-Sleep -Milliseconds 500
-}
-if (-not $ready) { throw "API failed to start; check whether port $ApiPort is already in use." }
-if (-not (Test-LocalEndpoint "http://127.0.0.1:$WebPort/")) {
-    Start-Process -WindowStyle Hidden -FilePath python -ArgumentList @('-m','http.server',"$WebPort",'--bind','127.0.0.1','--directory',$webBuild) -WorkingDirectory $root -RedirectStandardOutput (Join-Path $root '.local\web-server.log') -RedirectStandardError (Join-Path $root '.local\web-server-error.log')
-}
-$webReady = $false
-for ($i = 0; $i -lt 20; $i++) {
-    if (Test-LocalEndpoint "http://127.0.0.1:$WebPort/") { $webReady = $true; break }
-    Start-Sleep -Milliseconds 250
-}
-if (-not $webReady) { throw "Web console failed to start; check whether port $WebPort is already in use." }
-Write-Host "Web: http://127.0.0.1:$WebPort/"
-Write-Host "API:  http://127.0.0.1:$ApiPort/health/live"
+for ($i = 0; $i -lt 20 -and -not (Test-LocalPort $WebPort); $i++) { Start-Sleep -Milliseconds 250 }
+$startedWeb = Read-LocalJson "$webBase/runtime-config.json"
+Assert-Runtime $startedWeb.runtime
+if ($startedWeb.api_base -cne $apiBase -or $startedWeb.web_base -cne $webBase) { throw 'Web console runtime address mismatch.' }
+Write-Host "Workflow ($Mode): $webBase/"
+Write-Host "API: $apiBase/health/live"

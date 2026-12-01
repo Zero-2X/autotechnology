@@ -15,24 +15,13 @@ from urllib.parse import urlparse
 from uuid import uuid4
 from .creative import creative_brief, VISUAL_STYLES, validate_plan
 from .editorial import attach_editorial_quality
+from packages.contracts.placeholder_svg import placeholder_data_uri
+from packages.contracts.content_studio import (ContentStudioError as ContentStudioError, PLATFORM_SPECS as PLATFORM_SPECS,
+    _ENGLISH_PLATFORMS as _ENGLISH_PLATFORMS, _variant_locale as _variant_locale, locale_for_platform as locale_for_platform)
 
 
-class ContentStudioError(ValueError):
-    """Stable validation error returned by the studio endpoint."""
-
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
 
 
-PLATFORM_SPECS: dict[str, dict[str, Any]] = {
-    "小红书": {"locale": "zh-CN", "format": "图文笔记", "image": (900, 1200)},
-    "抖音": {"locale": "zh-CN", "format": "短视频脚本", "image": (1080, 1920)},
-    "YouTube": {"locale": "en-US", "format": "视频标题 + 描述", "image": (1280, 720)},
-    "TikTok": {"locale": "en-US", "format": "短视频脚本", "image": (1080, 1920)},
-    "X": {"locale": "en-US", "format": "短帖 / Thread", "image": (1600, 900)},
-    "LinkedIn": {"locale": "en-US", "format": "专业长帖", "image": (1200, 627)},
-}
 
 _AI_CLICHES = (
     "在当今快速发展的",
@@ -64,7 +53,6 @@ _AI_CLICHES = (
 
 _VIDEO_PLATFORMS = frozenset({"抖音", "YouTube", "TikTok"})
 _CHINESE_PLATFORMS = frozenset({"小红书", "抖音"})
-_ENGLISH_PLATFORMS = frozenset({"YouTube", "TikTok", "X", "LinkedIn"})
 _TERM_CORRECTIONS = {
     # Common OCR/model near-homophone slips seen in Chinese technical copy.
     # Keep this list deliberately small so the editor does not silently
@@ -73,20 +61,8 @@ _TERM_CORRECTIONS = {
 }
 
 
-def _variant_locale(platform: str, language: str) -> str:
-    """Resolve the requested language to the locale used by one platform.
 
-    The studio can create one Chinese draft, one English draft, or a deliberate
-    bilingual split.  The split is platform based so a bilingual request does
-    not accidentally send the Chinese source wording to an English feed.
-    Unknown values keep the historical Chinese default used by the console.
-    """
-    requested = str(language or "zh-CN").strip()
-    if requested == "en-US":
-        return "en-US"
-    if requested == "zh-CN + en-US":
-        return "en-US" if platform in _ENGLISH_PLATFORMS else "zh-CN"
-    return "zh-CN"
+
 
 
 def _video_available_for_platform(video_asset: Mapping[str, str] | None, platform: str) -> bool:
@@ -417,27 +393,10 @@ def _media_assets(
             })
             continue
         safe_title = re.sub(r"[<>&]", "", title)[:36]
-        lines = [safe_title[i:i + 16] for i in range(0, len(safe_title), 16)][:3]
-        text = "".join(
-            f'<text x="{round(width * 0.08)}" y="{round(height * 0.34) + index * round(height * 0.09)}" '
-            f'fill="#10233f" font-size="{max(24, round(width * 0.055))}" font-weight="700">{line}</text>'
-            for index, line in enumerate(lines)
-        )
-        svg = (
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">'
-            '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e8f1ff"/><stop offset="1" stop-color="#c9f5ef"/></linearGradient></defs>'
-            f'<rect width="{width}" height="{height}" rx="32" fill="url(#g)"/><circle cx="{round(width * .86)}" cy="{round(height * .12)}" r="{round(min(width, height) * .12)}" fill="#67e8f9" opacity=".55"/>'
-            f'<text x="{round(width * .08)}" y="{round(height * .14)}" fill="#2f6bff" font-size="{max(16, round(width * .025))}" font-weight="700">AI CONTENT WORKFLOW · {platform}</text>{text}'
-            f'<text x="{round(width * .08)}" y="{round(height * .88)}" fill="#536171" font-size="{max(14, round(width * .022))}">原始观点 · 证据回查 · 人工确认</text></svg>'
-        )
-        assets.append({"kind": "cover", "platform": platform, "width": width, "height": height, "mime_type": "image/svg+xml", "data_uri": "data:image/svg+xml;charset=utf-8," + _quote_data(svg), "alt": safe_title, "source": "placeholder_svg"})
+        assets.append({"kind": "cover", "platform": platform, "width": width, "height": height, "mime_type": "image/svg+xml", "data_uri": placeholder_data_uri(safe_title, platform, width, height), "alt": safe_title, "source": "placeholder_svg"})
     return assets
 
 
-def _quote_data(value: str) -> str:
-    from urllib.parse import quote
-
-    return quote(value, safe="")
 
 
 def _quality_report(canonical: Mapping[str, Any], variants: list[Mapping[str, Any]], source: Mapping[str, Any],
@@ -515,6 +474,7 @@ def build_content_studio(
     *,
     model_result: Mapping[str, Any] | None = None,
     generated_images: Mapping[str, Mapping[str, Any]] | None = None,
+    source_record: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Validate a studio command and return canonical content plus variants."""
 
@@ -522,7 +482,7 @@ def build_content_studio(
     audience = _optional_text(command.get("audience"), "audience", 160) or "AI 工程团队"
     language = _optional_text(command.get("language"), "language", 32) or "zh-CN"
     platforms = _platforms(command.get("platforms"))
-    source = _source_record(command)
+    source = dict(source_record) if source_record is not None else _source_record(command)
     video_asset = _video_asset(command)
     try:
         brief = creative_brief(command)
@@ -561,12 +521,14 @@ def build_content_studio(
                 variants[index]["thread"] = _thread_from_body(str(variants[index]["body"]))
             try:
                 if 'visual_plan' in override or 'storyboard' in override:
-                    variants[index].update(validate_plan(dict(override), brief))
+                    variants[index].update(validate_plan(dict(override), brief, primary_locale=variants[index].get('locale')))
             except ValueError as exc:
                 raise ContentStudioError('INVALID_PRODUCTION_PLAN', str(exc)) from exc
     assets = _media_assets(str(canonical["title"]), platforms, generated_images)
     image_requests = [
         {
+            "request_id": f"imgreq-{uuid4().hex[:20]}",
+            "status": "pending",
             "platform": platform,
             "tool": "codex_builtin_imagegen",
             "preferred_model": "gpt-image-2.5-flare",
@@ -589,7 +551,8 @@ def build_content_studio(
         if variant['platform'] in _VIDEO_PLATFORMS and brief['video_style'] in {'motion_graphics', 'screen_recording'}:
             continue
         for index, scene in enumerate(variant.get('visual_plan') or variant.get('storyboard') or []):
-            image_requests.append({'platform': variant['platform'], 'scene_index': index, 'tool': 'codex_builtin_imagegen',
+            image_requests.append({'request_id': f"imgreq-{uuid4().hex[:20]}", 'platform': variant['platform'],
+                'scene_index': index, 'tool': 'codex_builtin_imagegen',
                 'preferred_model': 'gpt-image-2.5-flare', 'model_confirmed': False, 'status': 'pending',
                 'caption': scene.get('caption') or scene.get('on_screen'),
                 'prompt': scene['visual_prompt'] + '. Style: ' + VISUAL_STYLES[brief['visual_style']][1] + '. No text, logos, copied artwork or fake product screenshots.'})

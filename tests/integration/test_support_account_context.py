@@ -17,7 +17,8 @@ def test_exact_saved_faq_bypasses_model_and_ignores_cross_account_overrides(tmp_
     client=TestClient(api.create_app())
     result=client.post('/internal/support/replies:generate',json={'account_id':'a','message':'怎么开始?','knowledge':state()['settings']['supportKnowledge']['b'],'tone':'professional'}).json()['data']
     assert result['reply']=='先挑一小类已经处理过的工单试跑。'
-    assert result['source']=='verified-faq' and result['context']['account_id']=='a' and result['context']['tone']=='friendly'
+    assert result['source']=='operator-faq' and result['requires_human'] is True
+    assert result['context']['account_id']=='a' and result['context']['tone']=='friendly'
     other=client.post('/internal/support/replies:generate',json={'account_id':'b','message':'怎么开始？'}).json()['data']
     assert other['reply']=='先确定你要解释的一个问题。'
     assert client.post('/internal/support/replies:generate',json={'account_id':'missing','message':'怎么开始？'}).status_code==400

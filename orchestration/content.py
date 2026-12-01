@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from .human import HumanTaskService
 from .nodes import (
     UseCasePort, approval_interrupt, fake_official_adapter, manual_export,
     source_rights_knowledge_canonical, topic_signal_to_brief, variant_qa_geo,
@@ -20,6 +21,7 @@ class ContentGraphPorts:
     approval: UseCasePort
     manual_export: UseCasePort
     fake_adapter: UseCasePort
+    human_tasks: HumanTaskService | None = None
 
 
 def build_content_graph(*, registry: GraphRegistry, ports: ContentGraphPorts,
@@ -37,7 +39,8 @@ def build_content_graph(*, registry: GraphRegistry, ports: ContentGraphPorts,
         return source_rights_knowledge_canonical(port=ports.provenance, state=state, context=context)
 
     def quality(state: Mapping[str, Any], context: Mapping[str, Any]) -> Mapping[str, Any]:
-        return variant_qa_geo(port=ports.quality, state=state, context=context)
+        return variant_qa_geo(port=ports.quality, state=state, context=context,
+                              human_tasks=ports.human_tasks)
 
     def approval(state: Mapping[str, Any], context: Mapping[str, Any]) -> Mapping[str, Any]:
         return approval_interrupt(port=ports.approval, state=state, context=context)

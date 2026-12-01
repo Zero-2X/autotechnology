@@ -35,12 +35,7 @@ TERMINAL_ACTIONS = {
 }
 
 
-class RightsError(ValueError):
-    """Stable error code for rights commands and projections."""
-
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
+from packages.contracts.source_rights_errors import RightsError as RightsError
 
 
 def _uuid(value: UUID | str, name: str) -> str:

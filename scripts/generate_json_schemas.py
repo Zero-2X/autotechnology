@@ -48,6 +48,12 @@ def scalar_schema(token: str) -> dict[str, Any]:
         return {"type": "string", "format": "date-time"}
     if token == "sha256":
         return {"type": "string", "pattern": "^[A-Fa-f0-9]{64}$"}
+    if token == "sha256-lower":
+        return {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+    if token == "positive-integer":
+        return {"type": "integer", "minimum": 1}
+    if token == "nonnegative-integer":
+        return {"type": "integer", "minimum": 0}
     if token == "private-object-ref":
         return {"type": "string", "minLength": 1, "pattern": "^private://"}
     if token in {"string", "string-ref", "locale-catalog-ref", "region-catalog-ref", "market-catalog-ref", "vault-ref"}:
@@ -839,6 +845,7 @@ def main() -> None:
         },
         "eval-run": {"id": "uuid", "org_id": "uuid", "prompt_version": "string", "model_version": "string", "dataset_hash": "sha256", "status": "planned|running|completed|failed", "created_at": "datetime"},
         "agent-definition": {"id": "uuid", "org_id": "uuid", "key": "string", "version": "integer", "input_schema_ref": "string", "output_schema_ref": "string", "tool_allowlist": ["string"], "status": "draft|active|retired"},
+        "agent-definition-v2": {"id": "uuid", "org_id": "uuid", "key": "string", "version": "positive-integer", "input_schema_ref": "string", "input_schema_hash": "sha256-lower", "output_schema_ref": "string", "output_schema_hash": "sha256-lower", "tool_allowlist": ["string"], "permissions": ["string"], "cost_limit_cents": "nonnegative-integer", "timeout_ms": "positive-integer", "human_escalation_conditions": ["string"], "status": "draft|active|retired"},
         "agent-run": {"id": "uuid", "org_id": "uuid", "agent_definition_id": "uuid", "status": "queued|running|succeeded|failed|needs_review", "input_hash": "sha256", "output_hash": "sha256|null", "created_at": "datetime"},
         "model-call": {
             "id": "uuid", "org_id": "uuid", "model_config_id": "uuid", "provider": "string", "model": "string",

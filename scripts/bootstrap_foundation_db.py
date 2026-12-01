@@ -57,7 +57,10 @@ def bootstrap(connection: sa.Connection) -> None:
         raise ValueError("only SQLite fixtures and PostgreSQL are supported")
     statements = legacy_statements()  # Validate all files before any write.
     for statement in statements:
-        connection.exec_driver_sql(statement)
+        # Compile literal percent signs for the selected DB-API paramstyle.
+        # exec_driver_sql passes LIKE 'prefix:%' straight to psycopg, which
+        # interprets it as a malformed placeholder even with no parameters.
+        connection.execute(sa.text(statement))
     config = Config(str(ROOT / "alembic.ini"))
     config.set_main_option("script_location", str(ROOT / "packages/db/migrations"))
     config.attributes["connection"] = connection

@@ -4,13 +4,14 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import base64
 import binascii
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
-from typing import Any
+from typing import Any, Callable
 from uuid import uuid4
 
 try:
@@ -19,7 +20,13 @@ except ImportError:  # pragma: no cover - optional on minimal installs
     psutil = None
 
 from adapters.xiaohongshu.session import session_dir
+from adapters.platform_browser.identity import matches_profile_process
+from adapters.platform_browser.state import recover_job, runtime_identity
+from adapters.platform_browser.visibility import visibility_request
 from modules.platforms.routing import profile_for, resolve_delivery_route
+from modules.operations.runtime import development_direct_publish_enabled, workflow_mode
+from modules.operations.account_health import ensure_browser_action
+from packages.local_state.media_coordination import update_media_reference_json
 
 
 TARGETS = {"home", "inbox", "publish"}
@@ -49,31 +56,33 @@ def _write_imported_cover(data_uri: str, queue_dir: Path) -> Path:
 
 def command_queue_path(account_key: str, root: Path | None = None) -> Path:
     project_root = root or Path(__file__).resolve().parents[2]
-    return project_root / ".local" / "xhs-commands" / f"{account_key}.jsonl"
+    directory = session_dir(account_key, project_root / '.local' / 'browser-accounts')
+    return project_root / ".local" / "xhs-commands" / f"{directory.name}.jsonl"
 
 
 def enqueue_command(account_key: str, command: dict[str, Any], root: Path | None = None) -> None:
+    if command.get('account_key', account_key) != account_key:
+        raise ValueError('BROWSER_IDENTITY_MISMATCH')
     path = command_queue_path(account_key, root)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(command, ensure_ascii=False) + "\n")
+        handle.write(json.dumps({**command, 'account_key': account_key}, ensure_ascii=False) + "\n")
 
 
 def _existing_profile_pid(profile: Path) -> int | None:
     """Find an already running Playwright browser using this profile."""
     if psutil is None:
         return None
-    marker = str(profile.resolve()).lower().replace("/", "\\")
     try:
         for process in psutil.process_iter(["pid", "name"]):
             try:
                 name = str(process.info.get("name", "")).lower()
                 if "chrome" not in name:
                     continue
-                cmdline = " ".join(process.cmdline()).lower().replace("/", "\\")
+                cmdline = process.cmdline()
             except (OSError, psutil.Error):
                 continue
-            if "--type=" not in cmdline and f"--user-data-dir={marker}" in cmdline:
+            if matches_profile_process(cmdline, profile):
                 return int(process.info["pid"])
     except (OSError, psutil.Error):
         return None
@@ -111,7 +120,7 @@ def read_launch_status(job_id: str, root: Path | None = None) -> dict[str, Any]:
     path = launch_status_path(job_id, root)
     if not path.exists():
         raise FileNotFoundError("launch job not found")
-    return json.loads(path.read_text(encoding="utf-8"))
+    return recover_job(json.loads(path.read_text(encoding="utf-8")))
 
 
 def launch_operator_session(
@@ -122,10 +131,11 @@ def launch_operator_session(
     auto_publish: bool = False,
     scan_current: bool = False,
     root: Path | None = None,
+    on_prepared: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """Start a headed browser without returning credentials or waiting for it."""
     project_root = root or Path(__file__).resolve().parents[2]
-    profile = session_dir(account_key, project_root / ".local" / "browser-accounts")
+    local_dir = project_root / '.local'
     if target not in TARGETS:
         raise ValueError("target must be home, inbox, or publish")
     if not isinstance(auto_publish, bool):
@@ -138,6 +148,9 @@ def launch_operator_session(
         raise ValueError("scan_current is only valid for inbox target")
     if target == "publish" and not content:
         raise ValueError("publish preview requires title and body")
+    visibility = visibility_request('小红书', content) if target == 'publish' else None
+    profile = session_dir(account_key, project_root / ".local" / "browser-accounts")
+    operations_revision=ensure_browser_action(project_root,account_key,'prepare_publish' if target=='publish' else 'scan',content_id=str((content or {}).get('content_id') or ''))['revision'] if target in {'publish','inbox'} else 0
 
     existing_pid = _existing_profile_pid(profile)
     if scan_current and existing_pid is None:
@@ -157,10 +170,12 @@ def launch_operator_session(
             hashtags = tuple(str(item).strip() for item in payload.get("hashtags", []) if str(item).strip())
             if not title or not body:
                 raise ValueError("publish preview requires title and body")
-            cover_path = _write_imported_cover(str(payload.get("cover_data_uri", "")), queue_dir)
+            cover_uri = str(payload.get("cover_data_uri", ""))
+            cover_path = _write_imported_cover(cover_uri, queue_dir)
             payload = {"job_id": job_id, "account_key": account_key, "title": title,
                        "body": body, "hashtags": list(hashtags), "cover_path": str(cover_path.resolve()),
-                       "content_id": str(payload.get('content_id') or '')}
+                       "cover_data_uri_sha256": sha256(cover_uri.encode('utf-8')).hexdigest(),
+                       "content_id": str(payload.get('content_id') or ''), 'visibility_check': visibility}
         else:
             message_id = str(payload.get("message_id", "")).strip()
             reply = str(payload.get("reply", "")).strip()
@@ -177,10 +192,16 @@ def launch_operator_session(
                 raise ValueError("only low-risk inbox replies may be sent through the browser")
             payload = {"job_id": job_id, "account_key": account_key, "message_id": message_id,
                        "reply": reply, "risk": risk, "send": send_requested,
-                       "scan_current": scan_current_requested}
+                       "scan_current": scan_current_requested,
+                       "account_id": str(payload.get('account_id') or ''),
+                       "message": str(payload.get('message') or ''),
+                       "thread_id": str(payload.get('thread_id') or ''),
+                       "reply_authorization_id": str(payload.get('reply_authorization_id') or '')}
             queue_dir.mkdir(parents=True, exist_ok=True)
+        payload['runtime_mode'] = workflow_mode()
+        payload['operations_policy_revision']=operations_revision
         job_path = queue_dir / "job.json"
-        job_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        update_media_reference_json(local_dir, job_path, lambda _: payload)
 
     command = [sys.executable, str(project_root / "scripts" / "open-xhs-session.py"),
                "--account-key", account_key, "--target", target, "--job-id", job_id]
@@ -205,6 +226,10 @@ def launch_operator_session(
         "auto_publish_allowed": bool(auto_publish),
         "reused_existing": bool(existing_pid),
     }
+    if visibility is not None:
+        result['visibility_check'] = visibility
+    if existing_pid is not None:
+        result.update(runtime_identity(existing_pid))
     if target in {"publish", "inbox"}:
         route = resolve_delivery_route(
             profile=profile_for("小红书"), action=target,
@@ -214,26 +239,30 @@ def launch_operator_session(
         if auto_publish and target == "publish":
             result["delivery_reason"] = (
                 "development direct draft queued for browser submit"
-                if os.environ.get("WORKFLOW_DEV_DIRECT_PUBLISH", "").strip().lower() in {"1", "true", "yes"}
+                if development_direct_publish_enabled()
                 else "approved draft queued for browser submit"
             )
         else:
             result["delivery_reason"] = route.reason
-    launch_dir = project_root / ".local" / "xhs-launches"
-    launch_dir.mkdir(parents=True, exist_ok=True)
-    launch_status_path(job_id, project_root).write_text(
-        json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    status_path = launch_status_path(job_id, project_root)
+    update_media_reference_json(local_dir, status_path, lambda previous: {**previous, **result})
+    if on_prepared is not None:
+        on_prepared(job_id)
     if existing_pid is None:
-        process = subprocess.Popen(
-            command,
-            cwd=project_root,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            creationflags=creation_flags,
-        )
+        try:
+            process = subprocess.Popen(
+                command,
+                cwd=project_root,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=creation_flags,
+            )
+        except (OSError, subprocess.SubprocessError):
+            update_media_reference_json(local_dir, status_path, lambda previous: {**previous, 'status': 'failed', 'launch_not_started': True})
+            raise
         result["pid"] = process.pid
+        update_media_reference_json(local_dir, status_path, lambda previous: {**previous, 'pid': process.pid, **runtime_identity(process.pid)})
     else:
         enqueue_command(account_key, {
             "job_id": job_id, "target": target,

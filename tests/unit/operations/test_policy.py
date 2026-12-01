@@ -60,6 +60,8 @@ def test_low_risk_reply_guard_requires_explicit_policy_switch(tmp_path):
     assert disabled["allowed"] is False
     assert "网页自动回复未启用" in disabled["reasons"]
     store.replace({**store.get(), "allow_browser_reply": True})
+    assert store.guard(action="reply", account_key="acct-1", now=NOW)["allowed"] is False
+    store.replace({**store.get(), "reply_controls": {"accounts": {"acct-1": {"enabled": True}}}})
     enabled = store.guard(action="reply", account_key="acct-1", now=NOW)
     assert enabled["allowed"] is True
 

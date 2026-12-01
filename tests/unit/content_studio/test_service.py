@@ -12,6 +12,9 @@ def test_studio_builds_multi_platform_variants_and_media():
     assert len(result["media_assets"]) == 3
     assert len(result["image_requests"]) == 3
     assert all(item["tool"] == "codex_builtin_imagegen" for item in result["image_requests"])
+    assert all(item["request_id"].startswith("imgreq-") for item in result["image_requests"])
+    assert len({item["request_id"] for item in result["image_requests"]}) == 3
+    assert all(item["status"] == "pending" and item["model_confirmed"] is False for item in result["image_requests"])
     assert all(item["source"] == "placeholder_svg" for item in result["media_assets"])
     assert result["quality"]["human_review_required"] is True
     assert 0 <= result["quality"]["score"] <= 100

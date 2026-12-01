@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.ai-content-workflow.local/agent-definition-v2.schema.json",
+  "title": "agent-definition-v2",
+  "type": "object",
+  "properties": {
+    "id": {"type": "string", "format": "uuid"},
+    "org_id": {"type": "string", "format": "uuid"},
+    "key": {"type": "string", "minLength": 1},
+    "version": {"type": "integer", "minimum": 1},
+    "input_schema_ref": {"type": "string", "minLength": 1},
+    "input_schema_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "output_schema_ref": {"type": "string", "minLength": 1},
+    "output_schema_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "tool_allowlist": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "permissions": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "cost_limit_cents": {"type": "integer", "minimum": 0},
+    "timeout_ms": {"type": "integer", "minimum": 1},
+    "human_escalation_conditions": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "status": {"type": "string", "enum": ["draft", "active", "retired"]}
+  },
+  "required": [
+    "id", "org_id", "key", "version", "input_schema_ref", "input_schema_hash",
+    "output_schema_ref", "output_schema_hash", "tool_allowlist", "permissions",
+    "cost_limit_cents", "timeout_ms", "human_escalation_conditions", "status"
+  ],
+  "additionalProperties": false,
+  "x-source": "BROWSER-W01; schema hashes bind immutable Agent input/output contracts"
+}

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
-from typing import Any
+from typing import Any, Iterable
 from uuid import UUID, uuid4
 
 
@@ -62,6 +62,29 @@ class AgentRunLedger:
         record = PersistedModelCall(uuid4(), org_id, model_config_id, prompt_version, request_hash, sha256(self._canonical(input_payload).encode()).hexdigest(), sha256(self._canonical(output_payload).encode()).hexdigest() if output_payload is not None else None, cost_cents, latency_ms, status, attempt_no, error_code, datetime.now(timezone.utc).isoformat())
         self.model_calls[record.id] = record
         return record
+
+    def record_model_attempts(self, *, org_id: UUID, model_config_id: str,
+                              prompt_version: str, request_hash: str,
+                              input_payload: Any, attempts: Iterable[Any],
+                              successful_output: Any = None) -> tuple[PersistedModelCall, ...]:
+        """Persist redacted per-attempt metrics without retaining request/response bodies."""
+        records = []
+        for attempt in attempts:
+            status = str(getattr(attempt, "status", "failed"))
+            records.append(self.record_model_call(
+                org_id=org_id,
+                model_config_id=model_config_id,
+                prompt_version=prompt_version,
+                request_hash=request_hash,
+                input_payload=input_payload,
+                output_payload=successful_output if status == "succeeded" else None,
+                cost_cents=getattr(attempt, "cost_cents", None),
+                latency_ms=getattr(attempt, "latency_ms", None),
+                status=status,
+                attempt_no=getattr(attempt, "attempt_no", 0),
+                error_code=getattr(attempt, "error_code", None),
+            ))
+        return tuple(records)
 
     def get_agent_run(self, *, org_id: UUID, run_id: UUID) -> PersistedAgentRun:
         record = self.agent_runs.get(run_id)

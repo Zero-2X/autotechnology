@@ -29,7 +29,7 @@ def test_graph_run_is_idempotent_and_checkpointed():
     assert result["status"] == "succeeded"
     assert runner.run(org_id=org, actor_id=actor, graph_key="content", input_refs={"signal": "ref://signal/1"},
                       idempotency_key="run-1", trace_id="trace-1")["id"] == result["id"]
-    assert len(runner.checkpointer.list(org_id=str(org), run_id=result["id"])) == 3
+    assert len(runner.checkpointer.list(org_id=str(org), run_id=result["id"])) == 4
     assert runner.replay(org_id=org, actor_id=actor, run_id=result["id"])["side_effect_replayed"] is False
 
 
@@ -83,10 +83,12 @@ def test_parallel_merge_conflict_and_human_task_tenant_isolation():
     base = {"workflow_key": "x", "workflow_version": 1, "state_version": 1}
     with pytest.raises(StateViolation): merge_state(base, {"status": "running"}, {"status": "failed"})
     service = HumanTaskService()
-    task = service.interrupt(org_id="org-a", run_id="run-a", task_type="approval", input_refs={"artifact": "ref://a"})
-    with pytest.raises(GraphError): service.claim(org_id="org-b", task_id=task.id, actor_id="actor")
-    claimed = service.claim(org_id="org-a", task_id=task.id, actor_id="actor")
-    assert service.resolve(org_id="org-a", task_id=task.id, actor_id="actor", result_refs={"decision": "ref://approved"}).status == "resolved"
+    org_a, org_b, run_id, actor = (str(uuid4()) for _ in range(4))
+    task = service.interrupt(org_id=org_a, run_id=run_id, task_type="approval", input_refs={"artifact": "ref://a"})
+    with pytest.raises(GraphError): service.claim(org_id=org_b, task_id=task.id, actor_id=actor)
+    claimed = service.claim(org_id=org_a, task_id=task.id, actor_id=actor)
+    assert claimed.status == "claimed"
+    assert service.resolve(org_id=org_a, task_id=task.id, actor_id=actor, result_refs={"decision": "ref://approved"}).status == "resolved"
 
 
 def test_worker_lease_claim_renew_and_conflict():

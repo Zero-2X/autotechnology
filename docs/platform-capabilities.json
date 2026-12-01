@@ -1,0 +1,519 @@
+{
+  "schema_version": 1,
+  "reviewed_on": "2026-11-02",
+  "platforms": [
+    {
+      "platform": "抖音",
+      "notes": "实际操作仍须通过原账号、素材、审批和运营规则检查。",
+      "capabilities": [
+        {
+          "action": "login",
+          "label": "浏览器登录",
+          "implementation_refs": [
+            "adapters/platform_browser/operator.py",
+            "adapters/platform_browser/profiles.py"
+          ],
+          "test_refs": [
+            "tests/integration/test_platform_browser_api.py"
+          ],
+          "evidence": []
+        },
+        {
+          "action": "publish",
+          "label": "内容发布",
+          "implementation_refs": [
+            "adapters/platform_browser/operator.py",
+            "adapters/platform_browser/profiles.py",
+            "adapters/platform_browser/visibility.py"
+          ],
+          "test_refs": [
+            "tests/integration/test_platform_browser_api.py",
+            "tests/unit/platform_adapter/test_browser_visibility.py"
+          ],
+          "evidence": [
+            {
+              "kind": "historical_platform",
+              "date": "2026-10-14",
+              "reference": "docs/douyin-comment-automation.md",
+              "scope": "文档记录单条 Jev 作品发布；未在本轮重新登录验证。"
+            },
+            {
+              "kind": "local_test",
+              "date": "2026-11-02",
+              "reference": "docs/evidence/browser-a07.md",
+              "scope": "本地可见范围参数校验；YouTube 含假页面准备和提交前回读。其他平台仅记录默认未核实，不代表已支持范围设置或真实平台已验证。"
+            }
+          ]
+        },
+        {
+          "action": "comment_read",
+          "label": "评论读取",
+          "implementation_refs": [
+            "adapters/douyin/inbox.py",
+            "adapters/douyin/comment_jobs.py"
+          ],
+          "test_refs": [
+            "tests/unit/test_douyin_comments.py",
+            "tests/integration/test_douyin_reply_binding.py"
+          ],
+          "evidence": [
+            {
+              "kind": "historical_platform",
+              "date": "2026-10-14",
+              "reference": "docs/douyin-comment-automation.md",
+              "scope": "文档记录 Jev 作品两条评论读取及回复回查；不代表所有评论或账号已验收。"
+            },
+            {
+              "kind": "local_test",
+              "date": "2026-11-02",
+              "reference": "docs/evidence/browser-a01.md",
+              "scope": "抖音评论本地解析与账号/作品绑定测试通过；未扫描真实评论。"
+            }
+          ]
+        },
+        {
+          "action": "comment_reply",
+          "label": "评论回复",
+          "implementation_refs": [
+            "adapters/douyin/inbox.py",
+            "adapters/douyin/comment_jobs.py"
+          ],
+          "test_refs": [
+            "tests/unit/test_douyin_comments.py",
+            "tests/integration/test_douyin_reply_binding.py"
+          ],
+          "evidence": [
+            {
+              "kind": "historical_platform",
+              "date": "2026-10-14",
+              "reference": "docs/douyin-comment-automation.md",
+              "scope": "文档记录 Jev 作品两条评论读取及回复回查；不代表所有评论或账号已验收。"
+            },
+            {
+              "kind": "local_test",
+              "date": "2026-11-02",
+              "reference": "docs/evidence/browser-a01.md",
+              "scope": "抖音回复本地去重和绑定测试通过；未发送真实回复。"
+            }
+          ]
+        },
+        {
+          "action": "message_reply",
+          "label": "私信回复",
+          "implementation_refs": [],
+          "test_refs": [],
+          "evidence": []
+        }
+      ],
+      "formats": [
+        "本地视频文件＋标题、描述"
+      ],
+      "limitations": [
+        "浏览器路径需要服务端本地视频；不直接拉取远程视频链接。",
+        "评论任务限已核实且属于该账号的选定作品；未实现私信自动回复。",
+        "可见范围沿用官方页面设置；当前浏览器适配不支持指定范围，亦未回读核实，不保证公开可见。"
+      ],
+      "manual_fallback": "导出已审批内容和素材，在官方页面核对后人工发布并登记结果；消息可人工导入、复制回复并记录发送。"
+    },
+    {
+      "platform": "小红书",
+      "notes": "历史运营记录保持暂停；是否允许动作仍以原运营规则为准。",
+      "capabilities": [
+        {
+          "action": "login",
+          "label": "浏览器登录",
+          "implementation_refs": [
+            "adapters/xiaohongshu/operator.py"
+          ],
+          "test_refs": [
+            "tests/integration/test_xhs_launch_status.py"
+          ],
+          "evidence": [
+            {
+              "kind": "local_test",
+              "date": "2026-11-02",
+              "reference": "docs/evidence/browser-a01.md",
+              "scope": "本机会话启动状态桩测试通过；不代表当前账号已登录。"
+            }
+          ]
+        },
+        {
+          "action": "publish",
+          "label": "内容发布",
+          "implementation_refs": [
+            "adapters/xiaohongshu/browser.py",
+            "adapters/platform_browser/visibility.py"
+          ],
+          "test_refs": [
+            "tests/integration/test_xhs_browser_preparation.py",
+            "tests/unit/platform_adapter/test_browser_visibility.py"
+          ],
+          "evidence": [
+            {
+              "kind": "local_test",
+              "date": "2026-11-02",
+              "reference": "docs/evidence/browser-a01.md",
+              "scope": "小红书假页面准备测试通过；不含真实发布。"
+            },
+            {
+              "kind": "local_test",
+              "date": "2026-11-02",
+              "reference": "docs/evidence/browser-a07.md",
+              "scope": "本地可见范围参数校验；YouTube 含假页面准备和提交前回读。其他平台仅记录默认未核实，不代表已支持范围设置或真实平台已验证。"
+            }
+          ]
+        },
+        {
+          "action": "comment_read",
+          "label": "评论读取",
+          "implementation_refs": [
+            "adapters/xiaohongshu/inbox.py"
+          ],
+          "test_refs": [
+            "tests/integration/test_xhs_inbox_operator.py"
+          ],
+          "evidence": [
+            {
+              "kind": "local_test",
+              "date": "2026-11-02",
+              "reference": "docs/evidence/browser-a01.md",
+              "scope": "假页面消息读取与稳定消息标识测试通过；不含真实评论扫描。"
+            }
+          ]
+        },
+        {
+          "action": "comment_reply",
+          "label": "评论回复",
+          "implementation_refs": [
+            "adapters/xiaohongshu/inbox.py"
+          ],
+          "test_refs": [
+            "tests/integration/test_xhs_inbox_operator.py"
+          ],
+          "evidence": [
+            {
+              "kind": "local_test",
+              "date": "2026-11-02",
+              "reference": "docs/evidence/browser-a01.md",
+              "scope": "假页面低风险回复和发送后回查测试通过；不含真实回复。"
+            }
+          ]
+        },
+        {
+          "action": "message_reply",
+          "label": "私信回复",
+          "implementation_refs": [
+            "adapters/xiaohongshu/inbox.py"
+          ],
+          "test_refs": [
+            "tests/integration/test_xhs_inbox_operator.py"
+          ],
+          "evidence": [
+            {
+              "kind": "local_test",
+              "date": "2026-11-02",
+              "reference": "docs/evidence/browser-a01.md",
+              "scope": "共享消息回复假页面测试通过；不含真实私信会话验收。"
+            }
+          ]
+        }
+      ],
+      "formats": [
+        "单张导入配图＋标题、正文、话题"
+      ],
+      "limitations": [
+        "当前浏览器发布路径是图文，未实现视频上传。",
+        "评论和私信共用消息页面适配；需稳定消息 ID，无法识别的消息转人工。",
+        "历史记录为暂停运营；是否可操作需查看当前策略和账号设置。",
+        "可见范围沿用官方页面设置；当前浏览器适配不支持指定范围，亦未回读核实，不保证公开可见。"
+      ],
+      "manual_fallback": "导出已审批内容和素材，在官方页面核对后人工发布并登记结果；消息可人工导入、复制回复并记录发送。"
+    },
+    {
+      "platform": "YouTube",
+      "notes": "实际操作仍须通过原账号、素材、审批和运营规则检查。",
+      "capabilities": [
+        {
+          "action": "login",
+          "label": "浏览器登录",
+          "implementation_refs": [
+            "adapters/platform_browser/operator.py",
+            "adapters/platform_browser/profiles.py"
+          ],
+          "test_refs": [
+            "tests/integration/test_platform_browser_api.py"
+          ],
+          "evidence": []
+        },
+        {
+          "action": "publish",
+          "label": "内容发布",
+          "implementation_refs": [
+            "adapters/platform_browser/operator.py",
+            "adapters/platform_browser/profiles.py",
+            "adapters/platform_browser/youtube.py",
+            "adapters/platform_browser/visibility.py"
+          ],
+          "test_refs": [
+            "tests/integration/test_platform_browser_api.py",
+            "tests/integration/test_youtube_browser_wizard.py",
+            "tests/unit/platform_adapter/test_browser_visibility.py"
+          ],
+          "evidence": [
+            {
+              "kind": "local_test",
+              "date": "2026-11-02",
+              "reference": "docs/evidence/browser-a01.md",
+              "scope": "YouTube 假页面上传向导测试通过；未验证真实平台 DOM 或账号。"
+            },
+            {
+              "kind": "local_test",
+              "date": "2026-11-02",
+              "reference": "docs/evidence/browser-a07.md",
+              "scope": "本地可见范围参数校验；YouTube 含假页面准备和提交前回读。其他平台仅记录默认未核实，不代表已支持范围设置或真实平台已验证。"
+            }
+          ]
+        },
+        {
+          "action": "comment_read",
+          "label": "评论读取",
+          "implementation_refs": [],
+          "test_refs": [],
+          "evidence": []
+        },
+        {
+          "action": "comment_reply",
+          "label": "评论回复",
+          "implementation_refs": [],
+          "test_refs": [],
+          "evidence": []
+        },
+        {
+          "action": "message_reply",
+          "label": "私信回复",
+          "implementation_refs": [],
+          "test_refs": [],
+          "evidence": []
+        }
+      ],
+      "formats": [
+        "本地视频文件＋标题、描述"
+      ],
+      "limitations": [
+        "上传向导会检查受众和可见范围；未完成平台处理或回查前不算已发布。",
+        "浏览器评论读取、评论回复和私信回复均未实现。",
+        "支持明确选择私享、不公开或公开；提交前再次回读，选择不一致或最终按钮不明确时停止。编辑器回读不代表发布后已可见。"
+      ],
+      "manual_fallback": "导出已审批内容和素材，在官方页面核对后人工发布并登记结果；消息可人工导入、复制回复并记录发送。"
+    },
+    {
+      "platform": "TikTok",
+      "notes": "实际操作仍须通过原账号、素材、审批和运营规则检查。",
+      "capabilities": [
+        {
+          "action": "login",
+          "label": "浏览器登录",
+          "implementation_refs": [
+            "adapters/platform_browser/operator.py",
+            "adapters/platform_browser/profiles.py"
+          ],
+          "test_refs": [
+            "tests/integration/test_platform_browser_api.py"
+          ],
+          "evidence": []
+        },
+        {
+          "action": "publish",
+          "label": "内容发布",
+          "implementation_refs": [
+            "adapters/platform_browser/operator.py",
+            "adapters/platform_browser/profiles.py",
+            "adapters/platform_browser/visibility.py"
+          ],
+          "test_refs": [
+            "tests/integration/test_platform_browser_api.py",
+            "tests/unit/platform_adapter/test_browser_visibility.py"
+          ],
+          "evidence": [
+            {
+              "kind": "local_test",
+              "date": "2026-11-02",
+              "reference": "docs/evidence/browser-a07.md",
+              "scope": "本地可见范围参数校验；YouTube 含假页面准备和提交前回读。其他平台仅记录默认未核实，不代表已支持范围设置或真实平台已验证。"
+            }
+          ]
+        },
+        {
+          "action": "comment_read",
+          "label": "评论读取",
+          "implementation_refs": [],
+          "test_refs": [],
+          "evidence": []
+        },
+        {
+          "action": "comment_reply",
+          "label": "评论回复",
+          "implementation_refs": [],
+          "test_refs": [],
+          "evidence": []
+        },
+        {
+          "action": "message_reply",
+          "label": "私信回复",
+          "implementation_refs": [],
+          "test_refs": [],
+          "evidence": []
+        }
+      ],
+      "formats": [
+        "本地视频文件＋描述"
+      ],
+      "limitations": [
+        "当前发布路径保留平台页面隐私设置，提交前需人工核对。",
+        "浏览器评论读取、评论回复和私信回复均未实现。",
+        "可见范围沿用官方页面设置；当前浏览器适配不支持指定范围，亦未回读核实，不保证公开可见。"
+      ],
+      "manual_fallback": "导出已审批内容和素材，在官方页面核对后人工发布并登记结果；消息可人工导入、复制回复并记录发送。"
+    },
+    {
+      "platform": "X",
+      "notes": "历史运营规则限制为人工操作；有代码不代表可以自动执行。",
+      "capabilities": [
+        {
+          "action": "login",
+          "label": "浏览器登录",
+          "implementation_refs": [
+            "adapters/platform_browser/operator.py",
+            "adapters/platform_browser/profiles.py"
+          ],
+          "test_refs": [
+            "tests/integration/test_platform_browser_api.py"
+          ],
+          "evidence": []
+        },
+        {
+          "action": "publish",
+          "label": "内容发布",
+          "implementation_refs": [
+            "adapters/platform_browser/operator.py",
+            "adapters/platform_browser/profiles.py",
+            "adapters/platform_browser/visibility.py"
+          ],
+          "test_refs": [
+            "tests/integration/test_platform_browser_api.py",
+            "tests/unit/platform_adapter/test_browser_visibility.py"
+          ],
+          "evidence": [
+            {
+              "kind": "local_test",
+              "date": "2026-11-02",
+              "reference": "docs/evidence/browser-a07.md",
+              "scope": "本地可见范围参数校验；YouTube 含假页面准备和提交前回读。其他平台仅记录默认未核实，不代表已支持范围设置或真实平台已验证。"
+            }
+          ]
+        },
+        {
+          "action": "comment_read",
+          "label": "评论读取",
+          "implementation_refs": [],
+          "test_refs": [],
+          "evidence": []
+        },
+        {
+          "action": "comment_reply",
+          "label": "评论回复",
+          "implementation_refs": [],
+          "test_refs": [],
+          "evidence": []
+        },
+        {
+          "action": "message_reply",
+          "label": "私信回复",
+          "implementation_refs": [],
+          "test_refs": [],
+          "evidence": []
+        }
+      ],
+      "formats": [
+        "纯文字、Thread、导入配图"
+      ],
+      "limitations": [
+        "当前浏览器路径不上传视频；最多传入四张配图，若页面只接受单图会退为首张，需在官方编辑器核对实际附件。",
+        "历史运营规则为仅人工；当前限制以本页策略投影为准。",
+        "浏览器评论读取、评论回复和私信回复均未实现。",
+        "可见范围沿用官方页面设置；当前浏览器适配不支持指定范围，亦未回读核实，不保证公开可见。"
+      ],
+      "manual_fallback": "导出已审批内容和素材，在官方页面核对后人工发布并登记结果；消息可人工导入、复制回复并记录发送。"
+    },
+    {
+      "platform": "LinkedIn",
+      "notes": "历史运营规则限制为人工操作；有代码不代表可以自动执行。",
+      "capabilities": [
+        {
+          "action": "login",
+          "label": "浏览器登录",
+          "implementation_refs": [
+            "adapters/platform_browser/operator.py",
+            "adapters/platform_browser/profiles.py"
+          ],
+          "test_refs": [
+            "tests/integration/test_platform_browser_api.py"
+          ],
+          "evidence": []
+        },
+        {
+          "action": "publish",
+          "label": "内容发布",
+          "implementation_refs": [
+            "adapters/platform_browser/operator.py",
+            "adapters/platform_browser/profiles.py",
+            "adapters/platform_browser/visibility.py"
+          ],
+          "test_refs": [
+            "tests/integration/test_platform_browser_api.py",
+            "tests/unit/platform_adapter/test_browser_visibility.py"
+          ],
+          "evidence": [
+            {
+              "kind": "local_test",
+              "date": "2026-11-02",
+              "reference": "docs/evidence/browser-a07.md",
+              "scope": "本地可见范围参数校验；YouTube 含假页面准备和提交前回读。其他平台仅记录默认未核实，不代表已支持范围设置或真实平台已验证。"
+            }
+          ]
+        },
+        {
+          "action": "comment_read",
+          "label": "评论读取",
+          "implementation_refs": [],
+          "test_refs": [],
+          "evidence": []
+        },
+        {
+          "action": "comment_reply",
+          "label": "评论回复",
+          "implementation_refs": [],
+          "test_refs": [],
+          "evidence": []
+        },
+        {
+          "action": "message_reply",
+          "label": "私信回复",
+          "implementation_refs": [],
+          "test_refs": [],
+          "evidence": []
+        }
+      ],
+      "formats": [
+        "文字、导入配图"
+      ],
+      "limitations": [
+        "当前浏览器路径不上传视频；最多传入四张配图，若页面只接受单图会退为首张，需在官方编辑器核对实际附件。",
+        "历史运营规则为仅人工；当前限制以本页策略投影为准。",
+        "浏览器评论读取、评论回复和私信回复均未实现。",
+        "可见范围沿用官方页面设置；当前浏览器适配不支持指定范围，亦未回读核实，不保证公开可见。"
+      ],
+      "manual_fallback": "导出已审批内容和素材，在官方页面核对后人工发布并登记结果；消息可人工导入、复制回复并记录发送。"
+    }
+  ]
+}

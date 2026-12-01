@@ -1,7 +1,7 @@
 /* Reorganize existing controls; never change account, publication or reply state. */
 (() => {
   const $ = selector => document.querySelector(selector);
-  const names = {overview:'工作台',content:'内容库',publishing:'发布',inbox:'评论与私信',accounts:'账号',settings:'设置',tasks:'任务',pilot:'排期'};
+  const names = {overview:'工作台',content:'内容库',publishing:'发布队列',inbox:'评论与私信',accounts:'账号',settings:'设置',tasks:'运营任务',pilot:'试点与排期'};
   const navigate = view => $(`.nav-btn[data-view="${view}"]`)?.click();
   const text = (selector,value) => {const node=$(selector);if(node&&node.textContent!==value)node.textContent=value};
   const fold = (node,title,note='',id='') => {
@@ -15,16 +15,49 @@
   const statusName = status => ({draft:'草稿',review:'待审核',ready:'待发布',submitted:'待回执',published:'已发布'}[status]||status);
   function renderHome(){
     const host=$('#calmHome');if(!host)return;
-    if(!serverStateLoaded){host.innerHTML='<p class="work-empty" role="status">正在读取你的内容和账号…</p>';return}
-    const items=state.contents||[],drafts=items.filter(c=>['draft','review'].includes(c.status));
+    if(!serverStateLoaded){host.innerHTML='<p class="work-empty" role="status">正在读取工作区状态…</p>';return}
+    const items=Array.isArray(state.contents)?state.contents:[];
+    const accounts=(Array.isArray(state.accounts)?state.accounts:[]).filter(account=>account.status!=='demo');
+    const threads=Array.isArray(state.inbox)?state.inbox:[];
+    const tasks=Array.isArray(state.tasks)?state.tasks:[];
+    const drafts=items.filter(item=>['draft','review'].includes(item.status));
     const feature=drafts.find(isVideo)||drafts[0];
-    const latest=items.filter(c=>c.id!==feature?.id).slice(0,4);
-    const accounts=state.accounts.filter(a=>a.status!=='demo');
-    const due=items.filter(c=>['ready','submitted'].includes(c.status)).length;
-    const inbox=state.inbox.filter(t=>t.status!=='done').length;
-    const art=feature&&cover(feature),video=feature?.variants?.find(v=>v.video?.assembly)?.video.assembly;
+    const latest=items.filter(item=>item.id!==feature?.id).slice(0,4);
+    const art=feature&&cover(feature),video=feature?.variants?.find(variant=>variant.video?.assembly)?.video.assembly;
+    const attention=[];
+    const addAttention=(priority,count,title,detail,target,tone='normal')=>{if(count>0)attention.push({priority,count,title,detail,target,tone})};
+    const policy=state.settings?.operationsPolicy||{};
+    if(policy.emergency_stop===true)attention.push({priority:0,count:1,title:'全局自动操作已停止',detail:policy.emergency_stop_reason||'新的自动动作已被拦截，检查原因后再决定是否恢复。',target:'settings/operations',tone:'critical'});
+
+    const deliveries=items.flatMap(item=>Object.entries(item.deliveries||{}).map(([platform,result])=>({item,platform,result})).filter(row=>row.result&&typeof row.result==='object'));
+    const failed=deliveries.filter(row=>row.result.status==='failed');
+    const uncertain=deliveries.filter(row=>['outcome_unknown','verification_required'].includes(row.result.status));
+    const waiting=deliveries.filter(row=>row.result.status==='submitted');
+    const waitingWithoutReceipt=items.filter(item=>item.status==='submitted'&&!Object.keys(item.deliveries||{}).length).length;
+    const resultCount=failed.length+uncertain.length+waiting.length+waitingWithoutReceipt;
+    addAttention(1,resultCount,'发布结果需要跟进',`${failed.length} 项失败 · ${uncertain.length} 项结果未知/需核实 · ${waiting.length+waitingWithoutReceipt} 项等待平台回执。请打开队列查看详情。`,'publishing/recovery',failed.length||uncertain.length?'urgent':'warning');
+
+    const accountChecks=accounts.filter(account=>['login_required','pending','restricted','verification_required'].includes(account.status));
+    addAttention(2,accountChecks.length,'账号连接待处理',accountChecks.slice(0,3).map(account=>`${account.name}：${account.status==='login_required'?'需要重新登录':account.status==='verification_required'?'需要本人验证':account.status==='restricted'?'风险暂停':'等待连接检查'}`).join(' · '),'accounts/health','warning');
+
+    const activeThreads=threads.filter(thread=>!['done','verified'].includes(thread.status));
+    const verifyThreads=activeThreads.filter(thread=>['sent_unverified','reply_submitted'].includes(thread.status));
+    const humanThreads=activeThreads.filter(thread=>!verifyThreads.includes(thread)&&(['escalated','human_owned'].includes(thread.status)||thread.risk==='high'));
+    const newThreads=activeThreads.filter(thread=>!verifyThreads.includes(thread)&&!humanThreads.includes(thread));
+    addAttention(3,activeThreads.length,'评论与私信待处理',`${verifyThreads.length} 项发送结果待核实 · ${humanThreads.length} 项转人工 · ${newThreads.length} 项普通待处理。`,'inbox/manual',verifyThreads.length?'urgent':humanThreads.length?'warning':'normal');
+
+    const reviewCount=items.filter(item=>item.status==='review').length;
+    addAttention(4,reviewCount,'内容等待审核',`${reviewCount} 份内容需要核对来源、事实、表达和素材后再进入发布队列。`,'content/review','normal');
+    const readyCount=items.filter(item=>item.status==='ready').length;
+    addAttention(5,readyCount,'内容已就绪',`${readyCount} 份已审核内容可在发布队列中按现有浏览器或人工流程继续。`,'publishing','normal');
+    const openTasks=tasks.filter(task=>['todo','doing'].includes(task.status));
+    const urgentTasks=openTasks.filter(task=>task.priority==='high'||/今天|逾期|overdue/i.test(String(task.due||''))).length;
+    addAttention(6,openTasks.length,'运营任务未完成',`${urgentTasks} 项高优先级或今天到期 · ${openTasks.length-urgentTasks} 项其他任务。`,'tasks','normal');
+    attention.sort((a,b)=>a.priority-b.priority);
+
     const date=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'long',day:'numeric',weekday:'long'}).format(new Date());
-    host.innerHTML=`<div class="work-date">${esc(date)} · 你的创作空间</div><div class="work-grid"><section class="work-feature"><div class="work-feature-copy"><span class="work-eyebrow">${feature?'继续制作':'开始创作'}</span><h2>${esc(feature?.title||'下一条内容，从一个好问题开始。')}</h2><p>${esc(feature?`${feature.account} · ${video?`${video.duration_seconds} 秒视频已保存`:'文案草稿'}`:'写下选题，选择账号，开始第一份草稿。')}</p><button class="primary-btn" ${feature?`data-work-preview="${esc(feature.id)}"`:'data-work-create'}>${feature?'打开这份内容':'新建内容'} ↗</button></div><div class="work-art">${art?`<img src="${art}" alt="${esc(feature.title)}的配图">`:'<div class="work-art-blank" aria-hidden="true">Aa</div>'}<span>${video?'视频草稿':art?'已保存配图':'写作 · 配图 · 视频'}</span></div></section><section class="work-queue"><div class="work-section-head"><h2>接下来做什么</h2></div><button class="work-queue-row" data-work-nav="content"><span><strong>继续编辑内容</strong><small>草稿与待审核内容</small></span><b>${drafts.length}</b></button><button class="work-queue-row" data-work-nav="publishing"><span><strong>查看发布进度</strong><small>待发布与等待回执</small></span><b>${due}</b></button><button class="work-queue-row" data-work-nav="inbox"><span><strong>处理评论与私信</strong><small>已导入的待处理会话</small></span><b>${inbox}</b></button><p class="work-note">已登记 ${accounts.length} 个账号 · ${new Set(accounts.map(a=>a.platform)).size} 个平台<br>账号连接与自动操作状态可在「账号」中查看。</p></section></div><section class="work-recent"><div class="work-section-head"><h2>最近的内容</h2><button class="text-link" data-work-nav="content">全部内容 →</button></div><div class="work-recent-list">${latest.length?latest.map((item,i)=>`<button class="work-recent-row" data-work-preview="${esc(item.id)}"><span class="work-index">0${i+1}</span><span class="work-recent-copy"><strong>${esc(item.title)}</strong><small>${esc(item.account)} · ${isVideo(item)?'视频':'图文'} · ${esc(item.updated||'已保存')}</small></span><span class="status ${item.status==='published'?'green':'gray'}">${esc(statusName(item.status))}</span><span class="work-arrow">↗</span></button>`).join(''):'<p class="work-empty">保存的内容会出现在这里。</p>'}</div></section>`;
+    const attentionRows=attention.length?attention.map(row=>`<button class="work-attention-row ${row.tone}" data-work-nav="${esc(row.target)}"><span class="work-attention-mark" aria-hidden="true"></span><span class="work-attention-copy"><strong>${esc(row.title)}</strong><small>${esc(row.detail)}</small></span><b>${row.count}</b><span class="work-attention-open">打开 →</span></button>`).join(''):'<div class="work-clear"><span aria-hidden="true">✓</span><div><strong>目前没有需要优先处理的事项</strong><p>工作区记录中没有待回查异常、待接手会话或待审核内容。</p></div></div>';
+    host.innerHTML=`<div class="work-date">${esc(date)} · 你的创作空间</div><section class="work-attention" aria-labelledby="workAttentionTitle"><div class="work-attention-head"><div><span class="work-eyebrow">优先队列</span><h2 id="workAttentionTitle">现在需要处理</h2><p>按工作区记录展示异常与下一步；进入队列只打开页面，不会自动操作平台。</p></div><span class="work-attention-count">${attention.reduce((total,row)=>total+row.count,0)} 项</span></div><div class="work-attention-list">${attentionRows}</div></section><div class="work-grid"><section class="work-feature"><div class="work-feature-copy"><span class="work-eyebrow">${feature?'继续制作':'开始创作'}</span><h2>${esc(feature?.title||'下一条内容，从一个好问题开始。')}</h2><p>${esc(feature?`${feature.account||'未指定账号'} · ${video?`${video.duration_seconds} 秒视频已保存`:'文案草稿'}`:'写下选题，选择账号，开始第一份草稿。')}</p><button class="primary-btn" ${feature?`data-work-preview="${esc(feature.id)}"`:'data-work-create'}>${feature?'打开这份内容':'新建内容'} ↗</button></div><div class="work-art">${art?`<img src="${art}" alt="${esc(feature.title)}的配图">`:'<div class="work-art-blank" aria-hidden="true">Aa</div>'}<span>${video?'视频草稿':art?'已保存配图':'写作 · 配图 · 视频'}</span></div></section><section class="work-queue"><div class="work-section-head"><h2>内容概况</h2></div><button class="work-queue-row" data-work-nav="content/review"><span><strong>等待审核</strong><small>核对内容后再进入发布</small></span><b>${reviewCount}</b></button><button class="work-queue-row" data-work-nav="publishing"><span><strong>发布就绪</strong><small>使用已启用的浏览器或人工流程</small></span><b>${readyCount}</b></button><p class="work-note">${accounts.length} 个有效账号 · ${new Set(accounts.map(account=>account.platform)).size} 个平台</p></section></div><section class="work-recent"><div class="work-section-head"><h2>最近的内容</h2><button class="text-link" data-work-nav="content">全部内容 →</button></div><div class="work-recent-list">${latest.length?latest.map((item,index)=>`<button class="work-recent-row" data-work-preview="${esc(item.id)}"><span class="work-index">0${index+1}</span><span class="work-recent-copy"><strong>${esc(item.title)}</strong><small>${esc(item.account)} · ${isVideo(item)?'视频':'图文'} · ${esc(item.updated||'已保存')}</small></span><span class="status ${item.status==='published'?'green':'gray'}">${esc(statusName(item.status))}</span><span class="work-arrow">↗</span></button>`).join(''):'<p class="work-empty">保存的内容会出现在这里。</p>'}</div></section>`;
   }
   function preview(id,index){
     const item=state.contents.find(c=>c.id===id);if(!item)return;
@@ -41,56 +74,75 @@
     if(switching)$('#modalBody').querySelector(`[data-preview-variant="${selected}"]`)?.focus();else $('#closeModal').focus();
   }
   function simplifyCards(){
-    document.querySelectorAll('#contentGrid .content-card').forEach(card=>{
-      if(!card.querySelector('.content-card-body'))return;
-      const item=state.contents.find(c=>c.id===card.dataset.contentId);if(!item)return;
-      const body=card.querySelector('.content-card-body'),tools=card.querySelector('.content-card-tools');if(!tools)return;
-      textOn(tools.querySelector('summary'),'素材、制作与检查');
-      const cta=card.querySelector('.content-card-cta');
-      if(cta&&!cta.querySelector('[data-work-preview]')){const button=document.createElement('button');button.className='tiny-btn';button.dataset.workPreview=item.id;button.textContent='阅读内容 ↗';cta.prepend(button)}
+    for(const card of document.querySelectorAll('#contentGrid .content-card')){
+      const tools=card.querySelector('.content-card-tools');if(!tools)continue;
       const quality=card.querySelector('.editorial-quality');if(quality&&!tools.contains(quality))tools.append(quality);
-      card.querySelectorAll(':scope > .row-actions').forEach(row=>tools.append(row));
-      card.querySelectorAll(':scope > .studio-quality').forEach(row=>tools.append(row));
-      const strip=card.querySelector('.studio-variant-strip'),meta=body.querySelector('.content-meta');if(strip&&meta&&!meta.contains(strip))meta.append(strip);
-      const title=body.querySelector('h3');
-      if(title&&!title.querySelector('[data-work-preview]')){const button=document.createElement('button');button.className='content-title-open';button.dataset.workPreview=item.id;button.textContent=title.textContent;title.replaceChildren(button)}
-      const media=card.querySelector('.content-card-media');
-      if(media&&!cover(item)&&!media.classList.contains('calm-no-image')){media.classList.add('calm-no-image');media.insertAdjacentHTML('beforeend',`<div class="calm-type-cover"><b>${isVideo(item)?'▶':'Aa'}</b><span>${isVideo(item)?'字幕视频':'文字草稿'}</span></div>`)}
-      if(media&&!media.querySelector('.content-media-open')){const button=document.createElement('button');button.className='content-media-open';button.dataset.workPreview=item.id;button.setAttribute('aria-label','阅读：'+item.title);media.append(button)}
+      for(const node of [...card.children])if(!node.matches('.content-card-media,.content-card-body'))tools.append(node);
+    }
+  }
+  let contentLayout='gallery';
+  const contentTitleCollator=new Intl.Collator('zh-CN',{numeric:true,sensitivity:'base'});
+  function contentAccount(item){return state.accounts.find(account=>account.id===item.accountId||account.name===item.account||account.id===item.account)||null}
+  function contentAccountKey(item){const account=contentAccount(item);return account?`account:${account.id}`:item.accountId?`account:${item.accountId}`:item.account?`legacy:${item.account}`:'unassigned'}
+  function contentHasVideo(item){return isVideo(item)||(item.variants||[]).some(variant=>Boolean(variant.video?.assembly||variant.video?.video_path||variant.video?.video_url||variant.storyboard?.length||variant.visual_plan?.length))||(item.mediaAssets||[]).some(asset=>String(asset.mime_type||'').startsWith('video/'))}
+  function refreshContentAccounts(){
+    const select=$('#workspaceContentAccount');if(!select)return;
+    const entries=new Map();
+    for(const item of state.contents||[]){
+      const account=contentAccount(item),key=contentAccountKey(item);
+      entries.set(key,account?`${account.platform||'平台'} · ${account.name}`:item.account||item.accountId||'未绑定账号');
+    }
+    const previous=select.value;
+    select.innerHTML='<option value="all">全部账号</option>'+[...entries].map(([key,label])=>`<option value="${esc(key)}">${esc(label)}</option>`).join('');
+    select.value=entries.has(previous)?previous:'all';
+  }
+  function setContentLayout(layout){
+    contentLayout=layout==='list'?'list':'gallery';
+    $('#contentGrid')?.classList.toggle('workspace-content-grid-list',contentLayout==='list');
+    document.querySelectorAll('[data-content-layout]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.contentLayout===contentLayout)));
+  }
+  function applyContentLibrary(){
+    const grid=$('#contentGrid');if(!grid)return;
+    const all=Array.isArray(state.contents)?state.contents:[],byId=new Map(all.map(item=>[String(item.id),item]));
+    const accountFilter=$('#workspaceContentAccount')?.value||'all',typeFilter=$('#workspaceContentType')?.value||'all',sort=$('#workspaceContentSort')?.value||'default';
+    const cards=[...grid.querySelectorAll('.content-card[data-content-id]')];
+    const visible=[];
+    for(const card of cards){
+      const item=byId.get(String(card.dataset.contentId));
+      const matches=Boolean(item)&&(accountFilter==='all'||contentAccountKey(item)===accountFilter)&&(typeFilter==='all'||(typeFilter==='video')===contentHasVideo(item));
+      card.hidden=!matches;if(matches)visible.push(card);
+    }
+    const order=new Map(all.map((item,index)=>[String(item.id),index]));
+    const sorted=[...cards].sort((left,right)=>{
+      const a=byId.get(String(left.dataset.contentId)),b=byId.get(String(right.dataset.contentId));
+      if(sort==='title-asc')return contentTitleCollator.compare(a?.title||'',b?.title||'');
+      if(sort==='title-desc')return contentTitleCollator.compare(b?.title||'',a?.title||'');
+      return (order.get(String(left.dataset.contentId))??0)-(order.get(String(right.dataset.contentId))??0);
     });
-    text('#workspaceContentCount',`${document.querySelectorAll('#contentGrid .content-card').length} 条内容`);
+    if(sorted.some((card,index)=>card!==cards[index]))sorted.forEach(card=>grid.append(card));
+    setContentLayout(contentLayout);
+    const total=all.length;
+    text('#workspaceContentCount',`显示 ${visible.length} / ${total} 条`);
+    const noMatches=visible.length===0;grid.classList.toggle('workspace-content-no-results',noMatches);
+    const empty=$('#workspaceContentEmpty');if(empty){empty.hidden=!noMatches;empty.innerHTML=total===0?'<strong>内容库还没有内容</strong><p>从页面右上角新建一份草稿，保存后会出现在这里。</p>':'<strong>没有符合条件的内容</strong><p>调整搜索词或筛选条件，再继续浏览内容库。</p><button class="tiny-btn" type="button" data-content-library-clear>清除筛选</button>'}
+  }
+  function setupContentLibrary(contentBar){
+    if(!contentBar||$('#workspaceContentTools'))return;
+    const tools=document.createElement('div');tools.id='workspaceContentTools';tools.className='workspace-content-tools';
+    tools.innerHTML='<label>账号<select class="select" id="workspaceContentAccount" aria-label="按账号筛选"><option value="all">全部账号</option></select></label><label>类型<select class="select" id="workspaceContentType" aria-label="按内容类型筛选"><option value="all">全部类型</option><option value="article">图文</option><option value="video">视频</option></select></label><label>排序<select class="select" id="workspaceContentSort" aria-label="内容排序"><option value="default">默认顺序</option><option value="title-asc">标题升序</option><option value="title-desc">标题降序</option></select></label><div class="workspace-content-layout" role="group" aria-label="内容视图"><button type="button" data-content-layout="gallery" aria-pressed="true">画廊</button><button type="button" data-content-layout="list" aria-pressed="false">列表</button></div>';
+    contentBar.after(tools);
+    const empty=document.createElement('section');empty.id='workspaceContentEmpty';empty.className='workspace-content-empty';empty.setAttribute('role','status');empty.hidden=true;$('#contentGrid').after(empty);
+    refreshContentAccounts();setContentLayout(contentLayout);
+    tools.addEventListener('change',applyContentLibrary);
+    tools.addEventListener('click',event=>{const button=event.target.closest('[data-content-layout]');if(!button)return;setContentLayout(button.dataset.contentLayout);applyContentLibrary()});
+    applyContentLibrary();
   }
   function textOn(node,value){if(node&&node.textContent!==value)node.textContent=value}
-  function filterPublishing(){
-    const mode=$('#workspacePublishFilter')?.value||'pending',account=$('#workspacePublishAccount')?.value||'';
-    const query=($('#workspacePublishSearch')?.value||'').trim().toLowerCase();let visible=0,total=0;
-    document.querySelectorAll('#publishList [data-publish-content]').forEach(row=>{
-      const item=state.contents.find(c=>c.id===row.dataset.publishContent);if(!item)return;total++;
-      const active=Object.values(item.deliveries||{}).some(d=>['dispatching','submitted','outcome_unknown','verification_required','failed'].includes(d.status));
-      const matches=mode==='all'||(mode==='pending'?(['ready','submitted'].includes(item.status)||active):mode==='drafts'?['draft','review'].includes(item.status):item.status==='published');
-      row.hidden=!(matches&&(!account||item.accountId===account)&&(!query||[item.title,item.account,item.id].join(' ').toLowerCase().includes(query)));
-      if(!row.hidden)visible++;
-    });
-    text('#workspacePublishCount',`${visible} / ${total} 条内容`);
-    const blank=$('#workspacePublishEmpty');if(blank)blank.hidden=visible>0;
-  }
-  function publishingTools(){
-    const list=$('#publishList');if(!list)return;
-    const bar=document.createElement('div');bar.className='toolbar';bar.id='workspacePublishTools';
-    bar.innerHTML='<input class="search" id="workspacePublishSearch" aria-label="搜索发布内容" placeholder="搜索发布内容"><select class="select" id="workspacePublishFilter" aria-label="发布状态"><option value="pending">待发布 / 待回查</option><option value="drafts">草稿与待审核</option><option value="published">已发布</option><option value="all">全部内容</option></select><select class="select" id="workspacePublishAccount" aria-label="发布账号"><option value="">全部账号</option></select><small id="workspacePublishCount"></small>';
-    list.before(bar);const blank=document.createElement('div');blank.className='empty';blank.id='workspacePublishEmpty';blank.textContent='这里暂时没有内容。可切换状态查看草稿或已发布记录。';list.after(blank);
-    bar.addEventListener('input',filterPublishing);bar.addEventListener('change',filterPublishing);
-    const update=()=>{
-      const select=$('#workspacePublishAccount'),previous=select.value;
-      select.innerHTML='<option value="">全部账号</option>'+state.accounts.filter(a=>a.status!=='demo').map(a=>`<option value="${esc(a.id)}">${esc(a.platform+' · '+a.name)}</option>`).join('');select.value=previous;filterPublishing();
-    };
-    new MutationObserver(update).observe(list,{childList:true});update();
-  }
   function simplifySettings(){
     const grid=$('#view-settings .settings-grid');if(!grid||$('#workspaceAdvanced'))return;
     const cards=[...grid.children],common=['editorialSupportControls','automationControlCard'];
-    const advanced=document.createElement('details');advanced.className='workspace-fold';advanced.id='workspaceAdvanced';advanced.innerHTML='<summary><span>连接与高级设置</span><small>模型、运行规则、诊断与平台接口</small></summary><div class="workspace-settings-advanced"></div>';
-    const utility=document.createElement('div');utility.className='workspace-utility-links';utility.innerHTML='<button class="ghost-btn" data-work-nav="tasks">任务清单 ↗</button><button class="ghost-btn" data-work-nav="pilot">试点与排期 ↗</button><button class="ghost-btn" data-work-policy>运营规则与紧急停止 ↗</button>';
+    const advanced=document.createElement('details');advanced.className='workspace-fold';advanced.id='workspaceAdvanced';advanced.innerHTML='<summary><span>连接与高级设置</span><small>模型、浏览器规则与诊断</small></summary><div class="workspace-settings-advanced"></div>';
+    const utility=document.createElement('div');utility.className='workspace-utility-links';utility.innerHTML='<button class="ghost-btn" data-work-policy>运营规则与紧急停止 ↗</button>';
     grid.before(utility);
     for(const card of cards){
       const title=card.querySelector('h3')?.textContent||'设置';
@@ -121,10 +173,6 @@
     const jump=document.createElement('button');jump.className='ghost-btn';jump.textContent='客服知识与试答';jump.dataset.workKnowledge='';$('#view-inbox .page-head .head-actions').prepend(jump);
   }
   function mount(){
-    const sidebar=$('.sidebar'),settings=$('.nav-btn[data-view="settings"]');
-    ['overview','content','publishing','inbox','accounts'].forEach(view=>{const button=$(`.nav-btn[data-view="${view}"]`);sidebar.insertBefore(button,settings);textOn(button.querySelector('span:last-child'),names[view]);button.title=names[view];button.setAttribute('aria-label',names[view])});
-    textOn(settings.querySelector('span:last-child'),'设置');settings.title='设置';settings.setAttribute('aria-label','设置');
-    sidebar.querySelectorAll('.nav-label').forEach(label=>label.hidden=true);
     text('.brand strong','AK Studio');text('.brand small','内容与账号工作台');text('.brand-mark','ak');
     $('.crumb').childNodes[0].textContent='工作空间 / ';
     const oldSlash=$('.crumb span');if(oldSlash)oldSlash.hidden=true;
@@ -133,32 +181,29 @@
     text('#generateTop','＋ 新建内容');text('#newContentBtn','＋ 新建内容');text('#addAccountBtn','＋ 添加账号');
     const home=document.createElement('div');home.id='calmHome';$('#view-overview .page-head').after(home);
     const library=fold($('#studioAssetShelf'),'素材库','选择已有配图，查看来源与提示词','workspaceLibrary');library.className='workspace-library';$('#contentGrid').after(library);
-    const contentBar=$('#contentSearch').closest('.toolbar');const count=document.createElement('span');count.id='workspaceContentCount';count.className='workspace-content-count';contentBar.append(count);const assets=document.createElement('button');assets.className='ghost-btn';assets.textContent='素材库 ↗';assets.dataset.workAssets='';contentBar.append(assets);
+    const contentBar=$('#contentSearch').closest('.toolbar');const count=document.createElement('span');count.id='workspaceContentCount';count.className='workspace-content-count';contentBar.append(count);const assets=document.createElement('button');assets.className='ghost-btn';assets.textContent='素材库 ↗';assets.dataset.workAssets='';contentBar.append(assets);setupContentLibrary(contentBar);
     library.after($('#contentPerformancePanel'));$('#contentPerformancePanel').open=false;
-    simplifySettings();simplifyReplies();publishingTools();renderHome();simplifyCards();
+    simplifySettings();simplifyReplies();renderHome();
     const previousRenderAll=window.renderAll;window.renderAll=function(){const result=previousRenderAll.apply(this,arguments);renderHome();return result};
-    const previousShowView=window.showView;window.showView=function(view){const result=previousShowView.apply(this,arguments);text('#crumbLabel',names[view]||view);const p=$(`#view-${view} .page-head p[data-simple-description]`);if(p)p.textContent=p.dataset.simpleDescription;document.querySelectorAll('.nav-btn').forEach(b=>{if(b.dataset.view===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});return result};
-    let timer;new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(simplifyCards,60)}).observe($('#contentGrid'),{childList:true,subtree:true});
-    // The status renderer updates the overview wording after connection checks.
-    new MutationObserver(()=>{const p=$('#overviewLead');if(p.textContent!==descriptions.overview)p.textContent=descriptions.overview}).observe($('#overviewLead'),{childList:true});
-    const modalObserver=new MutationObserver(()=>{
+    window.__workspaceRender.subscribe('content','content-library',()=>{simplifyCards();refreshContentAccounts();applyContentLibrary()});
+    window.__workspaceRender.subscribe('modal','generator-layout',()=>{
       const body=$('#modalBody');if(!body.querySelector('#modalContentTitle'))return;
       const notice=body.querySelector(':scope>.notice');textOn(notice,'写清楚主题和读者关心的问题。生成后可以继续编辑、配图或制作视频。');
       const creative=body.querySelector('#creativeAudience')?.closest('.studio-section');
       if(creative&&!creative.querySelector('[data-visual-options]')){const fields=[...creative.children].filter(n=>!n.classList.contains('studio-section-head')).slice(1);const detail=document.createElement('details');detail.className='workspace-fold';detail.dataset.visualOptions='';detail.innerHTML='<summary><span>视觉与视频选项</span><small>默认 45 秒 · 无配音</small></summary><div class="workspace-settings-advanced"></div>';fields.forEach(n=>detail.lastElementChild.append(n));creative.append(detail)}
     });
-    modalObserver.observe($('#modalBody'),{childList:true,subtree:true});
     text('#crumbLabel','工作台');$('.nav-btn.active')?.setAttribute('aria-current','page');
   }
   document.addEventListener('click',event=>{
+    if(event.target.closest('[data-content-library-clear]')){event.preventDefault();$('#contentSearch').value='';$('#workspaceContentAccount').value='all';$('#workspaceContentType').value='all';$('#workspaceContentSort').value='default';setContentLayout('gallery');if(window.__workspaceNavigation?.go)window.__workspaceNavigation.go('content');else{$('#contentFilter').value='all';window.renderContent?.()}applyContentLibrary();return}
     const variant=event.target.closest('[data-preview-variant]');if(variant){preview($('#modalBody').dataset.previewId,Number(variant.dataset.previewVariant));return}
     if(event.target.closest('[data-work-assets]')){const library=$('#workspaceLibrary');library.open=true;library.scrollIntoView({behavior:'smooth',block:'start'});return}
-    const nav=event.target.closest('[data-work-nav]');if(nav){navigate(nav.dataset.workNav);return}
+    const nav=event.target.closest('[data-work-nav]');if(nav){showView(nav.dataset.workNav);return}
     const item=event.target.closest('[data-work-preview]');if(item){preview(item.dataset.workPreview);return}
     if(event.target.closest('[data-work-create]'))return openModal('content');
-    const edit=event.target.closest('[data-work-edit]');if(edit){closeModal();openEditor('content-edit',edit.dataset.workEdit);return}
+    const edit=event.target.closest('[data-work-edit]');if(edit){window.__contentEditorPage?.open(edit.dataset.workEdit,edit);return}
     const produce=event.target.closest('[data-work-produce]');if(produce){const id=produce.dataset.workProduce;closeModal();navigate('content');$('#contentSearch').value='';$('#contentFilter').value='all';renderContent();const card=[...document.querySelectorAll('[data-content-id]')].find(n=>n.dataset.contentId===id);card?.querySelector('[data-creative-plan]')?.click();return}
-    if(event.target.closest('[data-work-policy],[data-work-knowledge]')){const knowledge=Boolean(event.target.closest('[data-work-knowledge]'));navigate('settings');const card=$(knowledge?'#editorialSupportControls':'#operationsPolicyCard');let parent=card?.parentElement;while(parent){if(parent.tagName==='DETAILS')parent.open=true;parent=parent.parentElement}card?.scrollIntoView({behavior:'smooth',block:'start'});return}
+    if(event.target.closest('[data-work-policy],[data-work-knowledge]')){showView(event.target.closest('[data-work-knowledge]')?'settings/knowledge':'settings/operations');return}
   });
   document.addEventListener('click',event=>{if(event.target.closest('#simulateMessage'))$('#manualInbox').open=true},true);
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&$('#modalBackdrop').classList.contains('open'))closeModal()});

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://akagent.local/contracts/topic-pool.schema.json",
+  "title": "Bilingual topic pool",
+  "type": "object",
+  "oneOf": [
+    {"$ref": "#/$defs/sourceOption"},
+    {"$ref": "#/$defs/candidate"},
+    {"$ref": "#/$defs/family"},
+    {"$ref": "#/$defs/familyCommand"},
+    {"$ref": "#/$defs/candidateCommand"},
+    {"$ref": "#/$defs/archiveCommand"}
+  ],
+  "$defs": {
+    "uuid": {"type": "string", "format": "uuid"},
+    "sourceOption": {
+      "type": "object", "required": ["source_id", "snapshot_id", "snapshot_hash", "snapshot_status", "source_locale", "source_language", "rights_status", "can_add", "title"],
+      "properties": {
+        "source_id": {"$ref": "#/$defs/uuid"}, "snapshot_id": {"$ref": "#/$defs/uuid"},
+        "snapshot_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}, "snapshot_status": {"enum": ["captured", "quarantined", "usable"]},
+        "source_locale": {"type": "string", "minLength": 2, "maxLength": 32}, "source_language": {"enum": ["zh", "en"]},
+        "rights_status": {"type": "string"}, "can_add": {"type": "boolean"}, "title": {"type": "string"},
+        "author": {"type": "string"}, "source_url": {"type": ["string", "null"], "format": "uri"}, "topics": {"type": "array", "items": {"type": "string"}}
+      }, "additionalProperties": false
+    },
+    "candidate": {
+      "type": "object", "required": ["id", "org_id", "family_id", "source_id", "snapshot_id", "snapshot_hash", "source_locale", "source_region", "target_locale", "direction", "editorial_angle", "status", "revision", "source"],
+      "properties": {
+        "id": {"$ref": "#/$defs/uuid"}, "org_id": {"$ref": "#/$defs/uuid"}, "family_id": {"$ref": "#/$defs/uuid"},
+        "source_id": {"$ref": "#/$defs/uuid"}, "snapshot_id": {"$ref": "#/$defs/uuid"}, "snapshot_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "source_locale": {"type": "string"}, "source_region": {"enum": ["CN", "US", "EU", "GLOBAL"]}, "target_locale": {"enum": ["zh-CN", "en-US"]},
+        "direction": {"enum": ["zh_to_en", "en_to_zh"]}, "editorial_angle": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "status": {"enum": ["active", "archived"]}, "revision": {"type": "integer", "minimum": 1}, "source": {"$ref": "#/$defs/sourceProjection"}
+      }, "additionalProperties": true
+    },
+    "sourceProjection": {
+      "type": "object", "required": ["snapshot_status", "rights_status", "title", "author", "source_url", "topics"],
+      "properties": {"snapshot_status": {"type": "string"}, "rights_status": {"type": "string"}, "title": {"type": "string"}, "author": {"type": "string"}, "source_url": {"type": ["string", "null"]}, "topics": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": false
+    },
+    "family": {
+      "type": "object", "required": ["id", "org_id", "canonical_topic", "notes", "status", "revision", "directions", "bidirectional", "candidate_count", "candidates"],
+      "properties": {
+        "id": {"$ref": "#/$defs/uuid"}, "org_id": {"$ref": "#/$defs/uuid"}, "canonical_topic": {"type": "string", "minLength": 1, "maxLength": 300},
+        "notes": {"type": "string", "maxLength": 2048}, "status": {"enum": ["active", "archived"]}, "revision": {"type": "integer", "minimum": 1},
+        "directions": {"type": "array", "uniqueItems": true, "items": {"enum": ["zh_to_en", "en_to_zh"]}}, "bidirectional": {"type": "boolean"},
+        "candidate_count": {"type": "integer", "minimum": 0}, "candidates": {"type": "array", "items": {"$ref": "#/$defs/candidate"}}
+      }, "additionalProperties": true
+    },
+    "familyCommand": {
+      "type": "object", "required": ["canonical_topic"], "properties": {"canonical_topic": {"type": "string", "minLength": 1, "maxLength": 300}, "notes": {"type": "string", "maxLength": 2048}, "status": {"enum": ["active", "archived"]}, "expected_revision": {"type": "integer", "minimum": 1}}, "additionalProperties": false
+    },
+    "candidateCommand": {
+      "type": "object", "required": ["snapshot_id", "source_region", "target_locale", "editorial_angle"],
+      "properties": {"snapshot_id": {"$ref": "#/$defs/uuid"}, "source_region": {"enum": ["CN", "US", "EU", "GLOBAL"]}, "target_locale": {"enum": ["zh-CN", "en-US"]}, "editorial_angle": {"type": "string", "minLength": 1, "maxLength": 2000}}, "additionalProperties": false
+    },
+    "archiveCommand": {"type": "object", "required": ["reason", "expected_revision"], "properties": {"reason": {"type": "string", "minLength": 1, "maxLength": 2048}, "expected_revision": {"type": "integer", "minimum": 1}}, "additionalProperties": false}
+  }
+}

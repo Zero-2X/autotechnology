@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.ai-content-workflow.local/operations-safety.schema.json",
+  "title": "Observed account health and effective local operations stop",
+  "type": "object", "additionalProperties": false,
+  "required": ["revision", "emergency_stop", "emergency_stop_reason", "records", "events"],
+  "properties": {
+    "revision": {"type": "integer", "minimum": 0}, "emergency_stop": {"type": "boolean"}, "emergency_stop_reason": {"type": "string"},
+    "records": {"type": "array", "items": {"$ref": "#/$defs/record"}}, "events": {"type": "array", "maxItems": 200, "items": {"type": "object"}}
+  },
+  "$defs": {
+    "browser_job_policy_revision": {"description": "New browser jobs record this operations_policy_revision minimum; legacy jobs without it use zero. Final guards reject missing or numerically older policy state.", "type": "integer", "minimum": 0},
+    "health": {
+      "type": "object", "additionalProperties": false,
+      "required": ["status", "source", "observed_at", "reason", "actor_id"],
+      "properties": {
+        "status": {"enum": ["unknown", "healthy", "login_required", "verification_required", "restricted", "paused"]},
+        "source": {"enum": ["unknown", "browser", "operator"]}, "observed_at": {"type": ["string", "null"]},
+        "reason": {"type": "string", "maxLength": 512}, "actor_id": {"type": ["string", "null"]}
+      }
+    },
+    "record": {
+      "type": "object", "additionalProperties": false,
+      "required": ["account_id", "name", "platform", "enabled", "health", "actions_blocked", "reply_enabled", "revision"],
+      "properties": {"account_id": {"type": "string"}, "name": {"type": "string"}, "platform": {"type": ["string", "null"]},
+        "enabled": {"type": "boolean"}, "health": {"$ref": "#/$defs/health"}, "actions_blocked": {"type": "boolean"}, "reply_enabled": {"type": "boolean"}, "revision": {"type": "integer", "minimum": 0}}
+    }
+  }
+}

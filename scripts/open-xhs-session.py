@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import asyncio
 import json
 import os
@@ -15,8 +16,30 @@ from playwright.async_api import async_playwright
 
 from adapters.xiaohongshu.browser import BrowserPreparationError, ImageNote, PublishSubmissionUnknown, XiaohongshuDraftPreparer
 from adapters.xiaohongshu.inbox import InboxAutomationError, XiaohongshuInboxOperator
-from adapters.xiaohongshu.session import write_session_status
+from adapters.xiaohongshu.session import write_session_status, session_dir
+from adapters.platform_browser.identity import check_directory, BrowserIdentityError
+from adapters.platform_browser.state import merge_job, runtime_identity, POST_SUBMIT
+from adapters.platform_browser.visibility import visibility_request
+from adapters.xiaohongshu.operator import command_queue_path as bound_command_queue_path, launch_status_path
+from packages.local_state.media_coordination import update_media_reference_json
 from modules.operations import OperationsPolicyStore
+from modules.operations.account_health import OperationBlocked, ensure_browser_action, observe_browser_health, platform_risk_notice
+from modules.operations.runtime import development_direct_publish_enabled
+from modules.operations.approvals import require_publish_approval
+from modules.support.automatic_reply_store import AutomaticReplyStore
+from modules.support.browser_reply_guard import validate_saved_reply
+from apps.workspace_services import create_source_library as ContentSourceLibrary
+from modules.knowledge import KnowledgeCoreService
+
+
+@contextmanager
+def open_reply_evidence(database):
+    """Reopen current durable facts at the worker's final send boundary."""
+    library=ContentSourceLibrary(database)
+    try:
+        yield KnowledgeCoreService(connection=library.connection, transaction_lock=library.lock)
+    finally:
+        library.close()
 
 
 URLS = {
@@ -35,7 +58,14 @@ def browser_action_enabled(name: str) -> bool:
 
 
 def command_queue_path(root: Path, account_key: str) -> Path:
-    return root / ".local" / "xhs-commands" / f"{account_key}.jsonl"
+    return bound_command_queue_path(account_key, root)
+
+
+def validate_job_account(account_key: str, job_path: str | None, job_id: str | None) -> None:
+    if job_path:
+        job = json.loads(Path(job_path).read_text(encoding='utf-8'))
+        if not isinstance(job, dict) or job.get('account_key') != account_key or job.get('job_id') != job_id:
+            raise BrowserIdentityError('BROWSER_IDENTITY_MISMATCH', '小红书任务与目标账号不一致')
 
 
 def take_commands(root: Path, account_key: str) -> list[dict]:
@@ -56,6 +86,15 @@ def take_commands(root: Path, account_key: str) -> list[dict]:
         if isinstance(value, dict):
             commands.append(value)
     return commands
+
+
+def _write_job_result(root: Path, job_path: str, result: dict) -> None:
+    path = Path(job_path).with_name('result.json')
+    if path.absolute().is_relative_to(root.absolute()):
+        update_media_reference_json(root / '.local', path, lambda _: result)
+    else:
+        # Direct CLI invocations can use job files outside the workspace scan.
+        path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
 def installed_chromium() -> str | None:
@@ -174,6 +213,7 @@ async def select_inbox(page) -> dict[str, str]:
 
 async def handle_inbox(page, root: Path, account_key: str, job_path: str | None,
                        job_id: str | None, current_page: bool = False) -> str:
+    inbox_job = json.loads(Path(job_path).read_text(encoding="utf-8")) if job_path else {}
     if current_page:
         current = await session_url(page)
         if "/login" in current:
@@ -190,11 +230,15 @@ async def handle_inbox(page, root: Path, account_key: str, job_path: str | None,
                    "小红书会话已失效，请先在窗口登录" if inbox_state["status"] == "login_required"
                    else "未找到消息/互动入口，请在小红书窗口手动进入消息页"))
     if inbox_state["status"] != "inbox_ready":
+        if inbox_job.get('send') and inbox_job.get('reply_authorization_id'):
+            AutomaticReplyStore(root / '.local' / 'automatic-reply-authorizations.sqlite3').release_pre_click(str(inbox_job['reply_authorization_id']),job_id=job_id)
         return inbox_state["status"]
-    inbox_job = json.loads(Path(job_path).read_text(encoding="utf-8")) if job_path else {}
     try:
+        ensure_browser_action(root,account_key,'scan',minimum_revision=inbox_job.get('operations_policy_revision',0))
         scan = await XiaohongshuInboxOperator().scan(page=page)
-    except InboxAutomationError as exc:
+    except (InboxAutomationError,OperationBlocked) as exc:
+        if inbox_job.get('send') and inbox_job.get('reply_authorization_id'):
+            AutomaticReplyStore(root / '.local' / 'automatic-reply-authorizations.sqlite3').release_pre_click(str(inbox_job['reply_authorization_id']),job_id=job_id)
         if str(exc) == "LOGIN_REQUIRED":
             login_url = "https://creator.xiaohongshu.com/login"
             write_session_status(account_key, url=login_url,
@@ -202,39 +246,54 @@ async def handle_inbox(page, root: Path, account_key: str, job_path: str | None,
             update_job(root, job_id, status="login_required", url=login_url,
                        error="小红书消息区要求重新登录，请在账号窗口扫码后重试")
             if job_path:
-                Path(job_path).with_name("result.json").write_text(
-                    json.dumps({"status": "login_required", "url": login_url}, ensure_ascii=False, indent=2),
-                    encoding="utf-8",
-                )
+                _write_job_result(root, job_path, {"status": "login_required", "url": login_url})
             return "login_required"
         update_job(root, job_id, status="inbox_needs_operator", error=str(exc))
         return "inbox_needs_operator"
     update_job(root, job_id, **scan, error=None if scan["status"] == "inbox_scanned" else scan.get("reason"))
     if inbox_job.get("message_id") and inbox_job.get("reply"):
         if inbox_job.get("send") and not browser_action_enabled("reply"):
+            if inbox_job.get('reply_authorization_id'):
+                AutomaticReplyStore(root / '.local' / 'automatic-reply-authorizations.sqlite3').release_pre_click(str(inbox_job['reply_authorization_id']),job_id=job_id)
             result = {
-                "status": "reply_ready",
+                "status": "inbox_needs_operator",
                 "sent": False,
                 "requires_operator": True,
                 "send_blocked_reason": "默认关闭网页自动回复；请在官方页面人工发送，或由管理员按账号风险策略显式启用。",
             }
-            Path(job_path).with_name("result.json").write_text(
-                json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
-            )
+            _write_job_result(root, job_path, result)
             update_job(root, job_id, **result, error=None)
-            return "reply_ready"
+            return "inbox_needs_operator"
+        click_started=False
+        async def before_send():
+            nonlocal click_started
+            if await platform_risk_notice(page):
+                observe_browser_health(root,account_key,'restricted','平台页面出现风险提示，已暂停自动回复')
+                raise OperationBlocked('平台页面出现风险提示，自动回复已停止')
+            if not browser_action_enabled('reply'):raise OperationBlocked('本机自动回复开关已关闭')
+            ensure_browser_action(root,account_key,'reply',minimum_revision=inbox_job.get('operations_policy_revision',0))
+            validate_saved_reply(root,account_key,inbox_job,open_evidence=open_reply_evidence)
+            authorization_id=str(inbox_job.get('reply_authorization_id') or '')
+            if not AutomaticReplyStore(root/'.local/automatic-reply-authorizations.sqlite3').begin_send(authorization_id,str(job_id or '')):
+                raise OperationBlocked('回复授权已过期、任务不匹配或已尝试发送；请人工核实')
+            click_started=True
         try:
             result = await XiaohongshuInboxOperator().reply(
-                page=page, external_id=str(inbox_job["message_id"]),
-                text=str(inbox_job["reply"]), send=bool(inbox_job.get("send", False)),
-                risk=str(inbox_job.get("risk", "unknown")),
-            )
-            Path(job_path).with_name("result.json").write_text(
-                json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
-            )
-            update_job(root, job_id, **result, error=None)
-        except (InboxAutomationError, ValueError) as exc:
-            update_job(root, job_id, status="inbox_needs_operator", error=str(exc))
+                page=page, external_id=str(inbox_job['message_id']),text=str(inbox_job['reply']),
+                send=inbox_job.get('send') is True,risk=str(inbox_job.get('risk','unknown')),before_send=before_send)
+            if inbox_job.get('reply_authorization_id') and result.get('status')=='reply_ready':
+                AutomaticReplyStore(root/'.local/automatic-reply-authorizations.sqlite3').release_pre_click(str(inbox_job['reply_authorization_id']),job_id=job_id)
+        except Exception as exc:
+            if click_started:
+                result={'status':'reply_submitted','sent':False,'requires_requery':True,'outcome_unknown':True,
+                        'error':'发送动作已开始但结果不明，请到平台人工核实'}
+            else:
+                if inbox_job.get('reply_authorization_id'):
+                    AutomaticReplyStore(root/'.local/automatic-reply-authorizations.sqlite3').release_pre_click(str(inbox_job['reply_authorization_id']),job_id=job_id)
+                result={'status':'inbox_needs_operator','sent':False,'requires_operator':True,'error':str(exc)}
+        _write_job_result(root, job_path, result)
+        update_job(root,job_id,**result)
+        return result['status']
     return scan["status"]
 
 
@@ -278,6 +337,7 @@ async def prepare_publish(page, root: Path, account_key: str, job_path: str,
     if str(job.get("account_key", "")) != account_key:
         update_job(root, job_id, status="failed", error="ACCOUNT_BINDING_MISMATCH")
         return "failed"
+    update_job(root, job_id, visibility_check=visibility_request('小红书', job))
     current = await session_url(page)
     if "/login" in current:
         write_session_status(account_key, url=current, root=root / ".local" / "browser-accounts")
@@ -287,6 +347,7 @@ async def prepare_publish(page, root: Path, account_key: str, job_path: str,
     update_job(root, job_id, status="preparing", url=page.url)
     retryable_errors = ("IMAGE_UPLOAD_CONTROL_AMBIGUOUS", "EDITOR_CONTROL_AMBIGUOUS", "EDITOR_READBACK_MISMATCH", "PUBLISH_BUTTON_AMBIGUOUS")
     try:
+        ensure_browser_action(root,account_key,'prepare_publish',content_id=str(job.get('content_id') or ''),minimum_revision=job.get('operations_policy_revision',0))
         note = ImageNote(
             account_key=account_key,
             title=job["title"],
@@ -304,12 +365,22 @@ async def prepare_publish(page, root: Path, account_key: str, job_path: str,
                 if auto_publish:
                     state_path = root / '.local/workflow-state.json'
                     stored = json.loads(state_path.read_text(encoding='utf-8')).get('state', {}) if state_path.exists() else {}
+                    direct = development_direct_publish_enabled(job_mode=job.get('runtime_mode'))
+                    if not direct:
+                        record = next((row for row in stored.get('contents', []) if isinstance(row, dict) and str(row.get('id')) == str(job.get('content_id') or '')), None)
+                        try:
+                            require_publish_approval(record, '小红书')
+                        except ValueError as exc:
+                            raise BrowserPreparationError('PUBLISH_CONTENT_APPROVAL_REQUIRED: ' + str(exc)) from exc
                     guard = OperationsPolicyStore(root / '.local/operations-policy.json').guard(action='publish',
-                        account_key=account_key, state=stored, content_id=str(job.get('content_id') or ''), development_direct_publish=True)
+                        account_key=account_key, state=stored, content_id=str(job.get('content_id') or ''), development_direct_publish=direct)
                     if not guard['allowed']:
                         raise BrowserPreparationError('OPERATIONS_POLICY_BLOCKED: ' + '；'.join(guard['reasons']))
-                    update_job(root, job_id, status="submitting_publish", url=page.url)
-                    result.update(await XiaohongshuDraftPreparer().submit_publish(page=page))
+                    def final_publish_check():
+                        update_job(root, job_id, status="submitting_publish", url=page.url)
+                        ensure_browser_action(root,account_key,'publish',content_id=str(job.get('content_id') or ''),
+                            development_direct=direct,minimum_revision=job.get('operations_policy_revision',0))
+                    result.update(await XiaohongshuDraftPreparer().submit_publish(page=page,before_click=final_publish_check))
                     evidence = Path(job_path).with_name('submission.png')
                     await page.screenshot(path=str(evidence), full_page=False)
                     Path(job_path).with_name('submission-text.txt').write_text(await page.locator('body').inner_text(), encoding='utf-8')
@@ -319,6 +390,8 @@ async def prepare_publish(page, root: Path, account_key: str, job_path: str,
                 raise
             except BrowserPreparationError as exc:
                 last_error = exc
+                if _job_status(root, job_id) in POST_SUBMIT:
+                    raise
                 if attempt >= 2 or not str(exc).startswith(retryable_errors):
                     raise
                 update_job(root, job_id, status="retrying_publish_surface", attempt=attempt + 1, error=str(exc), url=page.url)
@@ -330,9 +403,7 @@ async def prepare_publish(page, root: Path, account_key: str, job_path: str,
         if workflow_status == "awaiting_operator_review":
             workflow_status = "draft_prepared"
         result["workflow_status"] = workflow_status
-        Path(job_path).with_name("result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        _write_job_result(root, job_path, result)
         if auto_publish:
             write_session_status(
                 account_key,
@@ -362,7 +433,7 @@ async def prepare_publish(page, root: Path, account_key: str, job_path: str,
     except PublishSubmissionUnknown as exc:
         result = {"status": "submitted_unknown", "published": False, "requires_requery": True,
                   "error": str(exc), "url": page.url}
-        Path(job_path).with_name("result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        _write_job_result(root, job_path, result)
         if auto_publish:
             write_session_status(
                 account_key,
@@ -374,6 +445,9 @@ async def prepare_publish(page, root: Path, account_key: str, job_path: str,
             )
         update_job(root, job_id, **result)
         return "submitted_unknown"
+    except OperationBlocked as exc:
+        update_job(root,job_id,status='operator_action_required',error=str(exc),submission_not_attempted=True,requires_requery=False)
+        return 'operator_action_required'
     except BrowserPreparationError as exc:
         status = "login_required" if str(exc) == "LOGIN_REQUIRED" else "operator_action_required"
         if status == "login_required":
@@ -392,10 +466,7 @@ async def prepare_publish(page, root: Path, account_key: str, job_path: str,
                 )
             except Exception:
                 pass
-        Path(job_path).with_name("result.json").write_text(
-            json.dumps({"status": status, "error": str(exc), "url": page.url},
-                       ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        _write_job_result(root, job_path, {"status": status, "error": str(exc), "url": page.url})
         return status
 
 
@@ -403,9 +474,19 @@ async def handle_command(page, root: Path, account_key: str, command: dict) -> s
     target = str(command.get("target", "home"))
     job_id = str(command.get("job_id", "")) or None
     job_path = command.get("job_path")
+    if _job_status(root, job_id) in POST_SUBMIT | {'draft_prepared'}:
+        return _job_status(root, job_id)
+    if command.get('account_key', account_key) != account_key:
+        raise BrowserIdentityError('BROWSER_IDENTITY_MISMATCH', '队列命令与目标账号不一致')
+    validate_job_account(account_key, job_path, job_id)
+    check_directory(session_dir(account_key, root / '.local' / 'browser-accounts'), '小红书', account_key, claim=True)
     if target not in URLS:
         update_job(root, job_id, status="failed", error="invalid queued target")
         return "failed"
+    if target in {'publish','inbox'}:
+        payload=json.loads(Path(job_path).read_text(encoding='utf-8')) if job_path else {}
+        ensure_browser_action(root,account_key,'prepare_publish' if target=='publish' else 'scan',
+            content_id=str(payload.get('content_id') or ''),minimum_revision=payload.get('operations_policy_revision',0))
     if target == "publish":
         if not job_path or not Path(str(job_path)).is_file():
             update_job(root, job_id, status="failed", error="publish job payload is missing")
@@ -425,10 +506,13 @@ async def handle_command(page, root: Path, account_key: str, command: dict) -> s
                        error="当前编辑器已有未保存内容，请先保存或清空后再准备新草稿。", url=page.url)
             return "operator_action_required"
         await page.goto(URLS[target], wait_until="domcontentloaded")
-        return await prepare_publish(
+        outcome = await prepare_publish(
             page, root, account_key, str(job_path), job_id,
             bool(command.get("auto_publish", False)),
         )
+        if outcome in {'publish_submitted','submitted_unknown'}:
+            update_job(root,job_id,resource_task_finished=True)
+        return outcome
     if target == "inbox":
         if command.get("scan_current"):
             return await handle_inbox(page, root, account_key, job_path, job_id, current_page=True)
@@ -460,14 +544,18 @@ async def sync_session_status(page, account_key: str, root: Path | None = None) 
     """Refresh the saved login marker from the visible creator-center page."""
     if "creator.xiaohongshu.com" in page.url:
         session_root = root / ".local" / "browser-accounts" if root else None
-        write_session_status(account_key, url=await session_url(page), root=session_root)
+        url=await session_url(page)
+        write_session_status(account_key, url=url, root=session_root)
+        if root:
+            observe_browser_health(root,account_key,'login_required' if '/login' in url else 'healthy','浏览器显示登录页' if '/login' in url else '已观察到创作者工作台页面')
 
 
 async def run(account_key: str, target: str, job_path: str | None, job_id: str | None = None,
               auto_publish: bool = False) -> None:
     root = Path(__file__).resolve().parents[1]
-    profile = root / ".local" / "browser-accounts" / account_key
-    profile.mkdir(parents=True, exist_ok=True)
+    validate_job_account(account_key, job_path, job_id)
+    profile = session_dir(account_key, root / '.local' / 'browser-accounts')
+    check_directory(profile, '小红书', account_key, claim=True)
     async with async_playwright() as runtime:
         launch = {"headless": False, "viewport": {"width": 1440, "height": 900}}
         executable = installed_chromium()
@@ -490,6 +578,7 @@ async def run(account_key: str, target: str, job_path: str | None, job_id: str |
                 # management checks and the next account-bound publish job.
                 await asyncio.sleep(3)
                 await context.close()
+                update_job(root,job_id,browser_context_closed=True)
                 return
 
         while context.pages:
@@ -506,21 +595,15 @@ async def run(account_key: str, target: str, job_path: str | None, job_id: str |
 def update_job(root: Path, job_id: str | None, **values: object) -> None:
     if not job_id:
         return
-    path = root / ".local" / "xhs-launches" / f"{job_id}.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    current = {}
-    if path.exists():
-        try:
-            current = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            current = {}
-    current.update(values)
-    path.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
+    path = launch_status_path(job_id, root)
+    update_media_reference_json(root / '.local', path, lambda current: merge_job(current, {**runtime_identity(), **values}))
 
 
 async def run_with_status(account_key: str, target: str, job_path: str | None, job_id: str | None,
                           auto_publish: bool = False) -> None:
     root = Path(__file__).resolve().parents[1]
+    if _job_status(root, job_id) in POST_SUBMIT | {'draft_prepared'}:
+        return
     update_job(root, job_id, status="browser_starting")
     try:
         await run(account_key, target, job_path, job_id, auto_publish)
@@ -539,8 +622,12 @@ def _job_status(root: Path, job_id: str | None) -> str:
         return ""
     path = root / ".local" / "xhs-launches" / f"{job_id}.json"
     try:
-        return str(json.loads(path.read_text(encoding="utf-8")).get("status", ""))
-    except (OSError, json.JSONDecodeError, AttributeError):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        status = str(record.get('status', ''))
+        if record.get('requires_requery') and status not in POST_SUBMIT:
+            return 'submitted_unknown'
+        return status
+    except FileNotFoundError:
         return ""
 
 

@@ -6,7 +6,7 @@
   }
   const post=body=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   function sameCommand(a,b){
-    const defaults={topic:'',language:'zh-CN',source_url:'',source_text:'',rights_basis:'',video_url:'',video_path:'',video_mime_type:'video/mp4',audience_type:'general',content_form:'scene',visual_style:'editorial',video_style:'motion_graphics',video_duration:45,narration_mode:'none'};
+    const defaults={topic:'',language:'zh-CN',source_url:'',source_text:'',rights_basis:'',library_snapshot_id:'',source_region:'GLOBAL',source_use:'derivative',video_url:'',video_path:'',video_mime_type:'video/mp4',topic_brief_id:'',audience_type:'general',content_form:'scene',visual_style:'editorial',video_style:'motion_graphics',video_duration:45,narration_mode:'none',bilingual_subtitles:false};
     const clean=value=>({...Object.fromEntries(Object.entries(defaults).map(([key,fallback])=>[key,value[key]||fallback])),platforms:[...new Set(value.platforms||[])].sort()});
     return JSON.stringify(clean(a))===JSON.stringify(clean(b));
   }
@@ -38,11 +38,13 @@
     const panel=document.querySelector('#studioGenerationRecovery');if(!panel)return;
     try{
       const data=await request(''),jobs=(data.jobs||[]).filter(j=>!j.imported_content_id);
+      document.dispatchEvent(new CustomEvent('studio:jobs',{detail:jobs}));
       panel.hidden=!jobs.length;
       panel.querySelector('[data-generation-jobs]').innerHTML=jobs.map(job=>{
         const account=state.accounts.find(a=>a.id===job.account_id),done=job.batches.filter(b=>b.completed).length;
         const labels={queued:'等待生成',running:'正在生成',failed:'生成中断',interrupted:'进程已停止',completed:'可保存草稿'};
-        return `<div class="studio-section" style="margin:12px 0"><strong>${esc(job.command.topic)}</strong><p>${esc(account?account.platform+' · '+account.name:job.account_id)} · ${esc(labels[job.status]||job.status)} · ${done}/${job.batches.length} 批</p>${job.error?.message?`<p class="studio-note">${esc(job.error.message)}</p>`:''}<button class="tiny-btn" data-generation-recover="${esc(job.id)}" ${!account?'disabled':''}>${job.status==='completed'?'保存已完成草稿':['running','queued'].includes(job.status)?'查看进度':'继续未完成部分'}</button></div>`;
+        const error=job.import_error||job.error;
+        return `<div class="studio-section" style="margin:12px 0"><strong>${esc(job.command.topic)}</strong><p>${esc(account?account.platform+' · '+account.name:job.account_id)} · ${esc(job.import_error?'来源待处理':labels[job.status]||job.status)} · ${done}/${job.batches.length} 批</p>${error?.message?`<p class="studio-note">${esc(error.message)}</p>`:''}<button class="tiny-btn" data-generation-recover="${esc(job.id)}" ${!account||job.import_error?'disabled':''}>${job.status==='completed'?'保存已完成草稿':['running','queued'].includes(job.status)?'查看进度':'继续未完成部分'}</button></div>`;
       }).join('');
     }catch(error){panel.hidden=false;panel.querySelector('[data-generation-jobs]').textContent=error.message}
   }
@@ -61,7 +63,7 @@
       }catch(error){toast(error.message)}finally{button.disabled=false}
     });
     document.addEventListener('click',event=>{if(event.target.closest('[data-view="content"],[data-go="content"]'))refresh()});
-    setInterval(()=>{if(document.querySelector('#view-content')?.classList.contains('active'))refresh()},7000);
+    setInterval(()=>{if(!document.hidden && document.querySelector('#view-content.active,#view-overview.active'))refresh()},7000);
   }
   mount();document.addEventListener('DOMContentLoaded',mount);
 })();

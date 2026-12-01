@@ -1,0 +1,2 @@
+# Optional driver for explicitly configured PostgreSQL deployments/acceptance.
+psycopg[binary]==3.3.7

@@ -399,6 +399,39 @@ class TopicOpportunityService:
             raise TopicOpportunityError("TENANT_SCOPE_VIOLATION", "opportunity is not in this organization")
         return json.loads(row["payload"])
 
+    def list(self, *, org_id: UUID | str, status: str = "all", query: str = "",
+             limit: int = 30, offset: int = 0) -> dict[str, Any]:
+        tenant = _uuid(org_id, "org_id")
+        allowed_statuses = {"proposed", "shortlisted", "briefed", "captured", "scored", "approved",
+                            "rejected", "in_production", "monitoring", "refresh", "retired", "deferred", "expired"}
+        if not isinstance(status, str) or status != "all" and status not in allowed_statuses:
+            raise TopicOpportunityError("INVALID_OPPORTUNITY_QUERY", "status filter is invalid")
+        if not isinstance(query, str) or len(query.strip()) > 200:
+            raise TopicOpportunityError("INVALID_OPPORTUNITY_QUERY", "query is invalid")
+        if type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or offset < 0:
+            raise TopicOpportunityError("INVALID_OPPORTUNITY_QUERY", "pagination is invalid")
+        needle = query.strip().casefold()
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT payload FROM topic_opportunities WHERE org_id = ? ORDER BY rowid DESC", (tenant,)
+            ).fetchall()
+        items = [json.loads(row["payload"]) for row in rows]
+        if status != "all":
+            items = [item for item in items if item["status"] == status]
+        if needle:
+            items = [item for item in items if needle in (item.get("canonical_topic", "") + " " + item.get("title", "")).casefold()]
+        total = len(items)
+        return {"items": items[offset:offset + limit], "total": total, "offset": offset, "limit": limit}
+
+    def scoring_config(self, *, scoring_version: str = DEFAULT_VERSION) -> dict[str, Any]:
+        version = _text(scoring_version, "scoring_version", 64)
+        row = self._connection.execute(
+            "SELECT weights_json, content_hash FROM topic_scoring_versions WHERE version = ?", (version,)
+        ).fetchone()
+        if row is None:
+            raise TopicOpportunityError("UNKNOWN_SCORING_VERSION", "scoring version is not registered")
+        return {"scoring_version": version, "weights": json.loads(row["weights_json"]), "content_hash": row["content_hash"]}
+
     def assert_brief_eligible(self, *, org_id: UUID | str, opportunity_id: UUID | str) -> dict[str, Any]:
         opportunity = self.get(org_id=org_id, opportunity_id=opportunity_id)
         if opportunity["expires_at"] <= _now():

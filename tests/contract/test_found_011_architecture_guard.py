@@ -52,3 +52,35 @@ def test_checker_rejects_app_direct_write_and_dynamic_import(tmp_path: Path) -> 
 
 def test_offline_smoke_checks_api_and_shared_storage_tenancy() -> None:
     assert smoke_main() == 0
+
+
+def test_checker_distinguishes_sql_upsert_and_validation_messages(tmp_path: Path) -> None:
+    module = tmp_path / 'modules/topic'
+    module.mkdir(parents=True)
+    (module / 'service.py').write_text(
+        "message = 'update requires expected_revision'\n"
+        "query = 'INSERT INTO topic_commands VALUES(1) ON CONFLICT DO UPDATE SET status=1'\n",
+        encoding='utf-8',
+    )
+    assert check_architecture(tmp_path, load_policy()) == []
+    (module / 'service.py').write_text(
+        "query = 'INSERT OR REPLACE INTO policy_versions VALUES(1)'\n",
+        encoding='utf-8',
+    )
+    assert any('cross_module_write:policy_versions' in error for error in check_architecture(tmp_path, load_policy()))
+
+
+def test_workspace_table_ownership_does_not_authorize_another_module_or_unknown_table(tmp_path: Path) -> None:
+    policy = load_policy()
+    assert policy['baseline_version'] == 3
+    assert policy['table_owners']['console_sessions'] == 'iam'
+    module = tmp_path / 'modules/topic'
+    module.mkdir(parents=True)
+    (module / 'service.py').write_text(
+        "query = 'DELETE FROM console_sessions WHERE id=1'\n"
+        "unknown = 'UPDATE unregistered_future_table SET status=1'\n",
+        encoding='utf-8',
+    )
+    errors = check_architecture(tmp_path, policy)
+    assert any('cross_module_write:console_sessions' in error for error in errors)
+    assert any('cross_module_write:unregistered_future_table' in error for error in errors)

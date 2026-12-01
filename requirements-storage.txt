@@ -1,0 +1,2 @@
+# Optional S3-compatible object-store adapter; no platform publishing SDKs.
+boto3==1.43.123

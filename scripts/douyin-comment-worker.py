@@ -6,17 +6,23 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
-from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from playwright.async_api import async_playwright
 from adapters.douyin.inbox import CommentBindingError, DouyinCommentOperator
 from adapters.douyin.comment_jobs import read_state, store_for, targets_for, worker_error_summary
-from adapters.platform_browser.operator import session_dir
-from modules.operations import OperationsPolicyStore
+from adapters.platform_browser.operator import claim_session_dir
+from modules.operations import LOCAL_ORG_ID, OperationsPolicyStore
+from modules.operations.account_health import OperationBlocked, ensure_browser_action, observe_browser_health, platform_risk_notice
 from modules.support.local_reply_generator import classify_comment, generate_local_reply, requires_support_handoff
 from modules.support.context import resolve_support_context, support_context_matches
+from modules.support.knowledge_evidence import load_bound_core
+from modules.support.reply_service import generate_reply_draft
+from modules.model_gateway.console_provider import generate_structured
+from modules.agent.tools import ToolGateway
+from modules.knowledge import KnowledgeCoreService, KnowledgeError
+from apps.workspace_services import create_source_library as ContentSourceLibrary
 
 spec = importlib.util.spec_from_file_location('platform_runner', ROOT / 'scripts/open-platform-session.py')
 runner = importlib.util.module_from_spec(spec)
@@ -26,17 +32,48 @@ spec.loader.exec_module(runner)
 def generate_reply(command, state, comment):
     intent = classify_comment(comment['text'])
     context=resolve_support_context(state,command['account_id'])
-    knowledge=context['knowledge']
-    if requires_support_handoff(comment['text']) or intent in {'encouragement', 'uninterpretable'} or not knowledge:
-        return generate_local_reply(comment['text'], intent=intent, knowledge=knowledge)
-    data = json.dumps({'account_id':command['account_id'],'message': comment['text'], 'intent': intent, 'risk': 'low'}, ensure_ascii=False).encode('utf-8')
-    req = Request(command['api_base'].rstrip('/') + '/internal/support/replies:generate', data=data, headers={'Content-Type': 'application/json'})
+    if requires_support_handoff(comment['text']) or intent in {'encouragement', 'uninterpretable'}:
+        return generate_local_reply(comment['text'], intent=intent)
+    binding=(state.get('settings',{}).get('supportKnowledgeCore') or {}).get(command['account_id'])
+    if binding:
+        library=ContentSourceLibrary(ROOT/'.local/source-library.sqlite3')
+        try:
+            core_service=KnowledgeCoreService(connection=library.connection, transaction_lock=library.lock)
+            verified_core=load_bound_core(state,command['account_id'],core_service,org_id=str(LOCAL_ORG_ID))
+            if verified_core is None:
+                raise KnowledgeError('SUPPORT_CORE_BINDING_INVALID','account core binding is missing')
+            return generate_reply_draft({'account_id': command['account_id'], 'message': comment['text'],
+                'intent': intent, 'risk': 'low'}, state=state, generate=generate_structured, gateway_factory=ToolGateway, verified_core=verified_core)
+        except KnowledgeError as exc:
+            return {'reply':None,'requires_human':True,'source':'knowledge_required',
+                    'human_review_reason':exc.code,
+                    'context':{key:context[key] for key in ('account_id','knowledge_hash','tone')}}
+        finally:
+            library.close()
     try:
-        with urlopen(req, timeout=520) as response: return json.load(response)['data']
+        return generate_reply_draft({'account_id': command['account_id'], 'message': comment['text'], 'intent': intent, 'risk': 'low'}, state=state, generate=generate_structured, gateway_factory=ToolGateway)
     except Exception:
-        result=generate_local_reply(comment['text'], intent=intent, knowledge=knowledge)
+        result=generate_local_reply(comment['text'], intent=intent)
         result['context']={key:context[key] for key in ('account_id','knowledge_hash','tone')}
         return result
+
+
+def reply_context_current(result, account_id):
+    """Re-read the durable binding and evidence; any read failure stops sending."""
+    try:
+        state=read_state(ROOT)
+        accounts=[row for row in state.get('accounts',[]) if row.get('id')==account_id and row.get('status')!='demo']
+        if len(accounts)!=1 or accounts[0].get('platform')!='抖音':return False
+        if not (result.get('context') or {}).get('knowledge_core_id'):
+            return support_context_matches(result,state,account_id)
+        library=ContentSourceLibrary(ROOT/'.local/source-library.sqlite3')
+        try:
+            return support_context_matches(result,state,account_id,
+                knowledge_core_service=KnowledgeCoreService(connection=library.connection, transaction_lock=library.lock),org_id=LOCAL_ORG_ID)
+        finally:
+            library.close()
+    except Exception:
+        return False
 
 
 async def execute(command):
@@ -52,17 +89,14 @@ async def execute(command):
     policy_path = ROOT / '.local/operations-policy.json'
     async def risk_pause():
         # Do not mistake a visitor quoting a warning for a platform warning.
-        body = await page.locator('body').evaluate("e=>[...e.querySelectorAll('*')].filter(n=>!n.children.length&&n.offsetParent!==null&&!n.closest('[class*=\"comment-item-\"]')).map(n=>n.innerText||'').join(' ')")
-        if not any(marker in body for marker in ('检测到自动发布', '操作太频繁', '账号已被封禁', '账号被限制', '账号存在异常', '检测到自动化操作')):
+        if not await platform_risk_notice(page):
             return False
         policy_store = OperationsPolicyStore(policy_path)
-        policy = policy_store.get()
-        policy.setdefault('accounts', {}).setdefault(account_id, {})['enabled'] = False
-        policy['reply_controls']['accounts'][account_id]['enabled'] = False
-        policy_store.replace(policy)
+        policy_store.observe_health(account_id,'restricted',reason='平台页面出现风险提示，已暂停账号自动动作')
         store.update_job(job_id, 'risk_paused', {'reason': '平台出现账号风险提示，自动发布和回复已暂停'})
         return True
     try:
+        ensure_browser_action(ROOT,account_id,'scan',minimum_revision=command.get('operations_policy_revision',0))
         # Re-resolve server-controlled targets, never trust the queued title/ID.
         policy = OperationsPolicyStore(policy_path).get()
         account, targets = targets_for(read_state(ROOT), policy, account_id)
@@ -70,7 +104,7 @@ async def execute(command):
         async with async_playwright() as runtime:
             try:
                 phase = 'browser_launch'
-                ctx = await runtime.chromium.launch_persistent_context(str(session_dir('抖音', account_id, ROOT)),
+                ctx = await runtime.chromium.launch_persistent_context(str(claim_session_dir('抖音', account_id, ROOT)),
                     headless=False, executable_path=runner._installed_chromium(), viewport={'width': 1440, 'height': 960})
                 for target in targets:
                     current_state = read_state(ROOT)
@@ -140,7 +174,7 @@ async def execute(command):
                         guard = fresh_policy_store.guard(action='reply', account_key=account_id, state=read_state(ROOT), content_id=target['content_id'])
                         if not guard['allowed']:
                             store.update_job(job_id, 'policy_paused', {'reason': '；'.join(guard['reasons'])}); return
-                        if not support_context_matches(result,read_state(ROOT),account_id):
+                        if not reply_context_current(result,account_id):
                             store.update(account_id,comment['id'],'deferred',reason='账号知识或回复口吻已更新，下一轮重新生成');continue
                         policy = fresh_policy_store.get()
                         controls = policy['reply_controls']
@@ -152,6 +186,20 @@ async def execute(command):
                         active_claim = comment['id']
                         await runner._write_page_diagnostics(page, out, stage='reply-prepared')
                         phase = 'reply_send'
+                        try:
+                            ensure_browser_action(ROOT,account_id,'reply',content_id=target['content_id'],minimum_revision=command.get('operations_policy_revision',0))
+                        except OperationBlocked as exc:
+                            store.release_unattempted(account_id,comment['id'])
+                            active_claim=None
+                            store.update_job(job_id,'policy_paused',{'reason':str(exc)})
+                            return
+                        # Preparation/diagnostics may await long enough for a
+                        # binding or evidence change after the earlier check.
+                        if not reply_context_current(result,account_id):
+                            store.release_unattempted(account_id,comment['id'])
+                            active_claim=None
+                            store.update(account_id,comment['id'],'deferred',reason='发送前知识、证据或账号绑定已变化，请重新核对')
+                            continue
                         await send.click()
                         sent_count += 1
                         # Once clicked, every error is an unknown outcome, never a retry.

@@ -15,7 +15,7 @@ def test_operations_policy_api_and_guard_use_console_state(tmp_path, monkeypatch
     client = TestClient(app)
     state = {
         "accounts": [{"id": "acct-1", "name": "试点账号"}],
-        "contents": [{"status": "published", "account": "试点账号", "publishedAt": datetime.now(timezone.utc).isoformat()}],
+        "contents": [{"id":"fixture-published", "status": "published", "account": "试点账号", "publishedAt": datetime.now(timezone.utc).isoformat()}],
     }
     assert client.put("/internal/console/state", json={"state": state}).status_code == 200
     response = client.put("/internal/operations/policy", json={

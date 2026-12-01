@@ -13,9 +13,13 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
-POLICY = ROOT / "docs/foundation/architecture-guard-v1.yaml"
+POLICY = ROOT / "docs/foundation/architecture-guard-v3.yaml"
 SCHEMA = ROOT / "packages/contracts/jsonschema/architecture-guard.schema.json"
-WRITE = re.compile(r"\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+([A-Za-z_][A-Za-z_0-9]*)\b", re.IGNORECASE)
+WRITE = re.compile(
+    r"\b(?:INSERT(?:\s+OR\s+(?:REPLACE|IGNORE|ABORT|FAIL|ROLLBACK))?\s+INTO|DELETE\s+FROM)"
+    r"\s+([A-Za-z_][A-Za-z_0-9]*)\b|\bUPDATE\s+([A-Za-z_][A-Za-z_0-9]*)\s+SET\b",
+    re.IGNORECASE,
+)
 
 
 def load_policy() -> dict:
@@ -75,7 +79,7 @@ def check_architecture(root: Path = ROOT, policy: Mapping[str, object] | None = 
                         errors.append(f"{relative}:{node.lineno}: {violation}")
                 if isinstance(node, ast.Constant) and isinstance(node.value, str):
                     for match in WRITE.finditer(node.value):
-                        table = match.group(1).lower()
+                        table = (match.group(1) or match.group(2)).lower()
                         table_owner = owners.get(table)
                         if top == "apps":
                             errors.append(f"{relative}:{node.lineno}: app_direct_write:{table}")

@@ -1,0 +1,9 @@
+.browser-scheduling{margin-top:var(--space-6,24px);padding-top:var(--space-4,16px);border-top:1px solid var(--color-border)}
+.browser-scheduling>summary{cursor:pointer;padding:8px 0;font-weight:500;color:var(--color-text)}
+.browser-scheduling [data-scheduling-count]{font-size:var(--text-sm);line-height:1.7;color:var(--color-text-muted)}
+.browser-scheduling [data-resource-close]{padding:16px;margin-bottom:16px;background:var(--color-surface-subtle);border:1px solid var(--color-border);border-radius:var(--radius-small)}
+.browser-scheduling [data-resource-close]>label{display:flex;align-items:flex-start;gap:8px;font-size:var(--text-sm);line-height:1.7}
+.browser-scheduling [data-resource-close] input[type=checkbox]{width:18px;height:18px;flex:0 0 18px;margin-top:3px}
+.browser-scheduling [data-resource-close] textarea{min-height:80px;width:100%;box-sizing:border-box}
+.browser-scheduling [data-resource-close] button{margin-right:8px}
+.browser-scheduling .task-main{min-width:0;overflow-wrap:anywhere}

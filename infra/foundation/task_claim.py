@@ -211,10 +211,14 @@ class TaskClaimStore:
 
     def _expire_exhausted(self, *, org_id: str, now: str) -> None:
         """Retire expired leases that have already consumed max_attempts."""
+        # Use the same locking rule as claim(): an uncommitted heartbeat may
+        # already be extending this lease. A plain snapshot SELECT followed by
+        # UPDATE would wait for that heartbeat, then retire its now-valid job.
+        lock = " FOR UPDATE SKIP LOCKED" if self.dialect == "postgresql" else ""
         cursor = self._execute(
             "SELECT id FROM task_jobs WHERE org_id = ? AND queue_name = ? "
             "AND status IN ('leased', 'running') AND lease_until IS NOT NULL "
-            "AND lease_until <= ? AND attempt_count >= max_attempts",
+            "AND lease_until <= ? AND attempt_count >= max_attempts" + lock,
             (org_id, self.queue_name, now),
         )
         job_ids = [str(row[0]) for row in cursor.fetchall()]

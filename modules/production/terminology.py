@@ -154,13 +154,38 @@ class TerminologyService:
 
     def get_glossary(self, *, org_id: UUID | str, version_id: UUID | str) -> dict[str, Any]:
         tenant, identity = _uuid(org_id, "org_id"), _uuid(version_id, "version_id")
-        row = self.connection.execute(
-            "SELECT payload FROM production_terminology_versions WHERE org_id = ? AND id = ?",
-            (tenant, identity),
-        ).fetchone()
+        with self._lock:
+            row = self.connection.execute(
+                "SELECT payload FROM production_terminology_versions WHERE org_id = ? AND id = ?",
+                (tenant, identity),
+            ).fetchone()
         if row is None:
             raise ProductionError("TENANT_SCOPE_VIOLATION", "glossary version is outside this organization")
         return json.loads(row["payload"])
+
+    def list_glossaries(self, *, org_id: UUID | str, locale: str | None = None,
+                        limit: int = 100) -> list[dict[str, Any]]:
+        tenant = _uuid(org_id, "org_id")
+        if type(limit) is not int or not 1 <= limit <= 200:
+            raise ProductionError("INVALID_TERMINOLOGY", "limit must be between 1 and 200")
+        if locale is not None:
+            locale = _text(locale, "locale", 64)
+        with self._lock:
+            if locale is None:
+                rows = self.connection.execute(
+                    "SELECT payload FROM production_terminology_versions WHERE org_id = ? "
+                    "ORDER BY locale, version_no DESC LIMIT ?", (tenant, limit),
+                ).fetchall()
+            else:
+                rows = self.connection.execute(
+                    "SELECT payload FROM production_terminology_versions WHERE org_id = ? AND locale = ? "
+                    "ORDER BY version_no DESC LIMIT ?", (tenant, locale, limit),
+                ).fetchall()
+        return [json.loads(row["payload"]) for row in rows]
+
+    def latest_glossary(self, *, org_id: UUID | str, locale: str) -> dict[str, Any] | None:
+        versions = self.list_glossaries(org_id=org_id, locale=locale, limit=1)
+        return versions[0] if versions else None
 
     def add_memory(self, *, org_id: UUID | str, actor_id: UUID | str, trace_id: str,
                    idempotency_key: str, locale: str, source_text: str, target_text: str) -> dict[str, Any]:
@@ -205,10 +230,11 @@ class TerminologyService:
     def suggestions(self, *, org_id: UUID | str, locale: str, source_text: str) -> list[dict[str, Any]]:
         tenant, locale = _uuid(org_id, "org_id"), _text(locale, "locale", 64)
         source_hash = _source_hash(_text(source_text, "source_text", 10000))
-        rows = self.connection.execute(
-            "SELECT payload FROM production_translation_memory WHERE org_id = ? AND locale = ? AND source_hash = ? "
-            "ORDER BY created_at, id", (tenant, locale, source_hash),
-        ).fetchall()
+        with self._lock:
+            rows = self.connection.execute(
+                "SELECT payload FROM production_translation_memory WHERE org_id = ? AND locale = ? AND source_hash = ? "
+                "ORDER BY created_at, id", (tenant, locale, source_hash),
+            ).fetchall()
         return [json.loads(row["payload"]) for row in rows]
 
     def check_translation(self, *, org_id: UUID | str, glossary_version_id: UUID | str,

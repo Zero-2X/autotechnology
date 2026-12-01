@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 ROLES = frozenset({"owner", "editor", "reviewer", "operator", "viewer"})
 PERMISSIONS = {
-    "owner": frozenset({"identity:create", "role:bind", "resource:read", "resource:write", "approval:review", "publish:execute", "mfa:manage"}),
+    "owner": frozenset({"identity:create", "role:bind", "resource:read", "resource:write", "approval:review", "publish:execute", "mfa:manage", "media:restore"}),
     "editor": frozenset({"resource:read", "resource:write"}),
     "reviewer": frozenset({"resource:read", "approval:review"}),
     "operator": frozenset({"resource:read", "resource:write", "operation:run", "publish:execute"}),

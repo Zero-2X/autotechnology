@@ -105,9 +105,7 @@ class TransformAgent:
         self.model_port = model_port
         self.registry = registry or AgentRegistry()
         for ref, schema in ((INPUT_REF, INPUT_SCHEMA), (OUTPUT_REF, OUTPUT_SCHEMA)):
-            previous = self.registry.schemas.setdefault(ref, schema)
-            if previous != schema:
-                raise AgentError("AGENT_SCHEMA_CONFLICT", "transform schema reference already differs")
+            self.registry.register_schema(ref, schema)
         self.runner = runner or AgentRunner(self.registry)
         if self.runner.registry is not self.registry:
             raise AgentError("AGENT_REGISTRY_MISMATCH", "runner and transform agent must share a registry")
@@ -209,13 +207,11 @@ class TransformAgent:
                 org_id=tenant, agent_definition_id=definition.id, status=run.status,
                 input_payload=values, output_payload=run.output,
             )
-            response = captured.response
-            self.ledger.record_model_call(
+            self.ledger.record_model_attempts(
                 org_id=tenant, model_config_id=request.model_id,
                 prompt_version=request.prompt_version, request_hash=request.request_hash,
-                input_payload=values, output_payload=run.output,
-                cost_cents=response.cost_cents, latency_ms=response.latency_ms,
-                status="succeeded", attempt_no=1,
+                input_payload=values, attempts=run.attempts,
+                successful_output=run.output,
             )
             self.audit.append({
                 "event_type": "agent.transform.completed", "org_id": str(tenant),
@@ -223,7 +219,7 @@ class TransformAgent:
                 "input_schema_ref": INPUT_REF, "output_schema_ref": OUTPUT_REF,
                 "input_hash": run.input_hash, "output_hash": run.output_hash,
                 "idempotency_key": key, "policy_snapshot": None,
-                "latency_ms": response.latency_ms, "cost_cents": response.cost_cents,
+                "latency_ms": run.reported_latency_ms, "cost_cents": run.reported_cost_cents,
                 "protected_mapping_count": len(run.output["preservation_map"]),
                 "draft_only": True, "content_variant_created": False,
                 "variant_version_created": False, "publication_side_effect": False,

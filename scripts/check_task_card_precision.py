@@ -24,12 +24,14 @@ def main() -> int:
     parser.add_argument("--strict", action="store_true")
     parser.add_argument("--tier", default="P0")
     parser.add_argument("--task", help="check one exact task ID; useful for an incremental task gate")
+    parser.add_argument("--registry", type=Path, help="explicit registry for an incremental development plan")
     args = parser.parse_args()
     registry_path = (
         ROOT / "docs/task-registry-langgraph-v3.yaml"
         if args.task and args.task.startswith(("GRAPH-", "LC-"))
         else REGISTRY
     )
+    registry_path = args.registry or registry_path
     registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))
     gaps: list[tuple[str, list[str]]] = []
     if args.task:

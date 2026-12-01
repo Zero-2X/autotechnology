@@ -24,7 +24,7 @@ def test_queue_distributes_once_and_obeys_pause_and_daily_limits(tmp_path,monkey
     client.post('/internal/content/queue:tick');client.post('/internal/content/queue:tick')
     assert calls==['a','b']
     rows=client.get('/internal/content/queue').json()['data']['items']
-    assert [r['status'] for r in rows]==['submitted','submitted','queued']
+    assert [r['status'] for r in rows]==['outcome_unknown','outcome_unknown','queued']
     assert '上限' in rows[-1]['reason']
     assert client.post('/internal/content/queue',json={'content_id':'c0','platform':'X','account_id':'b'}).status_code==400
 

@@ -15,7 +15,7 @@ def test_dashboard_recovers_from_stale_local_api_url_before_loading_state():
     script = r"""
 const vm = require('node:vm'), fs = require('node:fs'), assert = require('node:assert/strict');
 const listeners = {}, calls = [], intervals = [], elements = new Map();
-let persisted = JSON.stringify({settings:{apiBase:'http://127.0.0.1:65534'}});
+let persisted = JSON.stringify({accounts:[{id:'existing-xhs',platform:'小红书',name:'测试账号'}],settings:{apiBase:'http://127.0.0.1:65534'}});
 function element(key) {
     if (!elements.has(key)) elements.set(key, {
       value:'', innerHTML:'', textContent:'', className:'',
@@ -29,6 +29,7 @@ function element(key) {
 }
 const sandbox = {
   console, structuredClone, AbortController,
+  addEventListener(){},
   MutationObserver:class {observe(){}},
   document: {
         querySelector:element, querySelectorAll:()=>[], createElement:tag=>element(`created-${tag}-${elements.size}`),

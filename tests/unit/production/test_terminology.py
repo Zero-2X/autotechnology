@@ -33,6 +33,9 @@ def test_glossary_is_versioned_idempotent_and_tenant_scoped() -> None:
     assert service.create_glossary(**args) == first
     second = service.create_glossary(**{**args, "idempotency_key": "glossary-2"})
     assert second["version_no"] == 2
+    assert service.list_glossaries(org_id=tenant, locale="fr-FR") == [second, first]
+    assert service.latest_glossary(org_id=tenant, locale="fr-FR") == second
+    assert service.latest_glossary(org_id=str(uuid4()), locale="fr-FR") is None
     with pytest.raises(ProductionError) as error:
         service.create_glossary(**{**args, "entries": [{"source": "database", "target": "DB"}]})
     assert error.value.code == "IDEMPOTENCY_KEY_REUSED"

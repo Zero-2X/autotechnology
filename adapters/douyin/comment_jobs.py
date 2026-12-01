@@ -71,7 +71,7 @@ def launch_comment_job(root: Path, account_id: str, *, api_base='http://127.0.0.
     if not store.start_job(job_id, account_id): raise CommentJobError('该账号已有评论任务正在运行')
     directory = root / '.local/support-browser' / job_id
     directory.mkdir(parents=True, exist_ok=True)
-    command = {'job_id': job_id, 'account_id': account_id, 'targets': targets, 'api_base': api_base}
+    command = {'job_id': job_id, 'account_id': account_id, 'targets': targets, 'api_base': api_base,'operations_policy_revision':policy_store.get()['revision']}
     (directory / 'command.json').write_text(json.dumps(command, ensure_ascii=False), encoding='utf-8')
     try:
         with (directory / 'worker.log').open('a', encoding='utf-8') as log:

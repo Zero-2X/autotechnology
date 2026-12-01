@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.ai-content-workflow.local/cross-locale-fact-review-output.schema.json",
+  "title": "CrossLocaleFactReviewOutput",
+  "type": "object",
+  "properties": {
+    "reviews": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "properties": {
+          "platform": {"type": "string", "minLength": 1, "maxLength": 80},
+          "locale": {"type": "string", "enum": ["zh-CN", "en-US"]},
+          "claims": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 25,
+            "items": {
+              "type": "object",
+              "properties": {
+                "claim_key": {"type": "string", "minLength": 1, "maxLength": 128},
+                "status": {"type": "string", "enum": ["consistent", "qualified", "contradicted", "omitted", "unclear"]},
+                "explanation": {"type": "string", "minLength": 1, "maxLength": 600},
+                "variant_excerpt": {"type": "string", "maxLength": 300}
+              },
+              "required": ["claim_key", "status", "explanation", "variant_excerpt"],
+              "additionalProperties": false
+            }
+          },
+          "unmapped_assertions": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "properties": {
+                "assertion": {"type": "string", "minLength": 1, "maxLength": 500},
+                "reason": {"type": "string", "minLength": 1, "maxLength": 800}
+              },
+              "required": ["assertion", "reason"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["platform", "locale", "claims", "unmapped_assertions"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["reviews"],
+  "additionalProperties": false,
+  "x-source": "BROWSER-C07 model-assisted comparison only; human review remains required"
+}

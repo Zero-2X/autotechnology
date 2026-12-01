@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 from typing import Any, Mapping, Protocol, Sequence
 from uuid import UUID, uuid4
 
@@ -37,6 +38,62 @@ class TopicBriefError(ValueError):
 class BriefPolicyGate(Protocol):
     def verify(self, *, org_id: str, policy_snapshot_ref: str,
                opportunity: Mapping[str, Any], brief: Mapping[str, Any]) -> bool: ...
+
+
+class GroundedBriefPolicyGate:
+    """The built-in v1 approval policy for manually reviewed, grounded briefs."""
+
+    snapshot_ref = "topic-brief-policy/v1"
+
+    def verify(self, *, org_id: str, policy_snapshot_ref: str,
+               opportunity: Mapping[str, Any], brief: Mapping[str, Any]) -> bool:
+        if policy_snapshot_ref != self.snapshot_ref:
+            return False
+        if opportunity.get("status") != "shortlisted" or opportunity.get("org_id") != org_id:
+            return False
+        if brief.get("status") != "draft" or brief.get("org_id") != org_id:
+            return False
+        snapshot = brief.get("grounding_snapshot")
+        if (not isinstance(snapshot, Mapping) or snapshot.get("brief_id") != brief.get("id") or
+                snapshot.get("brief_version_no") != brief.get("version_no") or
+                _hash(snapshot) != brief.get("grounding_content_hash")):
+            return False
+
+        claims = brief.get("claim_specs")
+        plans = brief.get("evidence_plan")
+        evidence = snapshot.get("evidence")
+        if not isinstance(claims, list) or not claims or not isinstance(plans, list) or not plans:
+            return False
+        if not isinstance(evidence, list) or not evidence:
+            return False
+        claim_ids = {item.get("knowledge_claim_id") for item in claims if isinstance(item, Mapping)}
+        saved_claim_ids = set(brief.get("claim_ids", []))
+        evidence_ids = {item.get("evidence_id") for item in evidence if isinstance(item, Mapping)}
+        if None in claim_ids or len(claim_ids) != len(claims) or claim_ids != saved_claim_ids:
+            return False
+        if None in evidence_ids or len(evidence_ids) != len(evidence):
+            return False
+
+        plan_refs = {item["key"]: set(item["evidence_refs"]) for item in plans
+                     if isinstance(item, Mapping) and isinstance(item.get("key"), str)
+                     and isinstance(item.get("evidence_refs"), list)}
+        if len(plan_refs) != len(plans):
+            return False
+        if any(not refs <= evidence_ids for refs in plan_refs.values()):
+            return False
+        for plan in plans:
+            if plan.get("required") and not plan_refs[plan["key"]]:
+                return False
+        for claim in claims:
+            claim_evidence = {item.get("evidence_id") for item in evidence
+                              if item.get("claim_key") == claim.get("claim_key")}
+            declared_plans = set(claim.get("evidence_plan_refs", []))
+            if not claim_evidence or not any(
+                plan_key in declared_plans and refs & claim_evidence
+                for plan_key, refs in plan_refs.items()
+            ):
+                return False
+        return True
 
 
 def _uuid(value: UUID | str, name: str) -> str:
@@ -132,6 +189,8 @@ def _brief(tenant: str, opportunity: Mapping[str, Any], actor: str, content: dic
         "id": str(uuid4()), "org_id": tenant, "opportunity_id": opportunity["id"],
         "status": "draft", "version_no": version_no, "audience": content["audience"],
         "problem": content["problem_statement"], "claim_specs": claim_specs, "claim_ids": [],
+        "grounding_package_id": None, "grounding_content_hash": None,
+        "grounding_revision": 0, "grounding_snapshot": None,
         "evidence_plan": content["evidence_plan"], "original_angle": content["original_angle"],
         "locales": content["locales"], "markets": content["markets"],
         "expected_channels": content["expected_channels"], "approved_by": None,
@@ -149,6 +208,7 @@ class TopicBriefService:
     def __init__(self, opportunities: TopicOpportunityService, policy_gate: BriefPolicyGate | None = None) -> None:
         self.opportunities = opportunities
         self.policy_gate = policy_gate
+        self.grounding_gate = None
         self._connection = opportunities._connection
         self._lock = opportunities._lock
         initialize(self._connection)
@@ -200,6 +260,8 @@ class TopicBriefService:
         tenant, actor, trace, key = self._identity(org_id, actor_id, trace_id, idempotency_key)
         identity = _uuid(opportunity_id, "opportunity_id")
         normalized = _content(content)
+        if self.grounding_gate is not None and any(plan["evidence_refs"] for plan in normalized["evidence_plan"]):
+            raise TopicBriefError("EVIDENCE_REFERENCES_SERVER_MANAGED", "evidence references can only be attached by C05 after source verification")
         digest = _hash({"opportunity_id": identity, "content": normalized})
         with self._lock:
             self._connection.execute("BEGIN IMMEDIATE")
@@ -238,12 +300,15 @@ class TopicBriefService:
 
     def _policy(self, tenant: str, opportunity: Mapping[str, Any], brief: Mapping[str, Any],
                 policy_snapshot_ref: str) -> None:
-        if self.policy_gate is None or not self.policy_gate.verify(
+        if self.policy_gate is None:
+            raise TopicBriefError("POLICY_GATE_UNAVAILABLE", "尚未配置 TopicBrief 政策审核器，暂不能批准或锁定")
+        if not self.policy_gate.verify(
             org_id=tenant, policy_snapshot_ref=policy_snapshot_ref, opportunity=opportunity, brief=brief
         ):
             raise TopicBriefError("POLICY_DENIED", "Policy did not permit locking this brief")
 
-    def _check_lock(self, tenant: str, brief: Mapping[str, Any], policy_ref: str) -> dict[str, Any]:
+    def _check_lock(self, tenant: str, actor: str, trace: str,
+                    brief: Mapping[str, Any], policy_ref: str) -> dict[str, Any]:
         try:
             opportunity = self.opportunities.assert_brief_eligible(
                 org_id=tenant, opportunity_id=brief["opportunity_id"]
@@ -253,6 +318,13 @@ class TopicBriefService:
         for plan in brief["evidence_plan"]:
             if plan["required"] and not plan["evidence_refs"]:
                 raise TopicBriefError("EVIDENCE_PLAN_INCOMPLETE", "required evidence plan has no evidence")
+        if self.grounding_gate is not None:
+            try:
+                self.grounding_gate(tenant, actor, trace, brief)
+            except TopicBriefError:
+                raise
+            except Exception as exc:
+                raise TopicBriefError(getattr(exc, "code", "GROUNDING_INVALID"), str(exc)) from exc
         self._policy(tenant, opportunity, brief, policy_ref)
         return opportunity
 
@@ -333,8 +405,11 @@ class TopicBriefService:
                     return response
                 if brief["status"] != "draft":
                     raise TopicBriefError("INVALID_BRIEF_STATE", "only draft briefs can be locked")
+                if (self.grounding_gate is not None and
+                        str(brief.get("created_by") or brief.get("owner_id")) == actor):
+                    raise TopicBriefError("BRIEF_CREATOR_CANNOT_APPROVE", "brief creator cannot lock their own version")
                 self._ensure_complete(brief)
-                self._check_lock(tenant, brief, policy_ref)
+                self._check_lock(tenant, actor, trace, brief, policy_ref)
                 stamp = _now()
                 brief.update(status="locked", approved_by=actor, approved_at=stamp, locked_by=actor,
                              locked_at=stamp, lock_hash=lock_hash, policy_snapshot_ref=policy_ref)
@@ -396,7 +471,7 @@ class TopicBriefService:
                 if str(brief.get("created_by") or brief.get("owner_id")) == actor:
                     raise TopicBriefError("BRIEF_CREATOR_CANNOT_APPROVE", "brief creator cannot approve its own version")
                 self._ensure_complete(brief)
-                self._check_lock(tenant, brief, policy_ref)
+                self._check_lock(tenant, actor, trace, brief, policy_ref)
                 stamp = _now()
                 lock_hash = self.recompute_lock_hash(brief)
                 brief.update(status="approved", approved_by=actor, approved_at=stamp,
@@ -428,6 +503,8 @@ class TopicBriefService:
         identity = _uuid(brief_id, "brief_id")
         policy_ref = _text(policy_snapshot_ref, "policy_snapshot_ref")
         normalized = _content(content)
+        if self.grounding_gate is not None and any(plan["evidence_refs"] for plan in normalized["evidence_plan"]):
+            raise TopicBriefError("EVIDENCE_REFERENCES_SERVER_MANAGED", "evidence references can only be attached by C05 after source verification")
         digest = _hash({"brief_id": identity, "expected_version_no": expected_version_no,
                         "policy_snapshot_ref": policy_ref, "content": normalized})
         with self._lock:
@@ -455,10 +532,13 @@ class TopicBriefService:
                 newer = _brief(tenant, opportunity, actor, normalized,
                                version_no=expected_version_no + 1, supersedes=identity)
                 self._ensure_complete(newer)
-                legacy_auto_lock = old["status"] == "locked"
+                # A C05 successor must go through fresh source grounding and a
+                # separate reviewer approval; keep auto-lock only for legacy
+                # callers that have not installed the grounding gate.
+                legacy_auto_lock = old["status"] == "locked" and self.grounding_gate is None
                 stamp = _now() if legacy_auto_lock else None
                 if legacy_auto_lock:
-                    self._check_lock(tenant, newer, policy_ref)
+                    self._check_lock(tenant, actor, trace, newer, policy_ref)
                     newer.update(status="locked", approved_by=actor, approved_at=stamp, locked_by=actor,
                                  locked_at=stamp, lock_hash=self._lock_hash(newer, policy_ref),
                                  policy_snapshot_ref=policy_ref)
@@ -491,12 +571,183 @@ class TopicBriefService:
 
     def get(self, *, org_id: UUID | str, brief_id: UUID | str) -> dict[str, Any]:
         tenant, identity = _uuid(org_id, "org_id"), _uuid(brief_id, "brief_id")
-        row = self._connection.execute(
-            "SELECT payload FROM topic_briefs WHERE org_id = ? AND id = ?", (tenant, identity)
-        ).fetchone()
-        if row is None:
-            raise TopicBriefError("TENANT_SCOPE_VIOLATION", "brief is not in this organization")
-        return json.loads(row["payload"])
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT payload FROM topic_briefs WHERE org_id = ? AND id = ?", (tenant, identity)
+            ).fetchone()
+            if row is None:
+                raise TopicBriefError("TENANT_SCOPE_VIOLATION", "brief is not in this organization")
+            return json.loads(row["payload"])
+
+    def list(self, *, org_id: UUID | str, status: str = "all", limit: int = 50,
+             offset: int = 0) -> dict[str, Any]:
+        tenant = _uuid(org_id, "org_id")
+        allowed = {"draft", "locked", "approved", "superseded", "cancelled"}
+        if status != "all" and status not in allowed:
+            raise TopicBriefError("INVALID_BRIEF_QUERY", "status filter is invalid")
+        if type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or offset < 0:
+            raise TopicBriefError("INVALID_BRIEF_QUERY", "pagination is invalid")
+        query, args = "SELECT payload FROM topic_briefs WHERE org_id = ?", [tenant]
+        if status != "all":
+            query += " AND status = ?"
+            args.append(status)
+        with self._lock:
+            rows = self._connection.execute(query + " ORDER BY rowid DESC", tuple(args)).fetchall()
+            items = [json.loads(row["payload"]) for row in rows]
+            return {"items": items[offset:offset + limit], "total": len(items),
+                    "offset": offset, "limit": limit}
+
+    def attach_grounding(self, *, org_id: UUID | str, brief_id: UUID | str,
+                         actor_id: UUID | str, trace_id: str, idempotency_key: str,
+                         expected_version_no: int, grounding_package_id: UUID | str,
+                         grounding_content_hash: str,
+                         grounding_snapshot: Mapping[str, Any]) -> dict[str, Any]:
+        """Attach a server-built evidence snapshot to an editable draft."""
+        tenant, actor, trace, key = self._identity(org_id, actor_id, trace_id, idempotency_key)
+        identity = _uuid(brief_id, "brief_id")
+        package_id = _uuid(grounding_package_id, "grounding_package_id")
+        digest_text = _text(grounding_content_hash, "grounding_content_hash", 64)
+        if not re.fullmatch(r"[0-9a-f]{64}", digest_text):
+            raise TopicBriefError("INVALID_GROUNDING", "grounding_content_hash must be SHA-256")
+        if type(expected_version_no) is not int or expected_version_no < 1:
+            raise TopicBriefError("VERSION_CONFLICT", "expected_version_no must be positive")
+        if not isinstance(grounding_snapshot, Mapping):
+            raise TopicBriefError("INVALID_GROUNDING", "grounding snapshot is invalid")
+        snapshot = json.loads(json.dumps(dict(grounding_snapshot), ensure_ascii=False))
+        if _hash(snapshot) != digest_text:
+            raise TopicBriefError("INVALID_GROUNDING", "grounding snapshot hash differs")
+        digest = _hash({"brief_id": identity, "expected_version_no": expected_version_no,
+                        "grounding_package_id": package_id, "grounding_content_hash": digest_text})
+        with self._lock:
+            self._connection.execute("BEGIN IMMEDIATE")
+            try:
+                prior = self._prior(tenant, key, digest)
+                if prior is not None:
+                    self._connection.commit()
+                    return prior
+                brief = self.get(org_id=tenant, brief_id=identity)
+                if brief["version_no"] != expected_version_no:
+                    raise TopicBriefError("VERSION_CONFLICT", "brief version changed")
+                if brief["status"] != "draft":
+                    raise TopicBriefError("IMMUTABLE_GROUNDING", "only a draft brief can be grounded")
+                claims, evidence = snapshot.get("claims"), snapshot.get("evidence")
+                if not isinstance(claims, list) or not isinstance(evidence, list) or not claims or not evidence:
+                    raise TopicBriefError("INVALID_GROUNDING", "grounding snapshot needs claims and evidence")
+                claim_map = {item.get("claim_key"): item.get("claim_id") for item in claims
+                             if isinstance(item, Mapping)}
+                expected_claims = {item["claim_key"] for item in brief["claim_specs"]}
+                if len(claim_map) != len(claims) or set(claim_map) != expected_claims:
+                    raise TopicBriefError("INVALID_GROUNDING", "grounded claims do not match the brief")
+                try:
+                    for value in claim_map.values():
+                        _uuid(value, "claim_id")
+                    for item in evidence:
+                        _uuid(item.get("evidence_id"), "evidence_id")
+                        _uuid(item.get("source_snapshot_id"), "source_snapshot_id")
+                        _uuid(item.get("rights_record_version_id"), "rights_record_version_id")
+                        if item.get("plan_key") not in {plan["key"] for plan in brief["evidence_plan"]}:
+                            raise ValueError("unknown evidence plan")
+                except (AttributeError, TypeError, ValueError) as exc:
+                    raise TopicBriefError("INVALID_GROUNDING", "grounding references are invalid") from exc
+                plans = {item["key"]: item for item in brief["evidence_plan"]}
+                plan_refs: dict[str, list[str]] = {plan_key: [] for plan_key in plans}
+                for item in evidence:
+                    plan_refs[item["plan_key"]].append(item["evidence_id"])
+                for plan_key, plan in plans.items():
+                    if plan["required"] and not plan_refs[plan_key]:
+                        raise TopicBriefError("EVIDENCE_PLAN_INCOMPLETE", "required evidence plan has no verified evidence")
+                for claim_spec in brief["claim_specs"]:
+                    if not any(plan_refs[plan_key] for plan_key in claim_spec["evidence_plan_refs"]):
+                        raise TopicBriefError("CLAIM_EVIDENCE_PLAN_MISSING", "each core Claim needs verified evidence")
+                    claim_spec["knowledge_claim_id"] = claim_map[claim_spec["claim_key"]]
+                for item in brief["core_claims"]:
+                    item["knowledge_claim_id"] = claim_map[item["claim_key"]]
+                for plan_key, refs in plan_refs.items():
+                    plans[plan_key]["evidence_refs"] = list(dict.fromkeys(refs))
+                revision = int(brief.get("grounding_revision", 0)) + 1
+                brief["claim_ids"] = list(dict.fromkeys(claim_map.values()))
+                brief["grounding_package_id"] = package_id
+                brief["grounding_content_hash"] = digest_text
+                brief["grounding_revision"] = revision
+                brief["grounding_snapshot"] = snapshot
+                brief["input_snapshot_hash"] = _hash({
+                    "prior_input_snapshot_hash": brief["input_snapshot_hash"],
+                    "grounding_content_hash": digest_text, "grounding_revision": revision,
+                })
+                BRIEF_VALIDATOR.validate(brief)
+                self._connection.execute(
+                    "UPDATE topic_briefs SET input_snapshot_hash = ?, payload = ? "
+                    "WHERE id = ? AND org_id = ? AND version_no = ? AND status = 'draft'",
+                    (brief["input_snapshot_hash"], json.dumps(brief, ensure_ascii=False, sort_keys=True),
+                     identity, tenant, expected_version_no),
+                )
+                self._event(tenant, actor, trace, key + ":grounded", "topic.brief.grounded", brief)
+                response = {"brief": brief}
+                self._command(tenant, key, digest, actor, trace, response)
+                self._connection.commit()
+                return response
+            except Exception:
+                self._connection.rollback()
+                raise
+
+    def reserve_grounding_command(self, *, org_id: UUID | str, actor_id: UUID | str,
+                                  trace_id: str, idempotency_key: str,
+                                  payload: Mapping[str, Any]) -> dict[str, Any] | None:
+        """Claim an idempotency key before C05 starts multi-store work."""
+        tenant, actor, trace, key = self._identity(org_id, actor_id, trace_id, idempotency_key)
+        command_key = "c05-grounding:" + key
+        digest = _hash({"actor_id": actor, "payload": dict(payload)})
+        with self._lock:
+            self._connection.execute("BEGIN IMMEDIATE")
+            try:
+                row = self._connection.execute(
+                    "SELECT payload_hash, response FROM topic_brief_commands "
+                    "WHERE org_id = ? AND idempotency_key = ?", (tenant, command_key)
+                ).fetchone()
+                if row is not None:
+                    if row["payload_hash"] != digest:
+                        raise TopicBriefError("IDEMPOTENCY_KEY_REUSED", "grounding command payload differs")
+                    saved = json.loads(row["response"])
+                    self._connection.commit()
+                    return saved.get("result") if saved.get("state") == "completed" else None
+                self._connection.execute(
+                    "INSERT INTO topic_brief_commands "
+                    "(org_id, idempotency_key, payload_hash, actor_id, trace_id, response) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (tenant, command_key, digest, actor, trace,
+                     json.dumps({"state": "in_progress"}, sort_keys=True)),
+                )
+                self._connection.commit()
+                return None
+            except Exception:
+                self._connection.rollback()
+                raise
+
+    def complete_grounding_command(self, *, org_id: UUID | str, actor_id: UUID | str,
+                                   trace_id: str, idempotency_key: str,
+                                   payload: Mapping[str, Any], result: Mapping[str, Any]) -> None:
+        tenant, actor, trace, key = self._identity(org_id, actor_id, trace_id, idempotency_key)
+        command_key = "c05-grounding:" + key
+        digest = _hash({"actor_id": actor, "payload": dict(payload)})
+        encoded = json.dumps({"state": "completed", "result": dict(result)},
+                             ensure_ascii=False, sort_keys=True)
+        with self._lock:
+            self._connection.execute("BEGIN IMMEDIATE")
+            try:
+                row = self._connection.execute(
+                    "SELECT payload_hash FROM topic_brief_commands "
+                    "WHERE org_id = ? AND idempotency_key = ?", (tenant, command_key)
+                ).fetchone()
+                if row is None or row["payload_hash"] != digest:
+                    raise TopicBriefError("IDEMPOTENCY_KEY_REUSED", "grounding command reservation is missing or changed")
+                self._connection.execute(
+                    "UPDATE topic_brief_commands SET response = ? WHERE org_id = ? AND idempotency_key = ?",
+                    (encoded, tenant, command_key),
+                )
+                self._connection.commit()
+            except Exception:
+                self._connection.rollback()
+                raise
 
     def latest_locked(self, *, org_id: UUID | str, opportunity_id: UUID | str) -> dict[str, Any]:
         tenant, identity = _uuid(org_id, "org_id"), _uuid(opportunity_id, "opportunity_id")
@@ -516,4 +767,4 @@ class TopicBriefService:
         return tuple(json.loads(row["envelope"]) for row in rows)
 
 
-__all__ = ["TopicBriefError", "BriefPolicyGate", "TopicBriefService"]
+__all__ = ["TopicBriefError", "BriefPolicyGate", "GroundedBriefPolicyGate", "TopicBriefService"]

@@ -27,7 +27,7 @@
     document.querySelector('#dyReplyReceipts').innerHTML=comments.length?comments.map(c=>`<tr><td><b>${esc(c.author)}</b><p>${esc(c.message)}</p><small>评论 ID：${esc(c.comment_id)}</small></td><td>${esc(c.reply||'—')}</td><td><span class="status ${c.status==='verified'?'green':c.status==='escalated'?'red':'amber'}">${esc(labels[c.status]||c.status)}</span><small>${esc(c.reason||'')}</small></td></tr>`).join(''):'<tr><td colspan="3">检查后会显示平台的真实评论和回复结果</td></tr>';
   }
   async function refresh(reset=false){
-    try{snapshot=await request('/internal/support/douyin/automation');if(reset){renderAccounts();renderTargets()}else renderReceipts()}catch(error){document.querySelector('#dyReplyJobStatus').textContent=error.message}
+    try{snapshot=await request('/internal/support/douyin/automation');document.dispatchEvent(new CustomEvent('douyin:automation',{detail:snapshot}));if(reset){renderAccounts();renderTargets()}else renderReceipts()}catch(error){document.querySelector('#dyReplyJobStatus').textContent=error.message;document.dispatchEvent(new CustomEvent('douyin:unavailable',{detail:error.message}))}
   }
   async function saveControls(enabled){
     const previous=await request('/internal/operations/policy'), id=accountSelect().value;
@@ -53,7 +53,7 @@
     document.querySelector('#dyPauseReplies').addEventListener('click',async()=>{try{await saveControls(false);toast('该账号自动回复已暂停')}catch(e){toast(e.message)}});
     document.querySelector('#dyCheckComments').addEventListener('click',async event=>{const button=event.currentTarget;button.disabled=true;try{await request('/internal/support/douyin/comments:check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account_id:accountSelect().value})});toast('已启动真实评论检查');await refresh()}catch(e){toast(e.message)}finally{button.disabled=false}});
     document.querySelector('#dyRefreshReplies').addEventListener('click',()=>refresh(true));
-    document.addEventListener('click',event=>{if(event.target.closest('[data-view="inbox"],[data-go="inbox"]'))refresh(true)});
+    document.addEventListener('workspace:navigate',event=>{if(event.detail.view==='inbox')refresh(true)});
     renderAccounts();renderTargets();refresh(true);setTimeout(()=>refresh(true),2500);
     setInterval(()=>refresh(),15000); // Only local job receipts, no platform polling here.
   }

@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from hashlib import sha256
-import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import textwrap
+import re
 from typing import Any, Iterable
+from packages.local_state.media_coordination import write_generated_media_json
 
 
 class VideoAssemblyError(ValueError):
@@ -30,6 +31,7 @@ _ORIENTATIONS = {
     "landscape": (1280, 720),
     "vertical": (1080, 1920),
 }
+IMAGE_SEQUENCE_TEMPLATE_VERSION = "captioned-image-sequence-v1"
 
 
 def _safe_number(value: object, name: str, *, minimum: float, maximum: float) -> float:
@@ -79,6 +81,11 @@ def _filter_graph(count: int, width: int, height: int, seconds_per_image, captio
     return ";".join(streams)
 
 
+def _caption_lines(text: str, orientation: str) -> list[str]:
+    width = (34 if not text.isascii() else 72) if orientation == "landscape" else (22 if not text.isascii() else 44)
+    return textwrap.wrap(text.strip(), width=width, break_long_words=True, break_on_hyphens=False) or [""]
+
+
 def assemble_image_video(
     images: Iterable[str | Path],
     output: str | Path,
@@ -87,9 +94,15 @@ def assemble_image_video(
     duration_seconds: float = 12,
     fps: int = 30,
     ffmpeg: str | None = None,
+    ffprobe: str | None = None,
     provenance_path: str | Path | None = None,
     captions: list[str] | None = None,
+    secondary_captions: list[str] | None = None,
+    primary_locale: str = "zh-CN",
+    secondary_locale: str | None = None,
     scene_durations: list[float] | None = None,
+    scene_ids: list[str] | None = None,
+    parent_version_id: str | None = None,
     audio_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Create a silent H.264 MP4 from imported raster images.
@@ -99,6 +112,19 @@ def assemble_image_video(
     the video used in a browser publish job.
     """
     paths = _validated_images(images)
+    if scene_ids is not None and (
+        not isinstance(scene_ids, list)
+        or len(scene_ids) != len(paths)
+        or any(not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9._:-]{1,128}', value) for value in scene_ids)
+        or len(set(scene_ids)) != len(scene_ids)
+    ):
+        raise VideoAssemblyError('INVALID_SCENE_IDS', 'provide one unique safe scene_id per image')
+    scene_ids = scene_ids or [f'scene-{index + 1:02d}' for index in range(len(paths))]
+    if parent_version_id is not None and (
+        not isinstance(parent_version_id, str)
+        or not re.fullmatch(r'[A-Za-z0-9._:-]{1,128}', parent_version_id)
+    ):
+        raise VideoAssemblyError('INVALID_VIDEO_VERSION', 'parent version identifier is invalid')
     if orientation not in _ORIENTATIONS:
         raise VideoAssemblyError("INVALID_VIDEO_SETTING", "orientation must be landscape or vertical")
     duration = _safe_number(duration_seconds, "duration_seconds", minimum=2, maximum=120)
@@ -125,15 +151,37 @@ def assemble_image_video(
         raise VideoAssemblyError("FFMPEG_UNAVAILABLE", "ffmpeg is required to assemble a local test video")
     target = Path(output).expanduser()
     target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists() or (provenance_path and Path(provenance_path).expanduser().exists()):
+        raise VideoAssemblyError("VIDEO_VERSION_IMMUTABLE", "refusing to overwrite an existing video version or provenance record")
     caption_files = []
     if captions is not None and not isinstance(captions, list):
         raise VideoAssemblyError('INVALID_VIDEO_CAPTIONS', 'captions must be an array')
     if captions:
         if len(captions) != len(paths) or any(not isinstance(text, str) or not text.strip() or len(text) > 100 for text in captions):
             raise VideoAssemblyError('INVALID_VIDEO_CAPTIONS', 'provide one caption of 1-100 characters per image')
-        for index, text in enumerate(captions):
+    if secondary_captions is not None:
+        if not isinstance(secondary_captions, list) or not captions or len(secondary_captions) != len(paths):
+            raise VideoAssemblyError('INVALID_VIDEO_CAPTIONS', 'provide one primary and one secondary caption per image')
+        if any(not isinstance(text, str) or not text.strip() or len(text) > 100 for text in secondary_captions):
+            raise VideoAssemblyError('INVALID_VIDEO_CAPTIONS', 'secondary captions must contain 1-100 characters')
+        if not isinstance(primary_locale, str) or primary_locale not in {"zh-CN", "en-US"}:
+            raise VideoAssemblyError('INVALID_VIDEO_CAPTIONS', 'primary locale must be zh-CN or en-US')
+        if not isinstance(secondary_locale, str) or secondary_locale not in {"zh-CN", "en-US"} or secondary_locale == primary_locale:
+            raise VideoAssemblyError('INVALID_VIDEO_CAPTIONS', 'secondary locale must be the other supported language')
+    elif secondary_locale is not None:
+        raise VideoAssemblyError('INVALID_VIDEO_CAPTIONS', 'secondary locale requires secondary captions')
+    elif not isinstance(primary_locale, str) or primary_locale not in {"zh-CN", "en-US"}:
+        raise VideoAssemblyError('INVALID_VIDEO_CAPTIONS', 'primary locale must be zh-CN or en-US')
+    for index, text in enumerate(captions or []):
+        lines = _caption_lines(text, orientation)
+        if secondary_captions is not None:
+            lines.extend(_caption_lines(secondary_captions[index], orientation))
+        if len(lines) > 4:
+            raise VideoAssemblyError('INVALID_VIDEO_CAPTIONS', 'shorten bilingual captions to four displayed lines per scene')
+        caption_text = '\n'.join(lines)
+        if captions:
             caption_file = target.parent / f'{target.stem}-caption-{index}.txt'
-            caption_file.write_text('\n'.join(textwrap.wrap(text.strip(), width=22 if any(ord(c)>127 for c in text) else 44)), encoding='utf-8')
+            caption_file.write_text(caption_text, encoding='utf-8')
             caption_files.append(caption_file.name)
     width, height = _ORIENTATIONS[orientation]
     seconds_per_image = scene_durations or duration / len(paths)
@@ -156,6 +204,8 @@ def assemble_image_video(
         detail = (completed.stderr or completed.stdout or "ffmpeg did not create a video").strip()[-1000:]
         raise VideoAssemblyError("VIDEO_ASSEMBLY_FAILED", detail)
     record: dict[str, Any] = {
+        'version_id': target.stem,
+        'parent_version_id': parent_version_id,
         "source": "codex_builtin_imagegen_assembly",
         "image_paths": [str(path.resolve()) for path in paths],
         "image_sha256": [sha256(path.read_bytes()).hexdigest() for path in paths],
@@ -167,16 +217,35 @@ def assemble_image_video(
         "fps": frame_rate,
         "mime_type": "video/mp4",
         'production_method': 'captioned_image_sequence' if captions else 'silent_image_sequence',
+        'template_version': IMAGE_SEQUENCE_TEMPLATE_VERSION,
+        'scene_ids': scene_ids,
         'captions': captions or [],
+        'secondary_captions': secondary_captions or [],
+        'primary_locale': primary_locale,
+        'secondary_locale': secondary_locale,
+        'bilingual_subtitles': bool(secondary_captions),
         'audio_present': bool(audio_path),
         'audio': {'sha256': sha256(audio_path.read_bytes()).hexdigest(), 'source': 'operator_audio_import', **audio_info} if audio_path else None,
         'scene_durations': scene_durations or [duration / len(paths)] * len(paths),
+        'output_size_bytes': target.stat().st_size,
+        'output_sha256': sha256(target.read_bytes()).hexdigest(),
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
+    from .video_qa import inspect_video_file
+    record['technical_qa'] = inspect_video_file(
+        target,
+        {
+            'width': width, 'height': height, 'frame_rate': frame_rate,
+            'duration_seconds': duration, 'audio_present': bool(audio_path),
+            'sha256': record['output_sha256'],
+        },
+        ffprobe=ffprobe,
+        ffmpeg=str(executable),
+    )
     if provenance_path:
         provenance = Path(provenance_path).expanduser()
         provenance.parent.mkdir(parents=True, exist_ok=True)
-        provenance.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+        write_generated_media_json(provenance, record)
         record["provenance_path"] = str(provenance.resolve())
     return record
 

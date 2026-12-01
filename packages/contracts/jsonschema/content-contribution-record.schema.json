@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.ai-content-workflow.local/content-contribution-record.schema.json",
+  "title": "Author-declared studio content contribution record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id", "org_id", "draft_id", "topic_brief_id", "brief_version_no", "grounding_content_hash",
+    "platform", "locale", "variant_hash", "contribution_kind", "authoring_mode", "description",
+    "method_summary", "claim_keys", "source_snapshot_ids", "recorded_by", "recorded_at", "trace_id",
+    "attribution_basis", "verification_status", "independently_verified"
+  ],
+  "properties": {
+    "id": {"type": "string", "format": "uuid"},
+    "org_id": {"type": "string", "format": "uuid"},
+    "draft_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9:_-]+$"},
+    "topic_brief_id": {"type": "string", "format": "uuid"},
+    "brief_version_no": {"type": "integer", "minimum": 1},
+    "grounding_content_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "platform": {"type": "string", "enum": ["小红书", "抖音", "YouTube", "TikTok", "X", "LinkedIn"]},
+    "locale": {"type": "string", "enum": ["zh-CN", "en-US"]},
+    "variant_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "contribution_kind": {"type": "string", "enum": ["analysis", "experiment", "implementation", "synthesis", "critique", "explanation", "translation_adaptation"]},
+    "authoring_mode": {"type": "string", "enum": ["human_authored", "human_ai_assisted", "ai_generated", "human_translation_adaptation"]},
+    "description": {"type": "string", "minLength": 1, "maxLength": 1500},
+    "method_summary": {"type": "string", "maxLength": 2000},
+    "claim_keys": {"type": "array", "maxItems": 25, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 128}},
+    "source_snapshot_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "format": "uuid"}},
+    "recorded_by": {"type": "string", "format": "uuid"},
+    "recorded_at": {"type": "string", "format": "date-time"},
+    "trace_id": {"type": "string", "minLength": 1, "maxLength": 256},
+    "attribution_basis": {"const": "author_declaration"},
+    "verification_status": {"const": "self_reported_unverified"},
+    "independently_verified": {"const": false}
+  }
+}

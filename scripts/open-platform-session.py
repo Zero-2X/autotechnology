@@ -9,10 +9,15 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from contextlib import AsyncExitStack
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
+import os
 from pathlib import Path
+import stat
 import sys
+from tempfile import TemporaryDirectory
 import time
 import textwrap
 from typing import Any, Iterable, Mapping
@@ -33,10 +38,18 @@ except ImportError:  # pragma: no cover - browser extras are optional in API-onl
     PlaywrightTimeoutError = TimeoutError
     async_playwright = None  # type: ignore[assignment]
 
-from adapters.platform_browser.operator import _write_status, read_browser_launch_status, session_dir
+from adapters.platform_browser.operator import (
+    BrowserLaunchError, _write_status, read_browser_launch_status,
+    claim_session_dir, validate_browser_job,
+)
 from adapters.platform_browser.profiles import PlatformBrowserProfile, profile_for
+from adapters.platform_browser.state import update_json, merge_session, runtime_identity, POST_SUBMIT
+from packages.local_state.media_coordination import update_media_reference_json
 from modules.operations import OperationsPolicyStore
-from adapters.platform_browser.youtube import prepare_youtube_visibility, YouTubePreparationError
+from modules.operations.account_health import OperationBlocked, ensure_browser_action, observe_browser_health, platform_risk_notice
+from modules.operations.runtime import development_direct_publish_enabled
+from adapters.platform_browser.youtube import prepare_youtube_visibility, verify_youtube_visibility, YouTubePreparationError
+from adapters.platform_browser.visibility import visibility_request
 
 
 def _project_root() -> Path:
@@ -75,17 +88,9 @@ def _write_session(
     last_publish_status: str | None = None,
     auth_evidence: str | None = None,
 ) -> None:
-    directory = session_dir(platform, account_key, root)
+    directory = claim_session_dir(platform, account_key, root)
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / "session.json"
-    previous: dict[str, Any] = {}
-    if path.exists():
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(raw, dict):
-                previous = raw
-        except (OSError, json.JSONDecodeError):
-            previous = {}
     payload: dict[str, Any] = {
         "platform": platform,
         "account_key": account_key,
@@ -93,18 +98,18 @@ def _write_session(
         "url": url,
         "connected_at": _now(),
         "browser_running": bool(browser_running),
+        **runtime_identity(),
     }
-    for key in ("last_publish_job_id", "last_publish_status", "last_publish_at", "auth_evidence"):
-        if key in previous and previous[key] not in (None, ""):
-            payload[key] = previous[key]
     if last_publish_job_id is not None:
         payload["last_publish_job_id"] = str(last_publish_job_id)
     if last_publish_status is not None:
         payload["last_publish_status"] = str(last_publish_status)
+        payload["last_publish_at"] = payload["connected_at"]
     if auth_evidence is not None:
         payload["auth_evidence"] = str(auth_evidence)
-        payload["last_publish_at"] = payload["connected_at"]
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    elif status == 'login_required':
+        payload['auth_evidence'] = ''
+    update_json(path, lambda previous: merge_session(previous, payload))
 
 
 async def _visible_locator(page: Page, selectors: Iterable[str]):
@@ -234,6 +239,33 @@ async def _upload_first(page: Page, selectors: Iterable[str], path: str, *, requ
     return False
 
 
+def _stage_verified_video(path: str, integrity: Mapping[str, Any], directory: str) -> str:
+    """Copy exactly the recorded bytes into a job-local temporary upload file."""
+    source = Path(path)
+    target = Path(directory) / source.name
+    remaining = integrity['size_bytes']
+    digest = sha256()
+    for part in (source, *source.parents):
+        if part.is_symlink() or part.is_junction():
+            raise OSError('视频路径包含链接或目录联接')
+    if not source.is_file():
+        raise OSError('视频文件缺失或类型无效')
+    with source.open('rb') as reader, target.open('xb') as writer:
+        info = os.fstat(reader.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size != remaining:
+            raise OSError('视频文件与已核验记录不一致')
+        while remaining:
+            chunk = reader.read(min(1024 * 1024, remaining))
+            if not chunk:
+                raise OSError('视频复制期间文件变短')
+            writer.write(chunk)
+            digest.update(chunk)
+            remaining -= len(chunk)
+        if reader.read(1) or digest.hexdigest() != integrity['sha256']:
+            raise OSError('视频字节与已核验记录不一致')
+    return str(target)
+
+
 async def _write_page_diagnostics(page: Page, job_directory: Path, *, stage: str) -> dict[str, str]:
     """Save bounded, non-secret browser evidence for selector maintenance.
 
@@ -244,7 +276,6 @@ async def _write_page_diagnostics(page: Page, job_directory: Path, *, stage: str
     """
     safe_stage = "".join(ch if ch.isalnum() or ch in {"-", "_"} else "-" for ch in str(stage or "probe"))[:48] or "probe"
     diagnostics_dir = job_directory / "diagnostics"
-    diagnostics_dir.mkdir(parents=True, exist_ok=True)
     prefix = diagnostics_dir / safe_stage
     payload: dict[str, Any] = {"url": page.url, "stage": safe_stage}
     try:
@@ -258,7 +289,12 @@ async def _write_page_diagnostics(page: Page, job_directory: Path, *, stage: str
     except Exception:
         payload["inputs"] = []
     json_path = prefix.with_suffix(".json")
-    json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    local_dir = _project_root() / '.local'
+    if json_path.absolute().is_relative_to(local_dir / 'platform-browser-jobs'):
+        update_media_reference_json(local_dir, json_path, lambda _: payload)
+    else:
+        diagnostics_dir.mkdir(parents=True, exist_ok=True)
+        json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding='utf-8')
     screenshot_path = prefix.with_suffix(".png")
     try:
         await page.screenshot(path=str(screenshot_path), full_page=False)
@@ -316,7 +352,7 @@ async def _click_first(page: Page, selectors: Iterable[str]) -> bool:
     return False
 
 
-async def _submit_first(page: Page, selectors: Iterable[str]) -> bool:
+async def _submit_first(page: Page, selectors: Iterable[str], *, before_click=None) -> bool:
     """Click a visible submit button; any click error has an unknown outcome."""
     for selector in selectors:
         try:
@@ -331,6 +367,8 @@ async def _submit_first(page: Page, selectors: Iterable[str]) -> bool:
             except Exception:
                 continue
             if ready:
+                if before_click:
+                    before_click()
                 await locator.click(timeout=8_000)
                 return True
     return False
@@ -393,6 +431,12 @@ async def _wait_for_login(page: Page, profile: PlatformBrowserProfile, seconds: 
     return None
 
 
+async def _close_publishing_context(context, args, root):
+    await context.close()
+    if args.target == 'publish':
+        _write_status(args.platform,args.job_id,{'browser_context_closed':True},root)
+
+
 async def _run(args: argparse.Namespace) -> int:
     root = _project_root()
     profile = profile_for(args.platform)
@@ -409,19 +453,39 @@ async def _run(args: argparse.Namespace) -> int:
         initial = {"status": "browser_starting"}
 
     def status(value: str, **extra: Any) -> None:
-        _write_status(args.platform, args.job_id, {**initial, "status": value, **extra, "updated_at": _now()}, root)
+        _write_status(args.platform, args.job_id, {"status": value, **runtime_identity(), **extra, "updated_at": _now()}, root)
+
+    if initial.get('status') in POST_SUBMIT | {'draft_prepared'} or initial.get('requires_requery'):
+        return 2
+
+    try:
+        if args.job or args.target == 'publish':
+            validate_browser_job(job, platform=args.platform, account_key=args.account_key, job_id=args.job_id, target=args.target)
+        if initial.get('account_key', args.account_key) != args.account_key:
+            raise BrowserLaunchError('BROWSER_IDENTITY_MISMATCH', '浏览器任务回执与账号不一致')
+        if args.target == 'publish':
+            ensure_browser_action(root,args.account_key,'prepare_publish',content_id=str(job.get('content_id') or ''),minimum_revision=job.get('operations_policy_revision',0))
+            _write_status(args.platform, args.job_id, {'visibility_check': visibility_request(args.platform, job)}, root)
+        profile_dir = claim_session_dir(args.platform, args.account_key, root)
+    except OperationBlocked as exc:
+        status('operator_action_required',error=str(exc),submission_not_attempted=True,requires_requery=False)
+        return 2
+    except BrowserLaunchError as exc:
+        status('failed', error=exc.code, message=str(exc))
+        return 2
+    except ValueError as exc:
+        status('failed', error='BROWSER_VISIBILITY_INVALID', message=str(exc))
+        return 2
 
     if async_playwright is None:
         status("failed", error="未安装 Playwright 浏览器依赖")
         return 2
-    profile_dir = session_dir(args.platform, args.account_key, root)
-    profile_dir.mkdir(parents=True, exist_ok=True)
     executable = _installed_chromium()
     launch: dict[str, Any] = {"headless": False, "viewport": {"width": 1440, "height": 960}}
     if executable:
         launch["executable_path"] = executable
     try:
-        async with async_playwright() as runtime:
+        async with AsyncExitStack() as upload_files, async_playwright() as runtime:
             context: BrowserContext = await runtime.chromium.launch_persistent_context(str(profile_dir), **launch)
             page = context.pages[0] if context.pages else await context.new_page()
             current_url = page.url or profile.home_url
@@ -437,6 +501,7 @@ async def _run(args: argparse.Namespace) -> int:
             _write_session(args.platform, args.account_key, url=current_url, status="browser_running", root=root)
             auth_evidence = await _wait_for_login(page, profile)
             if not auth_evidence:
+                observe_browser_health(root,args.account_key,'login_required','专用浏览器需要重新登录')
                 current_url = page.url
                 diagnostics = await _write_page_diagnostics(
                     page,
@@ -446,9 +511,10 @@ async def _run(args: argparse.Namespace) -> int:
                 _write_session(args.platform, args.account_key, url=current_url, status="login_required", root=root)
                 status("login_required", url=current_url, error="请在独立浏览器窗口完成登录后重试发布", **diagnostics)
                 await asyncio.sleep(3)
-                await context.close()
+                await _close_publishing_context(context,args,root)
                 _write_session(args.platform, args.account_key, url=current_url, status="login_required", root=root, browser_running=False)
                 return 0
+            observe_browser_health(root,args.account_key,'healthy','已观察到官方工作台登录标记')
             if args.target == "home":
                 # The home target is a login handoff, not a long-lived worker.
                 # Keeping Chromium open would hold the persistent profile lock
@@ -458,7 +524,7 @@ async def _run(args: argparse.Namespace) -> int:
                 current_url = page.url
                 status("connected", url=current_url, message="登录完成，会话已保存；窗口将关闭并可直接开始发布")
                 await page.wait_for_timeout(1_500)
-                await context.close()
+                await _close_publishing_context(context,args,root)
                 _write_session(args.platform, args.account_key, url=current_url, status="connected", root=root, browser_running=False, auth_evidence=auth_evidence)
                 return 0
             for entry_step in profile.entry_steps:
@@ -500,6 +566,13 @@ async def _run(args: argparse.Namespace) -> int:
                         status('operator_action_required', url=page.url, error='视频上传页面尚未加载完成，请在专用窗口查看提示', **diagnostics)
                         await _keep_open(context, max_seconds=900)
                         return 0
+                    if 'video_integrity' in job:
+                        try:
+                            directory = upload_files.enter_context(TemporaryDirectory(prefix='akagent-upload-', ignore_cleanup_errors=True))
+                            video_path = await asyncio.to_thread(_stage_verified_video, video_path, job['video_integrity'], directory)
+                        except OSError as exc:
+                            await _close_publishing_context(context, args, root)
+                            raise BrowserLaunchError('BROWSER_VIDEO_INTEGRITY_FAILED', '上传前无法核验视频副本，请核对素材后重试') from exc
                     await _upload_first(page, profile.file_inputs, video_path, required=True)
                 # Upload processing can mount the editor much later than the
                 # file input event. Never submit an empty uploader/navigation.
@@ -535,10 +608,11 @@ async def _run(args: argparse.Namespace) -> int:
                     status('operator_action_required', url=page.url, error=str(exc), submitted=False, **diagnostics)
                     await _keep_open(context, max_seconds=900)
                     return 0
-                status('visibility_prepared', url=page.url, **visibility)
+                status('visibility_prepared', url=page.url, **visibility,
+                       visibility_check={'requested': visibility['visibility'], 'observed': visibility['visibility'], 'verified': True, 'scope': 'composer_only'})
             await _write_page_diagnostics(page, root / ".local" / "platform-browser-jobs" / args.platform.replace("/", "-") / args.job_id, stage="prepared")
             status("draft_prepared", url=page.url, message="已填入平台页面，等待发布确认", media_count=media_count)
-            direct = bool(args.auto_publish and initial.get("auto_publish_allowed"))
+            direct = bool(args.auto_publish and initial.get("auto_publish_allowed") and development_direct_publish_enabled(job_mode=job.get('runtime_mode')))
             if not direct:
                 await _keep_open(context, max_seconds=1_800)
                 return 0
@@ -547,21 +621,41 @@ async def _run(args: argparse.Namespace) -> int:
             state_file = root / '.local/workflow-state.json'
             saved_state = json.loads(state_file.read_text(encoding='utf-8')).get('state', {}) if state_file.exists() else {}
             guard = OperationsPolicyStore(root / '.local/operations-policy.json').guard(action='publish',
-                account_key=args.account_key, state=saved_state, content_id=str(job.get('content_id') or ''), development_direct_publish=True)
+                account_key=args.account_key, state=saved_state, content_id=str(job.get('content_id') or ''), development_direct_publish=direct)
             if not guard['allowed']:
                 status('operator_action_required', error='；'.join(guard['reasons']), url=page.url, submitted=False)
-                await context.close()
+                await _close_publishing_context(context,args,root)
                 return 0
+            youtube_submit = None
+            if args.platform == 'YouTube':
+                try:
+                    youtube_submit, visibility_check = await verify_youtube_visibility(page, job)
+                    status('visibility_prepared', visibility_check=visibility_check)
+                except (YouTubePreparationError, ValueError) as exc:
+                    status('operator_action_required', error='提交前可见范围检查未通过：' + str(exc), submitted=False,
+                           visibility_check=visibility_request(args.platform, job))
+                    await _close_publishing_context(context,args,root)
+                    return 0
             submission_started = True
-            submit_scope = page.locator('ytcp-uploads-dialog') if args.platform == 'YouTube' else page
-            if not await _submit_first(submit_scope, profile.submit_buttons):
+            status('submitting_publish', url=page.url)
+            def final_publish_check():
+                ensure_browser_action(root,args.account_key,'publish',content_id=str(job.get('content_id') or ''),
+                    development_direct=direct,minimum_revision=job.get('operations_policy_revision',0))
+            if youtube_submit is not None:
+                final_publish_check()
+                await youtube_submit.click(timeout=8_000)
+                clicked = True
+            else:
+                clicked = await _submit_first(page, profile.submit_buttons,before_click=final_publish_check)
+            if not clicked:
                 submission_started = False
                 diagnostics = await _write_page_diagnostics(
                     page,
                     root / ".local" / "platform-browser-jobs" / args.platform.replace("/", "-") / args.job_id,
                     stage="submit-button-missing",
                 )
-                status("operator_action_required", url=page.url, error="未找到可确认的发布按钮；请在官方页面检查字段后点击", **diagnostics)
+                status("draft_prepared", url=page.url, error="未找到可确认的发布按钮；请在官方页面检查字段后点击",
+                       submission_not_attempted=True, requires_requery=False, **diagnostics)
                 await _keep_open(context, max_seconds=900)
                 return 0
             await page.wait_for_timeout(2_500)
@@ -569,15 +663,15 @@ async def _run(args: argparse.Namespace) -> int:
                 visible_text = (await page.locator("body").inner_text(timeout=2_000)).lower()
             except Exception:
                 visible_text = ""
-            if any(marker in visible_text for marker in ('检测到自动发布','操作太频繁','账号已被封禁','账号被限制','账号存在异常')):
-                store=OperationsPolicyStore(root / '.local/operations-policy.json');policy=store.get()
-                policy.setdefault('accounts', {}).setdefault(args.account_key, {})['enabled']=False
-                store.replace(policy)
+            if await platform_risk_notice(page):
+                store=OperationsPolicyStore(root / '.local/operations-policy.json')
+                store.observe_health(args.account_key,'restricted',reason='平台页面出现账号风险提示，需核实后恢复')
                 diagnostics=await _write_page_diagnostics(page, root / '.local/platform-browser-jobs' / args.platform / args.job_id, stage='account-risk')
                 status('operator_action_required', error='平台出现账号风险提示，已停用该账号自动操作', url=page.url, requires_requery=True, **diagnostics)
-                await context.close()
+                await _close_publishing_context(context,args,root)
                 return 0
             if any(marker in visible_text for marker in ('接收短信验证码', '为确保是本人操作', '安全验证', '请完成验证')):
+                observe_browser_health(root,args.account_key,'verification_required','平台要求本人完成验证，请在原窗口处理')
                 diagnostics = await _write_page_diagnostics(page, root / '.local/platform-browser-jobs' / args.platform / args.job_id, stage='verification-required')
                 status('verification_required', url=page.url, submitted=False, published=False, requires_requery=True,
                        message='平台要求本人验证，请在此专用窗口完成；无需向后台提供验证码', **diagnostics)
@@ -598,7 +692,7 @@ async def _run(args: argparse.Namespace) -> int:
             status(outcome_status, url=current_url, submitted=True, published=False, requires_requery=True,
                    success_signal=success, **diagnostics)
             await page.wait_for_timeout(5_000)
-            await context.close()
+            await _close_publishing_context(context,args,root)
             _write_session(
                 args.platform,
                 args.account_key,
@@ -620,11 +714,18 @@ async def _run(args: argparse.Namespace) -> int:
         except Exception:
             diagnostics = {}
         final_status = "submitted_unknown" if submission_started else "failed"
-        status(final_status, error=str(exc), requires_requery=submission_started, url=current_url, **diagnostics)
+        error = {'error': str(exc)}
+        if isinstance(exc, BrowserLaunchError) and exc.code == 'BROWSER_VIDEO_INTEGRITY_FAILED':
+            error = {'error': exc.code, 'message': str(exc), 'submission_not_attempted': True}
+        status(final_status, requires_requery=submission_started, url=current_url, **error, **diagnostics)
         _write_session(args.platform, args.account_key, url=current_url, status="connected" if auth_evidence else "login_required",
                        root=root, browser_running=False, last_publish_job_id=args.job_id,
                        last_publish_status=final_status, auth_evidence=auth_evidence)
         return 1
+    except OperationBlocked as exc:
+        submission_started=False
+        status('operator_action_required',error=str(exc),submission_not_attempted=True,requires_requery=False)
+        return 0
     except Exception as exc:  # pragma: no cover - defensive boundary for browser versions
         diagnostics = {}
         try:

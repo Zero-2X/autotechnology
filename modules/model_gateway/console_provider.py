@@ -62,6 +62,7 @@ def generate_structured(*, messages: list[Mapping[str, str]], schema: dict[str, 
         "request_id": str(uuid4()),
         "input_tokens": result.get("input_tokens", 0),
         "output_tokens": result.get("output_tokens", 0),
+        "reported_usage": result.get("reported_usage", {}),
     }
 
 

@@ -51,12 +51,7 @@ EVIDENCE_TRANSITIONS = {"validate": ("captured", "valid", "evidence.validated"),
 SLUG = re.compile(r"^[a-z][a-z0-9_.-]*$")
 
 
-class KnowledgeError(ValueError):
-    """Stable, serializable error code for knowledge commands."""
-
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
+from packages.contracts.knowledge_errors import KnowledgeError as KnowledgeError
 
 
 def _uuid(value: UUID | str, name: str) -> str:
@@ -154,13 +149,14 @@ def _json(value: Any) -> str:
 class KnowledgeService:
     """Transactional Entity/Claim/Evidence command and query service."""
 
-    def __init__(self, database: str | Path = ":memory:", *, connection: sqlite3.Connection | None = None) -> None:
+    def __init__(self, database: str | Path = ":memory:", *, connection: sqlite3.Connection | None = None, transaction_lock=None) -> None:
         self._owns_connection = connection is None
         self._connection = connection or sqlite3.connect(str(database), timeout=30, check_same_thread=False)
-        self._connection.row_factory = sqlite3.Row
-        self._connection.execute("PRAGMA foreign_keys=ON")
-        initialize(self._connection)
-        self._lock = RLock()
+        self._lock = transaction_lock if transaction_lock is not None else RLock()
+        with self._lock:
+            self._connection.row_factory = sqlite3.Row
+            self._connection.execute("PRAGMA foreign_keys=ON")
+            initialize(self._connection)
 
     @property
     def connection(self) -> sqlite3.Connection:

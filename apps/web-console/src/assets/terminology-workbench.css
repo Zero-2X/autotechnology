@@ -1,0 +1,29 @@
+.terminology-workbench{grid-column:1/-1;border:1px solid #dce6f1;border-radius:18px;background:linear-gradient(145deg,#fff,#f8fbff);padding:20px;box-shadow:0 12px 28px rgba(34,65,112,.06)}
+.terminology-workbench .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.terminology-workbench-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:14px}
+.terminology-workbench-head h2{margin:0;color:#213654;font-size:17px}
+.terminology-workbench-head p{margin:4px 0 0;color:#71809a;font-size:12px;line-height:1.55;max-width:760px}
+.terminology-workbench-controls{display:flex;align-items:center;gap:8px;flex:none}
+.terminology-workbench-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.terminology-workbench-card{min-width:0;border:1px solid #e3ebf4;border-radius:14px;background:#fff;padding:14px}
+.terminology-workbench-card h3{margin:0 0 5px;font-size:13px;color:#2f4564}
+.terminology-workbench-card>p{margin:0 0 11px;color:#7b8aa2;font-size:11px;line-height:1.5}
+.terminology-workbench-card .field{margin-bottom:10px}
+.terminology-workbench-card .field:last-child{margin-bottom:0}
+.terminology-workbench-card textarea{width:100%;min-height:72px;border:1px solid #dce5ef;border-radius:9px;padding:9px 10px;resize:vertical;font-size:12px;line-height:1.5;outline:none}
+.terminology-workbench-card textarea:focus,.terminology-workbench-card input:focus,.terminology-workbench-card select:focus{border-color:#8cb4f3;box-shadow:0 0 0 3px #eaf2ff}
+.terminology-workbench-card input,.terminology-workbench-card select{width:100%;min-width:0;border:1px solid #dce5ef;border-radius:9px;padding:8px 9px;background:#fff;font-size:12px;outline:none}
+.terminology-workbench-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:10px}
+.terminology-workbench-status{min-height:20px;margin:0 0 9px;color:#667b98;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.terminology-workbench-status.error{color:#a23b34}
+.terminology-workbench-status.success{color:#168044}
+.terminology-version-list{display:grid;gap:7px;max-height:210px;overflow:auto}
+.terminology-version{border:1px solid #e9eef5;border-radius:10px;padding:9px 10px;background:#fafcff;overflow-wrap:anywhere}
+.terminology-version strong{display:block;color:#314967;font-size:11px}
+.terminology-version small{display:block;margin-top:3px;color:#7b8aa2;font-size:10px}
+.terminology-version-terms{margin-top:7px;padding-top:7px;border-top:1px solid #e8eef5;display:grid;gap:4px;color:#526985;font-size:10px;overflow-wrap:anywhere}
+.terminology-result{margin-top:10px;border:1px solid #e6edf5;border-radius:10px;padding:10px;background:#f8fbff;color:#405875;font-size:11px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;max-height:210px;overflow:auto}
+.terminology-card-review{margin-top:11px;border:1px solid #e0e9f4;border-radius:10px;background:#f8fbff;padding:8px 10px;color:#516782;font-size:10px}
+.terminology-card-review summary{cursor:pointer;font-weight:700;color:#355276}
+.terminology-card-review pre{max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:10px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
+@media(max-width:760px){.terminology-workbench{padding:15px}.terminology-workbench-head{display:grid;grid-template-columns:1fr}.terminology-workbench-controls{width:100%}.terminology-workbench-controls select{flex:1}.terminology-workbench-grid{grid-template-columns:minmax(0,1fr)}.terminology-workbench-card{padding:12px}}

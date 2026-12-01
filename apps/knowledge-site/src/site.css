@@ -1,0 +1,14 @@
+:root{color-scheme:light;--paper:#fcfbf8;--ink:#171918;--muted:#52615c;--line:#dbded7;--accent:#174e3a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.75 system-ui,sans-serif}
+a{color:var(--accent);text-underline-offset:.22em}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.site-header{max-width:76rem;margin:auto;padding:1.4rem clamp(1rem,5vw,3rem);display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.site-header nav{display:flex;gap:1rem;flex-wrap:wrap}.brand{font-weight:750;color:var(--ink);text-decoration:none}
+main{max-width:54rem;margin:auto;padding:clamp(2rem,8vw,7rem) clamp(1rem,5vw,3rem) 5rem;overflow-wrap:anywhere}
+h1{margin:0 0 1rem;font-size:clamp(2rem,7vw,4.6rem);line-height:1.1;letter-spacing:-.045em}
+html[lang="zh-CN"] h1{letter-spacing:-.025em}
+.hero{padding-bottom:clamp(1.4rem,5vw,3rem)}.hero p,.summary,.author{color:var(--muted)}
+.articles{margin:0;padding:0;list-style:none}.articles li{padding:1.2rem 0;border-top:1px solid var(--line)}
+.articles a{font-size:1.25rem;font-weight:700}.articles p{margin:.4rem 0;color:var(--muted)}
+pre{overflow:auto;padding:1rem;border:1px solid var(--line)}

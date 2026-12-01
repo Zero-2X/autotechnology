@@ -5,10 +5,10 @@ This report contains repository structure and metadata only. Sensitive filename 
 ## Scan metadata
 
 - Inventory version: `found-000-v1`
-- Generated at (UTC): `2026-10-16T12:11:49+00:00`
-- Source fingerprint: `sha256:8c6078ab3461b4eef07beda68a4f46aea43654f325377da497f42bc80eab2a79`
+- Generated at (UTC): `2026-11-10T13:25:46+00:00`
+- Source fingerprint: `sha256:c8b31379229fee99b7c5153e5800d47cc2abca18e794d2b0a15b7fc06adf3eaa`
 - Repository root: `D:/akagent`
-- Scanned files: `1761`
+- Scanned files: `2246`
 - Secret contents read: `false`
 - Freshness limit: `24 hours`
 
@@ -16,7 +16,7 @@ This report contains repository structure and metadata only. Sensitive filename 
 
 - Availability: `git worktree`
 - Branch: `master`
-- HEAD: `904487f7619bcb911953e545af2a953b858de6f0`
+- HEAD: `e9a37bf32dc29b9e7989489949374abc646bfc2f`
 
 ## Top-level directories
 
@@ -25,18 +25,18 @@ This report contains repository structure and metadata only. Sensitive filename 
 | `.ci-artifacts/` | 3 |
 | `.github/` | 1 |
 | `.openai/` | 0 |
-| `adapters/` | 18 |
-| `apps/` | 62 |
+| `adapters/` | 22 |
+| `apps/` | 133 |
 | `ci/` | 1 |
 | `deploy/` | 8 |
-| `docs/` | 417 |
-| `infra/` | 31 |
+| `docs/` | 573 |
+| `infra/` | 34 |
 | `integrations/` | 9 |
-| `modules/` | 270 |
-| `orchestration/` | 23 |
-| `packages/` | 522 |
-| `scripts/` | 41 |
-| `tests/` | 341 |
+| `modules/` | 319 |
+| `orchestration/` | 24 |
+| `packages/` | 557 |
+| `scripts/` | 50 |
+| `tests/` | 496 |
 
 ## Existing applications and modules
 
@@ -46,17 +46,20 @@ This report contains repository structure and metadata only. Sensitive filename 
 | `adapters/douyin` | 3 | 3 |
 | `adapters/fake` | 3 | 2 |
 | `adapters/manual` | 1 | 0 |
-| `adapters/platform_browser` | 5 | 5 |
+| `adapters/platform_browser` | 9 | 8 |
 | `adapters/xiaohongshu` | 5 | 5 |
 | `apps/__init__.py` | 1 | 1 |
-| `apps/api` | 4 | 3 |
-| `apps/knowledge-site` | 9 | 4 |
+| `apps/api` | 10 | 7 |
+| `apps/knowledge-site` | 11 | 5 |
+| `apps/media_backup.py` | 1 | 1 |
+| `apps/media_workspace.py` | 1 | 1 |
 | `apps/scheduler` | 5 | 4 |
-| `apps/web-console` | 38 | 13 |
+| `apps/web-console` | 98 | 52 |
 | `apps/worker` | 5 | 4 |
+| `apps/workspace_services.py` | 1 | 1 |
 | `infra/__init__.py` | 1 | 1 |
 | `infra/compose` | 3 | 0 |
-| `infra/foundation` | 21 | 20 |
+| `infra/foundation` | 24 | 23 |
 | `infra/policies` | 5 | 4 |
 | `infra/scripts` | 1 | 0 |
 | `modules/agent` | 10 | 10 |
@@ -64,27 +67,28 @@ This report contains repository structure and metadata only. Sensitive filename 
 | `modules/approval` | 2 | 2 |
 | `modules/audit` | 13 | 7 |
 | `modules/canonical_content` | 10 | 4 |
-| `modules/content_studio` | 12 | 12 |
+| `modules/content_studio` | 31 | 28 |
 | `modules/distribution` | 25 | 19 |
 | `modules/feedback` | 18 | 12 |
 | `modules/geo_content` | 11 | 5 |
 | `modules/geo_region` | 9 | 3 |
 | `modules/governance` | 6 | 0 |
-| `modules/iam` | 11 | 5 |
+| `modules/iam` | 15 | 8 |
 | `modules/knowledge` | 10 | 4 |
-| `modules/media` | 18 | 12 |
+| `modules/media` | 22 | 16 |
 | `modules/model_gateway` | 11 | 5 |
-| `modules/operations` | 4 | 4 |
+| `modules/operations` | 13 | 13 |
 | `modules/platforms` | 5 | 5 |
 | `modules/policy` | 9 | 3 |
 | `modules/production` | 13 | 7 |
 | `modules/provenance` | 13 | 7 |
-| `modules/qa` | 10 | 4 |
-| `modules/support` | 12 | 6 |
-| `modules/topic` | 17 | 11 |
+| `modules/qa` | 12 | 6 |
+| `modules/support` | 19 | 13 |
+| `modules/topic` | 21 | 15 |
 | `modules/workflow` | 9 | 3 |
-| `packages/contracts` | 373 | 0 |
+| `packages/contracts` | 403 | 13 |
 | `packages/db` | 141 | 127 |
+| `packages/local_state` | 5 | 4 |
 | `packages/observability` | 3 | 2 |
 | `packages/prompt_registry` | 3 | 2 |
 | `packages/testkit` | 2 | 1 |
@@ -98,6 +102,8 @@ This report contains repository structure and metadata only. Sensitive filename 
 - `docs/external-dependencies.yaml`
 - `pyproject.toml`
 - `requirements-browser.txt`
+- `requirements-postgres.txt`
+- `requirements-storage.txt`
 - `requirements.txt`
 
 ## Migrations
@@ -249,12 +255,16 @@ This report contains repository structure and metadata only. Sensitive filename 
 
 | Name | Referenced by |
 |---|---|
+| `AKAGENT_DOCKER_EXECUTABLE` | `modules/qa/container_runner.py` |
+| `AKAGENT_EXPERIMENT_IMAGE_REF` | `modules/qa/container_runner.py` |
+| `AKAGENT_EXPERIMENT_RUNNER_PROFILE` | `modules/qa/container_runner.py` |
 | `API_PORT` | `apps/api/__main__.py`, `apps/api/main.py` |
-| `COMMENT_AUTOMATION_ENABLED` | `apps/api/main.py` |
 | `DATABASE_URL` | `packages/db/migrations/env.py` |
 | `DEMO_API_KEY` | `tests/contract/test_found_000_inventory.py` |
 | `FFMPEG_EXECUTABLE` | `modules/content_studio/audio.py`, `modules/content_studio/video.py`, `scripts/render-motion-video.py` |
+| `FFPROBE_EXECUTABLE` | `modules/content_studio/video_qa.py` |
 | `FORCE_JSON_SCHEMA_REGEN` | `scripts/generate_json_schemas.py` |
+| `ITERATIONS` | `modules/iam/infrastructure/console_auth.py` |
 | `MINIO_ROOT_PASSWORD` | `infra/compose/storage.dev.yaml` |
 | `MINIO_ROOT_USER` | `infra/compose/storage.dev.yaml` |
 | `MODEL_BASE_URL` | `integrations/langchain/responses.py`, `modules/model_gateway/console_provider.py` |
@@ -264,16 +274,19 @@ This report contains repository structure and metadata only. Sensitive filename 
 | `MODEL_TIMEOUT_SECONDS` | `modules/model_gateway/console_provider.py` |
 | `OPENAI_API_KEY` | `integrations/langchain/responses.py`, `modules/model_gateway/console_provider.py` |
 | `OPENAI_MODEL` | `modules/model_gateway/console_provider.py` |
-| `PUBLISH_RECONCILIATION_ENABLED` | `apps/api/main.py` |
 | `WORKFLOW_API_BASE` | `apps/api/main.py` |
-| `WORKFLOW_DEV_DIRECT_PUBLISH` | `adapters/platform_browser/operator.py`, `adapters/xiaohongshu/operator.py`, `apps/api/main.py` |
+| `WORKFLOW_AUTH_REQUIRED` | `modules/operations/runtime.py` |
+| `WORKFLOW_BROWSER_WORKER_ID` | `modules/operations/runtime.py` |
+| `XHS_ALLOW_EXPERIMENTAL_REPLY` | `apps/api/main.py` |
 
 ## Sensitive filename hits
 
 | Path | Redacted type | Size |
 |---|---|---:|
+| `apps/web-console/src/assets/design-tokens.css` | `credential-name-marker` | 3113 |
 | `packages/contracts/jsonschema/token-lease.schema.json` | `credential-name-marker` | 1148 |
 | `scripts/check_secrets.py` | `credential-name-marker` | 1894 |
+| `tests/integration/test_design_tokens_ui.py` | `credential-name-marker` | 6544 |
 
 ## Deployment scripts
 
@@ -289,6 +302,7 @@ This report contains repository structure and metadata only. Sensitive filename 
 - `scripts/bootstrap_foundation_db.py`
 - `scripts/restart-web-console.ps1`
 - `scripts/start-web-console.ps1`
+- `scripts/start-workflow-production.ps1`
 - `scripts/start-workflow.ps1`
 - `scripts/start-xhs-login.ps1`
 - `scripts/start-xhs-login.py`
@@ -313,6 +327,7 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `scripts/check_task_card_precision.py`
 - `scripts/check_task_card_registry_refs.py`
 - `scripts/check_v3_completion_evidence.py`
+- `scripts/check_workspace_visuals.py`
 - `tests/accessibility/test_site_004.py`
 - `tests/contract/test_analytics_001_contract.py`
 - `tests/contract/test_analytics_002_contract.py`
@@ -391,8 +406,11 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/contract/test_support_contracts.py`
 - `tests/contract/test_v3_completion_evidence.py`
 - `tests/contract/test_v3_task_precision.py`
+- `tests/contract/test_workspace_shared_boundaries.py`
 - `tests/integration/conftest.py`
 - `tests/integration/test_account_connection_models.py`
+- `tests/integration/test_account_health_api.py`
+- `tests/integration/test_account_health_ui.py`
 - `tests/integration/test_account_management_api.py`
 - `tests/integration/test_account_matrix.py`
 - `tests/integration/test_agent_core_005b_research.py`
@@ -404,16 +422,46 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/integration/test_analytics_003_migration.py`
 - `tests/integration/test_analytics_004_migration.py`
 - `tests/integration/test_audit_persistence.py`
+- `tests/integration/test_bilingual_motion_canvas.py`
+- `tests/integration/test_browser_capabilities_api.py`
+- `tests/integration/test_browser_capability_panel.py`
+- `tests/integration/test_browser_job_binding.py`
+- `tests/integration/test_browser_recovery_api.py`
+- `tests/integration/test_browser_recovery_ui.py`
+- `tests/integration/test_browser_scheduling_api.py`
+- `tests/integration/test_browser_scheduling_ui.py`
+- `tests/integration/test_browser_scheduling_worker_signals.py`
+- `tests/integration/test_browser_stop_boundaries.py`
+- `tests/integration/test_browser_visibility_controls.py`
+- `tests/integration/test_business_backup_api.py`
+- `tests/integration/test_business_backup_ui.py`
 - `tests/integration/test_canonical_content_api.py`
+- `tests/integration/test_collaboration.py`
+- `tests/integration/test_column_performance_api.py`
+- `tests/integration/test_column_performance_ui.py`
+- `tests/integration/test_console_api_recovery.py`
+- `tests/integration/test_console_auth_api.py`
+- `tests/integration/test_console_auth_ui.py`
 - `tests/integration/test_console_startup.py`
+- `tests/integration/test_content_costs_ui.py`
 - `tests/integration/test_content_editorial_rewrite.py`
+- `tests/integration/test_content_image_import_ui.py`
 - `tests/integration/test_content_performance_api.py`
+- `tests/integration/test_content_performance_ui.py`
 - `tests/integration/test_content_queue_api.py`
+- `tests/integration/test_content_studio_terminology.py`
+- `tests/integration/test_content_studio_video_qa.py`
 - `tests/integration/test_creative_quality.py`
+- `tests/integration/test_cross_locale_fact_review.py`
+- `tests/integration/test_cross_locale_fact_review_ui.py`
 - `tests/integration/test_deletion_persistence.py`
+- `tests/integration/test_design_tokens_ui.py`
 - `tests/integration/test_dist_010_fake_workflow.py`
 - `tests/integration/test_dist_011_webhook_ingress.py`
+- `tests/integration/test_douyin_comment_jobs.py`
 - `tests/integration/test_douyin_reply_binding.py`
+- `tests/integration/test_draft_revisions_api.py`
+- `tests/integration/test_draft_revisions_ui.py`
 - `tests/integration/test_eval_001_offline_gateway.py`
 - `tests/integration/test_feedback_core_002_recommendation.py`
 - `tests/integration/test_feedback_core_003_migration.py`
@@ -444,7 +492,11 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/integration/test_geo_region_001.py`
 - `tests/integration/test_geo_region_002_migration.py`
 - `tests/integration/test_geo_region_002_site_render.py`
+- `tests/integration/test_graph_persistence.py`
+- `tests/integration/test_human_handoff.py`
 - `tests/integration/test_iam_core_001_api.py`
+- `tests/integration/test_impact_tracking_api.py`
+- `tests/integration/test_impact_tracking_ui.py`
 - `tests/integration/test_knowledge_api.py`
 - `tests/integration/test_knowledge_core_api.py`
 - `tests/integration/test_local_draft_api.py`
@@ -466,37 +518,88 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/integration/test_media_005a_migration.py`
 - `tests/integration/test_media_005b_migration.py`
 - `tests/integration/test_media_006_migration.py`
+- `tests/integration/test_media_backup.py`
+- `tests/integration/test_media_catalog_api.py`
+- `tests/integration/test_media_workspace_ui.py`
 - `tests/integration/test_model_001_optional_provider.py`
+- `tests/integration/test_motion_scene_cache.py`
+- `tests/integration/test_motion_shot_library_render.py`
 - `tests/integration/test_operations_policy_api.py`
+- `tests/integration/test_owned_site_api.py`
+- `tests/integration/test_owned_site_ui.py`
+- `tests/integration/test_pilot_expansion.py`
+- `tests/integration/test_pilot_expansion_ui.py`
 - `tests/integration/test_pilot_operations_api.py`
 - `tests/integration/test_platform_browser_api.py`
 - `tests/integration/test_provenance.py`
+- `tests/integration/test_publishing_experiments_api.py`
+- `tests/integration/test_publishing_experiments_ui.py`
 - `tests/integration/test_rights_api.py`
 - `tests/integration/test_rights_guard_api.py`
+- `tests/integration/test_s3_storage_protocol.py`
+- `tests/integration/test_shot_library_editor_ui.py`
 - `tests/integration/test_site_001.py`
 - `tests/integration/test_site_002.py`
 - `tests/integration/test_site_003.py`
 - `tests/integration/test_site_004_migration.py`
 - `tests/integration/test_site_004_quality.py`
+- `tests/integration/test_source_collection_api.py`
+- `tests/integration/test_source_library_api.py`
+- `tests/integration/test_source_library_ui.py`
+- `tests/integration/test_studio_contributions.py`
+- `tests/integration/test_studio_contributions_ui.py`
+- `tests/integration/test_studio_experiments.py`
+- `tests/integration/test_studio_experiments_ui.py`
+- `tests/integration/test_studio_series.py`
+- `tests/integration/test_studio_series_ui.py`
 - `tests/integration/test_sup_001_migration.py`
 - `tests/integration/test_sup_002_migration.py`
 - `tests/integration/test_support_account_context.py`
+- `tests/integration/test_support_handoff_api.py`
+- `tests/integration/test_support_handoff_ui.py`
+- `tests/integration/test_support_knowledge_evidence.py`
+- `tests/integration/test_support_knowledge_ui.py`
 - `tests/integration/test_support_reply_quality.py`
+- `tests/integration/test_support_thread_api.py`
+- `tests/integration/test_support_thread_ui.py`
+- `tests/integration/test_terminology_api.py`
+- `tests/integration/test_terminology_ui.py`
 - `tests/integration/test_topic_brief.py`
 - `tests/integration/test_topic_calendar.py`
+- `tests/integration/test_topic_evaluation_api.py`
+- `tests/integration/test_topic_evaluation_ui.py`
+- `tests/integration/test_topic_grounding_api.py`
+- `tests/integration/test_topic_grounding_ui.py`
 - `tests/integration/test_topic_opportunity.py`
+- `tests/integration/test_topic_pool_api.py`
+- `tests/integration/test_topic_pool_ui.py`
 - `tests/integration/test_topic_signal_import.py`
 - `tests/integration/test_topic_state_machine.py`
 - `tests/integration/test_topic_taxonomy_persistence.py`
 - `tests/integration/test_variant_draft.py`
 - `tests/integration/test_variant_store.py`
 - `tests/integration/test_workflow_core_002_api.py`
+- `tests/integration/test_workflow_launcher.py`
+- `tests/integration/test_workflow_runtime.py`
+- `tests/integration/test_workspace_accessibility_ui.py`
+- `tests/integration/test_workspace_navigation_ui.py`
+- `tests/integration/test_workspace_recent_ui.py`
+- `tests/integration/test_workspace_state_ui.py`
+- `tests/integration/test_workspace_ui_acceptance.py`
+- `tests/integration/test_workspace_visuals_ui.py`
 - `tests/integration/test_xhs_browser_preparation.py`
+- `tests/integration/test_xhs_inbox_import_ui.py`
 - `tests/integration/test_xhs_inbox_navigation.py`
 - `tests/integration/test_xhs_inbox_operator.py`
 - `tests/integration/test_xhs_launch_status.py`
+- `tests/integration/test_xhs_reply_authorization.py`
+- `tests/integration/test_xhs_reply_ui.py`
+- `tests/integration/test_xhs_reply_worker.py`
 - `tests/integration/test_youtube_browser_wizard.py`
 - `tests/integration/test_zpproxy_responses.py`
+- `tests/postgres/conftest.py`
+- `tests/postgres/test_foundation_workers.py`
+- `tests/postgres/test_graph_workers.py`
 - `tests/unit/agent/test_ledger.py`
 - `tests/unit/agent/test_planner.py`
 - `tests/unit/agent/test_qa.py`
@@ -517,14 +620,23 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/unit/canonical_content/test_lineage.py`
 - `tests/unit/canonical_content/test_service.py`
 - `tests/unit/content_studio/test_audio.py`
+- `tests/unit/content_studio/test_contributions.py`
+- `tests/unit/content_studio/test_draft_revisions.py`
 - `tests/unit/content_studio/test_editorial.py`
+- `tests/unit/content_studio/test_experiments.py`
+- `tests/unit/content_studio/test_impact_tracking.py`
 - `tests/unit/content_studio/test_jobs.py`
 - `tests/unit/content_studio/test_motion.py`
 - `tests/unit/content_studio/test_performance.py`
 - `tests/unit/content_studio/test_recording.py`
+- `tests/unit/content_studio/test_series.py`
 - `tests/unit/content_studio/test_service.py`
+- `tests/unit/content_studio/test_shot_library.py`
+- `tests/unit/content_studio/test_source_collection.py`
 - `tests/unit/content_studio/test_source_import.py`
+- `tests/unit/content_studio/test_source_library.py`
 - `tests/unit/content_studio/test_video.py`
+- `tests/unit/content_studio/test_video_qa.py`
 - `tests/unit/distribution/test_deadletter.py`
 - `tests/unit/distribution/test_fake.py`
 - `tests/unit/distribution/test_idempotency.py`
@@ -557,6 +669,8 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/unit/geo_region/test_policy.py`
 - `tests/unit/geo_region/test_region_service.py`
 - `tests/unit/geo_region/test_service.py`
+- `tests/unit/iam/test_console_auth.py`
+- `tests/unit/iam/test_console_permissions.py`
 - `tests/unit/iam/test_security.py`
 - `tests/unit/iam/test_service.py`
 - `tests/unit/knowledge/test_core_service.py`
@@ -567,8 +681,13 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/unit/knowledge_site/test_site_structured_data.py`
 - `tests/unit/langchain/test_compatibility.py`
 - `tests/unit/langchain/test_ports.py`
+- `tests/unit/media/test_catalog.py`
+- `tests/unit/media/test_download_ticket.py`
+- `tests/unit/media/test_image_manifest.py`
+- `tests/unit/media/test_lifecycle.py`
 - `tests/unit/media/test_media_asset_lineage_service.py`
 - `tests/unit/media/test_media_content_qa_service.py`
+- `tests/unit/media/test_media_coordination.py`
 - `tests/unit/media/test_media_output_spec_service.py`
 - `tests/unit/media/test_media_qa_service.py`
 - `tests/unit/media/test_media_render_retry_service.py`
@@ -577,22 +696,36 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/unit/media/test_media_storyboard_service.py`
 - `tests/unit/media/test_media_subtitle_service.py`
 - `tests/unit/media/test_media_visual_asset_service.py`
+- `tests/unit/media/test_workspace_references.py`
 - `tests/unit/model_gateway/test_approved_provider.py`
 - `tests/unit/model_gateway/test_budget.py`
 - `tests/unit/model_gateway/test_gateway.py`
 - `tests/unit/model_gateway/test_service.py`
+- `tests/unit/operations/test_account_health.py`
+- `tests/unit/operations/test_browser_recovery.py`
+- `tests/unit/operations/test_browser_scheduler.py`
+- `tests/unit/operations/test_business_backup.py`
 - `tests/unit/operations/test_content_queue.py`
+- `tests/unit/operations/test_offline_backup.py`
 - `tests/unit/operations/test_pilot.py`
 - `tests/unit/operations/test_policy.py`
+- `tests/unit/operations/test_runtime.py`
 - `tests/unit/orchestration/test_content_graph.py`
+- `tests/unit/orchestration/test_human_tasks.py`
 - `tests/unit/orchestration/test_langgraph_adapter.py`
 - `tests/unit/orchestration/test_ports_and_replay.py`
+- `tests/unit/orchestration/test_postgres_human_tasks.py`
+- `tests/unit/orchestration/test_postgres_persistence.py`
 - `tests/unit/orchestration/test_production_boundaries.py`
 - `tests/unit/orchestration/test_runtime.py`
 - `tests/unit/orchestration/test_state_lint.py`
 - `tests/unit/orchestration/test_task_feedback_topology.py`
+- `tests/unit/platform_adapter/test_browser_identity.py`
+- `tests/unit/platform_adapter/test_browser_launch_handoff.py`
 - `tests/unit/platform_adapter/test_browser_operator.py`
+- `tests/unit/platform_adapter/test_browser_recovery.py`
 - `tests/unit/platform_adapter/test_browser_reservations.py`
+- `tests/unit/platform_adapter/test_browser_visibility.py`
 - `tests/unit/platform_adapter/test_delivery_bridge.py`
 - `tests/unit/platform_adapter/test_fake_official_server.py`
 - `tests/unit/platform_adapter/test_publish_receipts.py`
@@ -605,10 +738,17 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/unit/provenance/test_rights_guard.py`
 - `tests/unit/provenance/test_source.py`
 - `tests/unit/qa/test_advanced.py`
+- `tests/unit/qa/test_container_runner.py`
+- `tests/unit/qa/test_cross_locale.py`
 - `tests/unit/qa/test_sandbox.py`
 - `tests/unit/qa/test_service.py`
 - `tests/unit/scheduler/test_service.py`
+- `tests/unit/support/test_automatic_reply_store.py`
+- `tests/unit/support/test_handoff.py`
 - `tests/unit/support/test_inbox_service.py`
+- `tests/unit/support/test_thread_context.py`
+- `tests/unit/support/test_xhs_inbox_import.py`
+- `tests/unit/test_browser_capabilities.py`
 - `tests/unit/test_browser_reply_store.py`
 - `tests/unit/test_comment_worker_diagnostics.py`
 - `tests/unit/test_console_provider.py`
@@ -617,10 +757,14 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 - `tests/unit/test_found_010_platform_registry.py`
 - `tests/unit/test_local_demo_generator.py`
 - `tests/unit/test_local_reply_generator.py`
+- `tests/unit/test_local_storage.py`
 - `tests/unit/test_platform_routing.py`
 - `tests/unit/topic/test_brief.py`
 - `tests/unit/topic/test_calendar.py`
+- `tests/unit/topic/test_evaluation.py`
+- `tests/unit/topic/test_grounding.py`
 - `tests/unit/topic/test_opportunity.py`
+- `tests/unit/topic/test_pool.py`
 - `tests/unit/topic/test_service.py`
 - `tests/unit/topic/test_signal_import.py`
 - `tests/unit/topic/test_state_machine.py`
@@ -629,145 +773,619 @@ Recommended repository gate: `python -m pytest tests --maxfail=1 -q`
 
 ## Uncommitted changes
 
-- `A  AGENTS.md`
-- `A  adapters/douyin/__init__.py`
-- `A  adapters/douyin/comment_jobs.py`
-- `A  adapters/douyin/inbox.py`
-- `A  adapters/platform_browser/__init__.py`
-- `A  adapters/platform_browser/operator.py`
-- `A  adapters/platform_browser/profiles.py`
-- `A  adapters/platform_browser/reservations.py`
-- `A  adapters/platform_browser/youtube.py`
-- `A  apps/web-console/src/assets/account-matrix.js`
-- `A  apps/web-console/src/assets/console-refinements.css`
-- `A  apps/web-console/src/assets/content-performance-controls.js`
-- `A  apps/web-console/src/assets/creative-studio-controls.js`
-- `A  apps/web-console/src/assets/douyin-comment-controls.js`
-- `A  apps/web-console/src/assets/editorial-audit-controls.js`
-- `A  apps/web-console/src/assets/editorial-support-controls.js`
-- `A  apps/web-console/src/assets/imagegen-manifest.json`
-- `A  apps/web-console/src/assets/jev-business-pilot-documentary-v1.png`
-- `A  apps/web-console/src/assets/jev-decision-cover.png`
-- `A  apps/web-console/src/assets/jev-decision-motion-v3.html`
-- `A  apps/web-console/src/assets/jev-decision-motion.html`
-- `A  apps/web-console/src/assets/jev-routing-comic-portrait-v1.png`
-- `A  apps/web-console/src/assets/jev-type-vs-decision-paper-v1.png`
-- `A  apps/web-console/src/assets/motion-continuous-storyboard.html`
-- `A  apps/web-console/src/assets/motion-storyboard.html`
-- `A  apps/web-console/src/assets/product-finish.css`
-- `A  apps/web-console/src/assets/production-backlog.js`
-- `A  apps/web-console/src/assets/publishing-queue.js`
-- `A  apps/web-console/src/assets/rag-evaluation-cover.png`
-- `A  apps/web-console/src/assets/rag-evaluation-field-note-landscape.png`
-- `A  apps/web-console/src/assets/rag-knowledge-evaluation-cover-web.jpg`
-- `A  apps/web-console/src/assets/rag-knowledge-evaluation-cover.png`
-- `A  apps/web-console/src/assets/rag-retrieval-traceability-portrait.png`
-- `A  apps/web-console/src/assets/rag-topk-retrieval-observability-landscape.png`
-- `A  apps/web-console/src/assets/recording-studio.js`
-- `A  apps/web-console/src/assets/studio-generation-jobs.js`
-- `A  apps/web-console/src/assets/workspace-design.css`
-- `A  apps/web-console/src/assets/workspace-design.js`
-- `A  apps/web-console/src/assets/workspace-image-picker.js`
-- `A  apps/web-console/src/assets/youtube-publish-controls.js`
-- `A  docs/asset-provenance/jev-business-pilot-documentary-v1.json`
-- `A  docs/asset-provenance/jev-routing-comic-portrait-v1.json`
-- `A  docs/asset-provenance/jev-type-vs-decision-paper-v1.json`
-- `A  docs/asset-provenance/rag-evaluation-field-note-landscape.json`
-- `A  docs/asset-provenance/rag-knowledge-evaluation-cover.json`
-- `A  docs/asset-provenance/rag-retrieval-traceability-portrait.json`
-- `A  docs/asset-provenance/rag-topk-retrieval-observability-landscape.json`
-- `A  docs/content-generation-recovery.md`
-- `A  docs/content-workspace-upgrade.md`
-- `A  docs/douyin-comment-automation.md`
-- `A  docs/jev-content-quality-pilot.md`
-- `A  docs/workspace-design.md`
-- `A  modules/content_studio/__init__.py`
-- `A  modules/content_studio/audio.py`
-- `A  modules/content_studio/creative.py`
-- `A  modules/content_studio/discovery.py`
-- `A  modules/content_studio/editorial.py`
-- `A  modules/content_studio/jobs.py`
-- `A  modules/content_studio/motion.py`
-- `A  modules/content_studio/performance.py`
-- `A  modules/content_studio/recording.py`
-- `A  modules/content_studio/service.py`
-- `A  modules/content_studio/source_import.py`
-- `A  modules/content_studio/video.py`
-- `A  modules/operations/content_queue.py`
-- `A  modules/platforms/delivery.py`
-- `A  modules/platforms/receipts.py`
-- `A  modules/platforms/reconciliation.py`
-- `A  modules/support/browser_reply_store.py`
-- `A  modules/support/context.py`
-- `A  modules/support/reply_style.py`
-- `A  scripts/check-platform-post.py`
-- `A  scripts/douyin-comment-worker.py`
-- `A  scripts/inspect-douyin-comments.py`
-- `A  scripts/open-platform-session.py`
-- `A  scripts/render-motion-video.py`
-- `A  tests/integration/test_account_matrix.py`
-- `A  tests/integration/test_content_editorial_rewrite.py`
-- `A  tests/integration/test_content_performance_api.py`
-- `A  tests/integration/test_content_queue_api.py`
-- `A  tests/integration/test_creative_quality.py`
-- `A  tests/integration/test_douyin_reply_binding.py`
-- `A  tests/integration/test_generation_job_api.py`
-- `A  tests/integration/test_platform_browser_api.py`
-- `A  tests/integration/test_support_account_context.py`
-- `A  tests/integration/test_support_reply_quality.py`
-- `A  tests/integration/test_youtube_browser_wizard.py`
-- `A  tests/unit/content_studio/__init__.py`
-- `A  tests/unit/content_studio/test_audio.py`
-- `A  tests/unit/content_studio/test_editorial.py`
-- `A  tests/unit/content_studio/test_jobs.py`
-- `A  tests/unit/content_studio/test_motion.py`
-- `A  tests/unit/content_studio/test_performance.py`
-- `A  tests/unit/content_studio/test_recording.py`
-- `A  tests/unit/content_studio/test_service.py`
-- `A  tests/unit/content_studio/test_source_import.py`
-- `A  tests/unit/content_studio/test_video.py`
-- `A  tests/unit/operations/test_content_queue.py`
-- `A  tests/unit/platform_adapter/test_browser_operator.py`
-- `A  tests/unit/platform_adapter/test_browser_reservations.py`
-- `A  tests/unit/platform_adapter/test_delivery_bridge.py`
-- `A  tests/unit/platform_adapter/test_publish_receipts.py`
-- `A  tests/unit/test_browser_reply_store.py`
-- `A  tests/unit/test_comment_worker_diagnostics.py`
-- `A  tests/unit/test_douyin_comments.py`
-- `M  "docs/\345\256\242\346\234\215\345\233\236\345\244\215\347\255\226\347\225\245\346\226\271\346\241\210.md"`
-- `M  "docs/\345\271\263\345\217\260\345\217\221\345\270\203\346\216\245\345\217\243\350\260\203\347\240\224\344\270\216\345\260\217\347\272\242\344\271\246\350\277\201\347\247\273\346\226\271\346\241\210.md"`
-- `M  "docs/\347\234\237\345\256\236\350\264\246\345\217\267\350\207\252\345\212\250\345\214\226\350\277\220\350\220\245\346\223\215\344\275\234\346\211\213\345\206\214.md"`
-- `M  "docs/\347\275\221\351\241\265\347\256\241\347\220\206\345\220\216\345\217\260\346\265\213\350\257\225\350\257\264\346\230\216.md"`
-- `M  "docs/\350\277\220\350\220\245\350\247\204\345\210\231\344\270\216\350\267\250\345\271\263\345\217\260\344\275\216\351\243\216\351\231\251\346\223\215\344\275\234.md"`
-- `M  README.md`
-- `M  adapters/xiaohongshu/browser.py`
-- `M  adapters/xiaohongshu/operator.py`
-- `M  adapters/xiaohongshu/session.py`
-- `M  apps/api/main.py`
-- `M  apps/web-console/scripts/build.mjs`
-- `M  apps/web-console/src/index.html`
-- `M  docs/foundation/architecture-guard-v1.yaml`
-- `M  docs/repo-inventory.md`
-- `M  integrations/langchain/responses.py`
-- `M  modules/model_gateway/console_provider.py`
-- `M  modules/operations/policy.py`
-- `M  modules/platforms/__init__.py`
-- `M  modules/platforms/routing.py`
-- `M  modules/support/local_reply_generator.py`
-- `M  scripts/open-xhs-session.py`
-- `M  scripts/start-workflow.ps1`
-- `M  tests/integration/test_console_startup.py`
-- `M  tests/integration/test_local_draft_api.py`
-- `M  tests/integration/test_operations_policy_api.py`
-- `M  tests/integration/test_variant_store.py`
-- `M  tests/integration/test_xhs_browser_preparation.py`
-- `M  tests/integration/test_xhs_inbox_navigation.py`
-- `M  tests/integration/test_xhs_launch_status.py`
-- `M  tests/integration/test_zpproxy_responses.py`
-- `M  tests/unit/operations/test_policy.py`
-- `M  tests/unit/test_console_provider.py`
-- `M  tests/unit/test_local_reply_generator.py`
-- `M  tests/unit/test_platform_routing.py`
+- ` M "docs/\345\256\242\346\234\215\345\233\236\345\244\215\347\255\226\347\225\245\346\226\271\346\241\210.md"`
+- ` M adapters/douyin/comment_jobs.py`
+- ` M adapters/platform_browser/operator.py`
+- ` M adapters/platform_browser/reservations.py`
+- ` M adapters/platform_browser/youtube.py`
+- ` M adapters/xiaohongshu/browser.py`
+- ` M adapters/xiaohongshu/inbox.py`
+- ` M adapters/xiaohongshu/operator.py`
+- ` M adapters/xiaohongshu/session.py`
+- ` M apps/api/main.py`
+- ` M apps/knowledge-site/README.md`
+- ` M apps/web-console/src/assets/content-performance-controls.js`
+- ` M apps/web-console/src/assets/creative-studio-controls.js`
+- ` M apps/web-console/src/assets/editorial-support-controls.js`
+- ` M apps/web-console/src/assets/imagegen-manifest.json`
+- ` M apps/web-console/src/assets/motion-continuous-storyboard.html`
+- ` M apps/web-console/src/assets/product-finish.css`
+- ` M apps/web-console/src/assets/publishing-queue.js`
+- ` M apps/web-console/src/assets/studio-generation-jobs.js`
+- ` M apps/web-console/src/assets/workspace-design.css`
+- ` M apps/web-console/src/assets/workspace-design.js`
+- ` M apps/web-console/src/assets/youtube-publish-controls.js`
+- ` M apps/web-console/src/index.html`
+- ` M docs/douyin-comment-automation.md`
+- ` M docs/repo-inventory.md`
+- ` M docs/runbooks/foundation-bootstrap.md`
+- ` M infra/foundation/task_claim.py`
+- ` M infra/foundation/task_queue.py`
+- ` M integrations/langchain/model.py`
+- ` M integrations/langchain/responses.py`
+- ` M modules/agent/__init__.py`
+- ` M modules/agent/ledger.py`
+- ` M modules/agent/planner.py`
+- ` M modules/agent/qa.py`
+- ` M modules/agent/registry.py`
+- ` M modules/agent/research.py`
+- ` M modules/agent/rights_provenance.py`
+- ` M modules/agent/runner.py`
+- ` M modules/agent/tools.py`
+- ` M modules/agent/transform.py`
+- ` M modules/content_studio/__init__.py`
+- ` M modules/content_studio/creative.py`
+- ` M modules/content_studio/jobs.py`
+- ` M modules/content_studio/motion.py`
+- ` M modules/content_studio/performance.py`
+- ` M modules/content_studio/recording.py`
+- ` M modules/content_studio/service.py`
+- ` M modules/content_studio/video.py`
+- ` M modules/iam/domain/models.py`
+- ` M modules/knowledge/core_service.py`
+- ` M modules/knowledge/service.py`
+- ` M modules/model_gateway/console_provider.py`
+- ` M modules/operations/content_queue.py`
+- ` M modules/operations/pilot.py`
+- ` M modules/operations/policy.py`
+- ` M modules/production/terminology.py`
+- ` M modules/provenance/guard.py`
+- ` M modules/provenance/rights.py`
+- ` M modules/provenance/source.py`
+- ` M modules/qa/__init__.py`
+- ` M modules/support/browser_reply_store.py`
+- ` M modules/support/context.py`
+- ` M modules/support/local_reply_generator.py`
+- ` M modules/support/reply_style.py`
+- ` M modules/topic/__init__.py`
+- ` M modules/topic/brief.py`
+- ` M modules/topic/opportunity.py`
+- ` M orchestration/__init__.py`
+- ` M orchestration/content.py`
+- ` M orchestration/human.py`
+- ` M orchestration/nodes.py`
+- ` M orchestration/routers.py`
+- ` M orchestration/runtime.py`
+- ` M packages/contracts/README.md`
+- ` M packages/contracts/jsonschema/source.schema.json`
+- ` M packages/contracts/jsonschema/topic-brief.schema.json`
+- ` M packages/db/migrations/env.py`
+- ` M packages/db/migrations/versions/20260918_know_002.py`
+- ` M packages/db/migrations/versions/20260921_feedback_exp_001.py`
+- ` M pyproject.toml`
+- ` M requirements.lock`
+- ` M requirements.txt`
+- ` M scripts/bootstrap_foundation_db.py`
+- ` M scripts/check_architecture.py`
+- ` M scripts/check_json_schemas.py`
+- ` M scripts/check_task_card_precision.py`
+- ` M scripts/douyin-comment-worker.py`
+- ` M scripts/generate_json_schemas.py`
+- ` M scripts/open-platform-session.py`
+- ` M scripts/open-xhs-session.py`
+- ` M scripts/prepare-xhs-draft.py`
+- ` M scripts/render-motion-video.py`
+- ` M scripts/repo_inventory.py`
+- ` M scripts/start-workflow.ps1`
+- ` M scripts/start-xhs-login.py`
+- ` M tests/contract/test_found_000_inventory.py`
+- ` M tests/contract/test_found_002_runtime_entries.py`
+- ` M tests/contract/test_found_011_architecture_guard.py`
+- ` M tests/integration/test_console_startup.py`
+- ` M tests/integration/test_content_editorial_rewrite.py`
+- ` M tests/integration/test_content_performance_api.py`
+- ` M tests/integration/test_content_queue_api.py`
+- ` M tests/integration/test_creative_quality.py`
+- ` M tests/integration/test_knowledge_api.py`
+- ` M tests/integration/test_local_draft_api.py`
+- ` M tests/integration/test_operations_policy_api.py`
+- ` M tests/integration/test_platform_browser_api.py`
+- ` M tests/integration/test_support_account_context.py`
+- ` M tests/integration/test_support_reply_quality.py`
+- ` M tests/integration/test_xhs_inbox_navigation.py`
+- ` M tests/integration/test_xhs_inbox_operator.py`
+- ` M tests/integration/test_youtube_browser_wizard.py`
+- ` M tests/unit/agent/test_ledger.py`
+- ` M tests/unit/agent/test_registry.py`
+- ` M tests/unit/agent/test_runner.py`
+- ` M tests/unit/agent/test_tools.py`
+- ` M tests/unit/content_studio/test_motion.py`
+- ` M tests/unit/content_studio/test_performance.py`
+- ` M tests/unit/content_studio/test_service.py`
+- ` M tests/unit/content_studio/test_video.py`
+- ` M tests/unit/operations/test_content_queue.py`
+- ` M tests/unit/operations/test_policy.py`
+- ` M tests/unit/orchestration/test_runtime.py`
+- ` M tests/unit/platform_adapter/test_browser_operator.py`
+- ` M tests/unit/platform_adapter/test_browser_reservations.py`
+- ` M tests/unit/production/test_terminology.py`
+- ` M tests/unit/test_console_provider.py`
+- ` M tests/unit/test_local_reply_generator.py`
+- `?? adapters/platform_browser/identity.py`
+- `?? adapters/platform_browser/reservations_v2.sql`
+- `?? adapters/platform_browser/state.py`
+- `?? adapters/platform_browser/visibility.py`
+- `?? apps/api/collaboration.py`
+- `?? apps/api/collaboration_assets/index.html`
+- `?? apps/api/collaboration_assets/portal.css`
+- `?? apps/api/collaboration_assets/portal.js`
+- `?? apps/api/console_auth.py`
+- `?? apps/api/expansion.py`
+- `?? apps/knowledge-site/scripts/owned_release.py`
+- `?? apps/knowledge-site/src/site.css`
+- `?? apps/media_backup.py`
+- `?? apps/media_workspace.py`
+- `?? apps/web-console/src/assets/account-health.css`
+- `?? apps/web-console/src/assets/account-health.js`
+- `?? apps/web-console/src/assets/account-table.js`
+- `?? apps/web-console/src/assets/browser-recovery.css`
+- `?? apps/web-console/src/assets/browser-recovery.js`
+- `?? apps/web-console/src/assets/browser-scheduling.css`
+- `?? apps/web-console/src/assets/browser-scheduling.js`
+- `?? apps/web-console/src/assets/collaboration-controls.js`
+- `?? apps/web-console/src/assets/column-performance.js`
+- `?? apps/web-console/src/assets/console-auth.css`
+- `?? apps/web-console/src/assets/console-auth.js`
+- `?? apps/web-console/src/assets/content-card.js`
+- `?? apps/web-console/src/assets/content-components.css`
+- `?? apps/web-console/src/assets/content-costs.js`
+- `?? apps/web-console/src/assets/content-editor-page.js`
+- `?? apps/web-console/src/assets/content-extensions.js`
+- `?? apps/web-console/src/assets/content-quality.js`
+- `?? apps/web-console/src/assets/design-tokens.css`
+- `?? apps/web-console/src/assets/impact-tracking.css`
+- `?? apps/web-console/src/assets/impact-tracking.js`
+- `?? apps/web-console/src/assets/inbox-workspace.js`
+- `?? apps/web-console/src/assets/media-workspace.css`
+- `?? apps/web-console/src/assets/media-workspace.js`
+- `?? apps/web-console/src/assets/owned-site.js`
+- `?? apps/web-console/src/assets/pilot-expansion.js`
+- `?? apps/web-console/src/assets/platform-capabilities.css`
+- `?? apps/web-console/src/assets/platform-capabilities.js`
+- `?? apps/web-console/src/assets/publish-action-group.js`
+- `?? apps/web-console/src/assets/publishing-experiments.js`
+- `?? apps/web-console/src/assets/publishing-queue-view.js`
+- `?? apps/web-console/src/assets/runtime-config.js`
+- `?? apps/web-console/src/assets/source-collection.css`
+- `?? apps/web-console/src/assets/source-collection.js`
+- `?? apps/web-console/src/assets/source-library.css`
+- `?? apps/web-console/src/assets/source-library.js`
+- `?? apps/web-console/src/assets/studio-contributions.js`
+- `?? apps/web-console/src/assets/studio-experiments.js`
+- `?? apps/web-console/src/assets/studio-fact-review.js`
+- `?? apps/web-console/src/assets/studio-revisions.css`
+- `?? apps/web-console/src/assets/studio-revisions.js`
+- `?? apps/web-console/src/assets/studio-series.css`
+- `?? apps/web-console/src/assets/studio-series.js`
+- `?? apps/web-console/src/assets/support-knowledge.css`
+- `?? apps/web-console/src/assets/terminology-workbench.css`
+- `?? apps/web-console/src/assets/terminology-workbench.js`
+- `?? apps/web-console/src/assets/topic-evaluation.css`
+- `?? apps/web-console/src/assets/topic-evaluation.js`
+- `?? apps/web-console/src/assets/topic-grounding.css`
+- `?? apps/web-console/src/assets/topic-grounding.js`
+- `?? apps/web-console/src/assets/topic-pool.css`
+- `?? apps/web-console/src/assets/topic-pool.js`
+- `?? apps/web-console/src/assets/workflow-backup.js`
+- `?? apps/web-console/src/assets/workspace-accessibility.css`
+- `?? apps/web-console/src/assets/workspace-accessibility.js`
+- `?? apps/web-console/src/assets/workspace-navigation.css`
+- `?? apps/web-console/src/assets/workspace-navigation.js`
+- `?? apps/web-console/src/assets/workspace-render.js`
+- `?? apps/web-console/src/assets/workspace-state.css`
+- `?? apps/web-console/src/assets/workspace-state.js`
+- `?? apps/web-console/src/assets/xhs-inbox-controls.js`
+- `?? apps/workspace_services.py`
+- `?? docs/adr/ADR-003-browser-first-incremental-development.md`
+- `?? docs/adr/ADR-004-workspace-contracts-and-local-state.md`
+- `?? docs/audits/workspace-overall-2026-11-03.md`
+- `?? docs/bidirectional-topic-pool.md`
+- `?? docs/browser-development-plan.md`
+- `?? docs/design-system.md`
+- `?? docs/evidence/browser-a01.md`
+- `?? docs/evidence/browser-a04.md`
+- `?? docs/evidence/browser-a05.md`
+- `?? docs/evidence/browser-a06.md`
+- `?? docs/evidence/browser-a07.md`
+- `?? docs/evidence/browser-a08.md`
+- `?? docs/evidence/browser-a09.md`
+- `?? docs/evidence/browser-a10.md`
+- `?? docs/evidence/browser-a11.md`
+- `?? docs/evidence/browser-a12.md`
+- `?? docs/evidence/browser-c01.md`
+- `?? docs/evidence/browser-c02.md`
+- `?? docs/evidence/browser-c03.md`
+- `?? docs/evidence/browser-c04.md`
+- `?? docs/evidence/browser-c05.md`
+- `?? docs/evidence/browser-c06.md`
+- `?? docs/evidence/browser-c07.md`
+- `?? docs/evidence/browser-c08.md`
+- `?? docs/evidence/browser-c09.md`
+- `?? docs/evidence/browser-c10.md`
+- `?? docs/evidence/browser-c11.md`
+- `?? docs/evidence/browser-c12.md`
+- `?? docs/evidence/browser-g01-audit.md`
+- `?? docs/evidence/browser-g02-audit.md`
+- `?? docs/evidence/browser-g03-audit.md`
+- `?? docs/evidence/browser-g03-catalog.md`
+- `?? docs/evidence/browser-g03-foundation.md`
+- `?? docs/evidence/browser-g03-paired-backup.md`
+- `?? docs/evidence/browser-g03-reference-preview.md`
+- `?? docs/evidence/browser-g03-writer-coordination.md`
+- `?? docs/evidence/browser-g04-import.md`
+- `?? docs/evidence/browser-g05-costs.md`
+- `?? docs/evidence/browser-g06-columns.md`
+- `?? docs/evidence/browser-g07-experiments.md`
+- `?? docs/evidence/browser-g08-owned-site.md`
+- `?? docs/evidence/browser-g09-collaboration.md`
+- `?? docs/evidence/browser-g10-expansion.md`
+- `?? docs/evidence/browser-s01.md`
+- `?? docs/evidence/browser-s02-audit.md`
+- `?? docs/evidence/browser-s03-audit.md`
+- `?? docs/evidence/browser-s04-audit.md`
+- `?? docs/evidence/browser-s05-audit.md`
+- `?? docs/evidence/browser-u01.md`
+- `?? docs/evidence/browser-u02.md`
+- `?? docs/evidence/browser-u03-audit.md`
+- `?? docs/evidence/browser-u03-u06-acceptance.md`
+- `?? docs/evidence/browser-u04-audit.md`
+- `?? docs/evidence/browser-u05-audit.md`
+- `?? docs/evidence/browser-u06-audit.md`
+- `?? docs/evidence/browser-u07-audit.md`
+- `?? docs/evidence/browser-u08-audit.md`
+- `?? docs/evidence/browser-u09-audit.md`
+- `?? docs/evidence/browser-u10-audit.md`
+- `?? docs/evidence/browser-u11-audit.md`
+- `?? docs/evidence/browser-u12-audit.md`
+- `?? docs/evidence/browser-v01.md`
+- `?? docs/evidence/browser-v02.md`
+- `?? docs/evidence/browser-v03.md`
+- `?? docs/evidence/browser-v04.md`
+- `?? docs/evidence/browser-v05.md`
+- `?? docs/evidence/browser-w01.md`
+- `?? docs/evidence/browser-w02.md`
+- `?? docs/evidence/browser-w03.md`
+- `?? docs/evidence/browser-w04.md`
+- `?? docs/evidence/browser-w05.md`
+- `?? docs/evidence/project-regression-2026-11-03.md`
+- `?? docs/evidence/workspace-architecture-decoupling.md`
+- `?? docs/foundation/architecture-guard-v2.yaml`
+- `?? docs/foundation/architecture-guard-v3.yaml`
+- `?? docs/platform-capabilities.json`
+- `?? docs/runbooks/account-health-and-stop.md`
+- `?? docs/runbooks/browser-publish-recovery.md`
+- `?? docs/runbooks/browser-scheduling.md`
+- `?? docs/runbooks/collaboration.md`
+- `?? docs/runbooks/console-identities.md`
+- `?? docs/runbooks/media-reference-coordination.md`
+- `?? docs/runbooks/pilot-expansion.md`
+- `?? docs/runbooks/postgres-worker-acceptance.md`
+- `?? docs/runbooks/terminology-workflow.md`
+- `?? docs/runbooks/workflow-backup-and-restore.md`
+- `?? docs/runbooks/workflow-production.md`
+- `?? docs/runbooks/workspace-media-backup.md`
+- `?? docs/runbooks/workspace-media-registration.md`
+- `?? docs/runbooks/workspace-service-composition.md`
+- `?? docs/runbooks/workspace-visual-regression.md`
+- `?? docs/source-collection.md`
+- `?? docs/source-library.md`
+- `?? docs/task-registry-browser.yaml`
+- `?? docs/tasks/BROWSER-A01.md`
+- `?? docs/tasks/BROWSER-A04.md`
+- `?? docs/tasks/BROWSER-A05.md`
+- `?? docs/tasks/BROWSER-A06.md`
+- `?? docs/tasks/BROWSER-A07.md`
+- `?? docs/tasks/BROWSER-A08.md`
+- `?? docs/tasks/BROWSER-A09.md`
+- `?? docs/tasks/BROWSER-A10.md`
+- `?? docs/tasks/BROWSER-A11.md`
+- `?? docs/tasks/BROWSER-A12.md`
+- `?? docs/tasks/BROWSER-C01.md`
+- `?? docs/tasks/BROWSER-C02.md`
+- `?? docs/tasks/BROWSER-C03.md`
+- `?? docs/tasks/BROWSER-C04.md`
+- `?? docs/tasks/BROWSER-C05.md`
+- `?? docs/tasks/BROWSER-C06.md`
+- `?? docs/tasks/BROWSER-C07.md`
+- `?? docs/tasks/BROWSER-C08.md`
+- `?? docs/tasks/BROWSER-C09.md`
+- `?? docs/tasks/BROWSER-C10.md`
+- `?? docs/tasks/BROWSER-C11.md`
+- `?? docs/tasks/BROWSER-C12.md`
+- `?? docs/tasks/BROWSER-G01.md`
+- `?? docs/tasks/BROWSER-G02.md`
+- `?? docs/tasks/BROWSER-G03.md`
+- `?? docs/tasks/BROWSER-G04.md`
+- `?? docs/tasks/BROWSER-G05.md`
+- `?? docs/tasks/BROWSER-G06.md`
+- `?? docs/tasks/BROWSER-G07.md`
+- `?? docs/tasks/BROWSER-G08.md`
+- `?? docs/tasks/BROWSER-G09.md`
+- `?? docs/tasks/BROWSER-G10.md`
+- `?? docs/tasks/BROWSER-S01.md`
+- `?? docs/tasks/BROWSER-S02.md`
+- `?? docs/tasks/BROWSER-S03.md`
+- `?? docs/tasks/BROWSER-S04.md`
+- `?? docs/tasks/BROWSER-S05.md`
+- `?? docs/tasks/BROWSER-U01.md`
+- `?? docs/tasks/BROWSER-U02.md`
+- `?? docs/tasks/BROWSER-U03.md`
+- `?? docs/tasks/BROWSER-U04.md`
+- `?? docs/tasks/BROWSER-U05.md`
+- `?? docs/tasks/BROWSER-U06.md`
+- `?? docs/tasks/BROWSER-U07.md`
+- `?? docs/tasks/BROWSER-U08.md`
+- `?? docs/tasks/BROWSER-U09.md`
+- `?? docs/tasks/BROWSER-U10.md`
+- `?? docs/tasks/BROWSER-U11.md`
+- `?? docs/tasks/BROWSER-U12.md`
+- `?? docs/tasks/BROWSER-V01.md`
+- `?? docs/tasks/BROWSER-V02.md`
+- `?? docs/tasks/BROWSER-V03.md`
+- `?? docs/tasks/BROWSER-V04.md`
+- `?? docs/tasks/BROWSER-V05.md`
+- `?? docs/tasks/BROWSER-W01.md`
+- `?? docs/tasks/BROWSER-W02.md`
+- `?? docs/tasks/BROWSER-W03.md`
+- `?? docs/tasks/BROWSER-W04.md`
+- `?? docs/tasks/BROWSER-W05.md`
+- `?? docs/topic-evaluation.md`
+- `?? docs/topic-grounding.md`
+- `?? docs/workspace-navigation.md`
+- `?? infra/foundation/local_json.py`
+- `?? infra/foundation/local_storage.py`
+- `?? infra/foundation/s3_storage.py`
+- `?? modules/content_studio/collaboration.py`
+- `?? modules/content_studio/column_performance.py`
+- `?? modules/content_studio/contributions.py`
+- `?? modules/content_studio/costs.py`
+- `?? modules/content_studio/douyin_performance_export.py`
+- `?? modules/content_studio/draft_revisions.py`
+- `?? modules/content_studio/experiments.py`
+- `?? modules/content_studio/impact_tracking.py`
+- `?? modules/content_studio/owned_site.py`
+- `?? modules/content_studio/publishing_experiments.py`
+- `?? modules/content_studio/series.py`
+- `?? modules/content_studio/shot_library.py`
+- `?? modules/content_studio/source_collection.py`
+- `?? modules/content_studio/source_collections_v2.sql`
+- `?? modules/content_studio/source_library.py`
+- `?? modules/content_studio/source_materials_v1.sql`
+- `?? modules/content_studio/source_ports.py`
+- `?? modules/content_studio/source_topic_pool_v3.sql`
+- `?? modules/content_studio/video_qa.py`
+- `?? modules/iam/domain/console_permissions.py`
+- `?? modules/iam/infrastructure/__init__.py`
+- `?? modules/iam/infrastructure/console_auth.py`
+- `?? modules/iam/infrastructure/console_auth_v1.sql`
+- `?? modules/media/catalog.py`
+- `?? modules/media/download_ticket.py`
+- `?? modules/media/image_manifest.py`
+- `?? modules/media/workspace_references.py`
+- `?? modules/operations/account_health.py`
+- `?? modules/operations/approvals.py`
+- `?? modules/operations/browser_recovery.py`
+- `?? modules/operations/browser_scheduler.py`
+- `?? modules/operations/business_backup.py`
+- `?? modules/operations/capabilities.py`
+- `?? modules/operations/expansion.py`
+- `?? modules/operations/offline_backup.py`
+- `?? modules/operations/runtime.py`
+- `?? modules/qa/container_runner.py`
+- `?? modules/qa/cross_locale.py`
+- `?? modules/support/automatic_reply_store.py`
+- `?? modules/support/browser_reply_guard.py`
+- `?? modules/support/handoff.py`
+- `?? modules/support/knowledge_evidence.py`
+- `?? modules/support/ports/authorization.py`
+- `?? modules/support/ports/reply_generation.py`
+- `?? modules/support/reply_service.py`
+- `?? modules/topic/evaluation.py`
+- `?? modules/topic/grounding.py`
+- `?? modules/topic/pool.py`
+- `?? modules/topic/ports/grounding.py`
+- `?? orchestration/persistence.py`
+- `?? packages/contracts/browser_media.py`
+- `?? packages/contracts/browser_state.py`
+- `?? packages/contracts/content_studio.py`
+- `?? packages/contracts/jsonschema/agent-definition-v2.schema.json`
+- `?? packages/contracts/jsonschema/browser-capability-report.schema.json`
+- `?? packages/contracts/jsonschema/browser-recovery.schema.json`
+- `?? packages/contracts/jsonschema/browser-visibility-check.schema.json`
+- `?? packages/contracts/jsonschema/console-auth.schema.json`
+- `?? packages/contracts/jsonschema/content-contribution-record.schema.json`
+- `?? packages/contracts/jsonschema/content-editorial-series.schema.json`
+- `?? packages/contracts/jsonschema/content-source-collection.schema.json`
+- `?? packages/contracts/jsonschema/content-source-library.schema.json`
+- `?? packages/contracts/jsonschema/cross-locale-fact-review-output.schema.json`
+- `?? packages/contracts/jsonschema/experiment-workspace.schema.json`
+- `?? packages/contracts/jsonschema/operations-safety.schema.json`
+- `?? packages/contracts/jsonschema/topic-evaluation.schema.json`
+- `?? packages/contracts/jsonschema/topic-grounding.schema.json`
+- `?? packages/contracts/jsonschema/topic-pool.schema.json`
+- `?? packages/contracts/jsonschema/workflow-business-backup.schema.json`
+- `?? packages/contracts/jsonschema/workflow-runtime.schema.json`
+- `?? packages/contracts/knowledge_errors.py`
+- `?? packages/contracts/model_calls.py`
+- `?? packages/contracts/placeholder_svg.py`
+- `?? packages/contracts/rights_errors.py`
+- `?? packages/contracts/source_errors.py`
+- `?? packages/contracts/source_json.py`
+- `?? packages/contracts/source_library_errors.py`
+- `?? packages/contracts/source_rights_errors.py`
+- `?? packages/contracts/workspace_identity.py`
+- `?? packages/contracts/workspace_persistence.py`
+- `?? packages/local_state/README.md`
+- `?? packages/local_state/json_records.py`
+- `?? packages/local_state/media_coordination.py`
+- `?? packages/local_state/ports.py`
+- `?? packages/local_state/processes.py`
+- `?? requirements-postgres.txt`
+- `?? requirements-storage.txt`
+- `?? scripts/check_workspace_visuals.py`
+- `?? scripts/collect-content-sources.py`
+- `?? scripts/manage-console-users.py`
+- `?? scripts/media-backup.py`
+- `?? scripts/media-lifecycle.py`
+- `?? scripts/run_postgres_acceptance.py`
+- `?? scripts/start-workflow-production.ps1`
+- `?? scripts/validate_imagegen_manifest.py`
+- `?? scripts/workflow-backup.py`
+- `?? tests/contract/test_workspace_shared_boundaries.py`
+- `?? tests/integration/test_account_health_api.py`
+- `?? tests/integration/test_account_health_ui.py`
+- `?? tests/integration/test_bilingual_motion_canvas.py`
+- `?? tests/integration/test_browser_capabilities_api.py`
+- `?? tests/integration/test_browser_capability_panel.py`
+- `?? tests/integration/test_browser_job_binding.py`
+- `?? tests/integration/test_browser_recovery_api.py`
+- `?? tests/integration/test_browser_recovery_ui.py`
+- `?? tests/integration/test_browser_scheduling_api.py`
+- `?? tests/integration/test_browser_scheduling_ui.py`
+- `?? tests/integration/test_browser_scheduling_worker_signals.py`
+- `?? tests/integration/test_browser_stop_boundaries.py`
+- `?? tests/integration/test_browser_visibility_controls.py`
+- `?? tests/integration/test_business_backup_api.py`
+- `?? tests/integration/test_business_backup_ui.py`
+- `?? tests/integration/test_collaboration.py`
+- `?? tests/integration/test_column_performance_api.py`
+- `?? tests/integration/test_column_performance_ui.py`
+- `?? tests/integration/test_console_api_recovery.py`
+- `?? tests/integration/test_console_auth_api.py`
+- `?? tests/integration/test_console_auth_ui.py`
+- `?? tests/integration/test_content_costs_ui.py`
+- `?? tests/integration/test_content_image_import_ui.py`
+- `?? tests/integration/test_content_performance_ui.py`
+- `?? tests/integration/test_content_studio_terminology.py`
+- `?? tests/integration/test_content_studio_video_qa.py`
+- `?? tests/integration/test_cross_locale_fact_review.py`
+- `?? tests/integration/test_cross_locale_fact_review_ui.py`
+- `?? tests/integration/test_design_tokens_ui.py`
+- `?? tests/integration/test_douyin_comment_jobs.py`
+- `?? tests/integration/test_draft_revisions_api.py`
+- `?? tests/integration/test_draft_revisions_ui.py`
+- `?? tests/integration/test_graph_persistence.py`
+- `?? tests/integration/test_human_handoff.py`
+- `?? tests/integration/test_impact_tracking_api.py`
+- `?? tests/integration/test_impact_tracking_ui.py`
+- `?? tests/integration/test_media_backup.py`
+- `?? tests/integration/test_media_catalog_api.py`
+- `?? tests/integration/test_media_workspace_ui.py`
+- `?? tests/integration/test_motion_scene_cache.py`
+- `?? tests/integration/test_motion_shot_library_render.py`
+- `?? tests/integration/test_owned_site_api.py`
+- `?? tests/integration/test_owned_site_ui.py`
+- `?? tests/integration/test_pilot_expansion.py`
+- `?? tests/integration/test_pilot_expansion_ui.py`
+- `?? tests/integration/test_publishing_experiments_api.py`
+- `?? tests/integration/test_publishing_experiments_ui.py`
+- `?? tests/integration/test_s3_storage_protocol.py`
+- `?? tests/integration/test_shot_library_editor_ui.py`
+- `?? tests/integration/test_source_collection_api.py`
+- `?? tests/integration/test_source_library_api.py`
+- `?? tests/integration/test_source_library_ui.py`
+- `?? tests/integration/test_studio_contributions.py`
+- `?? tests/integration/test_studio_contributions_ui.py`
+- `?? tests/integration/test_studio_experiments.py`
+- `?? tests/integration/test_studio_experiments_ui.py`
+- `?? tests/integration/test_studio_series.py`
+- `?? tests/integration/test_studio_series_ui.py`
+- `?? tests/integration/test_support_handoff_api.py`
+- `?? tests/integration/test_support_handoff_ui.py`
+- `?? tests/integration/test_support_knowledge_evidence.py`
+- `?? tests/integration/test_support_knowledge_ui.py`
+- `?? tests/integration/test_support_thread_api.py`
+- `?? tests/integration/test_support_thread_ui.py`
+- `?? tests/integration/test_terminology_api.py`
+- `?? tests/integration/test_terminology_ui.py`
+- `?? tests/integration/test_topic_evaluation_api.py`
+- `?? tests/integration/test_topic_evaluation_ui.py`
+- `?? tests/integration/test_topic_grounding_api.py`
+- `?? tests/integration/test_topic_grounding_ui.py`
+- `?? tests/integration/test_topic_pool_api.py`
+- `?? tests/integration/test_topic_pool_ui.py`
+- `?? tests/integration/test_workflow_launcher.py`
+- `?? tests/integration/test_workflow_runtime.py`
+- `?? tests/integration/test_workspace_accessibility_ui.py`
+- `?? tests/integration/test_workspace_navigation_ui.py`
+- `?? tests/integration/test_workspace_recent_ui.py`
+- `?? tests/integration/test_workspace_state_ui.py`
+- `?? tests/integration/test_workspace_ui_acceptance.py`
+- `?? tests/integration/test_workspace_visuals_ui.py`
+- `?? tests/integration/test_xhs_inbox_import_ui.py`
+- `?? tests/integration/test_xhs_reply_authorization.py`
+- `?? tests/integration/test_xhs_reply_ui.py`
+- `?? tests/integration/test_xhs_reply_worker.py`
+- `?? tests/postgres/conftest.py`
+- `?? tests/postgres/test_foundation_workers.py`
+- `?? tests/postgres/test_graph_workers.py`
+- `?? tests/postgres/worker_probe.py`
+- `?? tests/unit/content_studio/test_contributions.py`
+- `?? tests/unit/content_studio/test_draft_revisions.py`
+- `?? tests/unit/content_studio/test_experiments.py`
+- `?? tests/unit/content_studio/test_impact_tracking.py`
+- `?? tests/unit/content_studio/test_series.py`
+- `?? tests/unit/content_studio/test_shot_library.py`
+- `?? tests/unit/content_studio/test_source_collection.py`
+- `?? tests/unit/content_studio/test_source_library.py`
+- `?? tests/unit/content_studio/test_video_qa.py`
+- `?? tests/unit/iam/test_console_auth.py`
+- `?? tests/unit/iam/test_console_permissions.py`
+- `?? tests/unit/media/test_catalog.py`
+- `?? tests/unit/media/test_download_ticket.py`
+- `?? tests/unit/media/test_image_manifest.py`
+- `?? tests/unit/media/test_lifecycle.py`
+- `?? tests/unit/media/test_media_coordination.py`
+- `?? tests/unit/media/test_workspace_references.py`
+- `?? tests/unit/operations/test_account_health.py`
+- `?? tests/unit/operations/test_browser_recovery.py`
+- `?? tests/unit/operations/test_browser_scheduler.py`
+- `?? tests/unit/operations/test_business_backup.py`
+- `?? tests/unit/operations/test_offline_backup.py`
+- `?? tests/unit/operations/test_runtime.py`
+- `?? tests/unit/orchestration/test_human_tasks.py`
+- `?? tests/unit/orchestration/test_postgres_human_tasks.py`
+- `?? tests/unit/orchestration/test_postgres_persistence.py`
+- `?? tests/unit/platform_adapter/test_browser_identity.py`
+- `?? tests/unit/platform_adapter/test_browser_launch_handoff.py`
+- `?? tests/unit/platform_adapter/test_browser_recovery.py`
+- `?? tests/unit/platform_adapter/test_browser_visibility.py`
+- `?? tests/unit/qa/test_container_runner.py`
+- `?? tests/unit/qa/test_cross_locale.py`
+- `?? tests/unit/support/test_automatic_reply_store.py`
+- `?? tests/unit/support/test_handoff.py`
+- `?? tests/unit/support/test_thread_context.py`
+- `?? tests/unit/support/test_xhs_inbox_import.py`
+- `?? tests/unit/test_browser_capabilities.py`
+- `?? tests/unit/test_local_storage.py`
+- `?? tests/unit/topic/test_evaluation.py`
+- `?? tests/unit/topic/test_grounding.py`
+- `?? tests/unit/topic/test_pool.py`
+- `?? tests/visual/workspace-baselines/desktop-accounts.png`
+- `?? tests/visual/workspace-baselines/desktop-conflict.png`
+- `?? tests/visual/workspace-baselines/desktop-content.png`
+- `?? tests/visual/workspace-baselines/desktop-editor.png`
+- `?? tests/visual/workspace-baselines/desktop-generator.png`
+- `?? tests/visual/workspace-baselines/desktop-inbox.png`
+- `?? tests/visual/workspace-baselines/desktop-load-error.png`
+- `?? tests/visual/workspace-baselines/desktop-overview.png`
+- `?? tests/visual/workspace-baselines/desktop-publishing.png`
+- `?? tests/visual/workspace-baselines/desktop-review.png`
+- `?? tests/visual/workspace-baselines/desktop-settings.png`
+- `?? tests/visual/workspace-baselines/desktop-tasks.png`
+- `?? tests/visual/workspace-baselines/manifest.json`
+- `?? tests/visual/workspace-baselines/mobile-accounts.png`
+- `?? tests/visual/workspace-baselines/mobile-conflict.png`
+- `?? tests/visual/workspace-baselines/mobile-content.png`
+- `?? tests/visual/workspace-baselines/mobile-editor.png`
+- `?? tests/visual/workspace-baselines/mobile-generator.png`
+- `?? tests/visual/workspace-baselines/mobile-inbox.png`
+- `?? tests/visual/workspace-baselines/mobile-load-error.png`
+- `?? tests/visual/workspace-baselines/mobile-overview.png`
+- `?? tests/visual/workspace-baselines/mobile-publishing.png`
+- `?? tests/visual/workspace-baselines/mobile-review.png`
+- `?? tests/visual/workspace-baselines/mobile-settings.png`
+- `?? tests/visual/workspace-baselines/mobile-tasks.png`
 
 ## Repository classification
 
@@ -777,32 +1395,79 @@ Formal runtime source was detected under apps/modules/services/src:
 - `apps/__init__.py`
 - `apps/api/__init__.py`
 - `apps/api/__main__.py`
+- `apps/api/collaboration.py`
+- `apps/api/collaboration_assets/portal.js`
+- `apps/api/console_auth.py`
+- `apps/api/expansion.py`
 - `apps/api/main.py`
+- `apps/knowledge-site/scripts/owned_release.py`
 - `apps/knowledge-site/scripts/site_page.py`
 - `apps/knowledge-site/scripts/site_quality.py`
 - `apps/knowledge-site/scripts/site_render.py`
 - `apps/knowledge-site/scripts/site_structured_data.py`
+- `apps/media_backup.py`
+- `apps/media_workspace.py`
 - `apps/scheduler/__init__.py`
 - `apps/scheduler/__main__.py`
 - `apps/scheduler/main.py`
 - `apps/scheduler/service.py`
+- `apps/web-console/src/assets/account-health.js`
 - `apps/web-console/src/assets/account-matrix.js`
+- `apps/web-console/src/assets/account-table.js`
+- `apps/web-console/src/assets/browser-recovery.js`
+- `apps/web-console/src/assets/browser-scheduling.js`
+- `apps/web-console/src/assets/collaboration-controls.js`
+- `apps/web-console/src/assets/column-performance.js`
+- `apps/web-console/src/assets/console-auth.js`
+- `apps/web-console/src/assets/content-card.js`
+- `apps/web-console/src/assets/content-costs.js`
+- `apps/web-console/src/assets/content-editor-page.js`
+- `apps/web-console/src/assets/content-extensions.js`
 - `apps/web-console/src/assets/content-performance-controls.js`
+- `apps/web-console/src/assets/content-quality.js`
 - `apps/web-console/src/assets/creative-studio-controls.js`
 - `apps/web-console/src/assets/douyin-comment-controls.js`
 - `apps/web-console/src/assets/editorial-audit-controls.js`
 - `apps/web-console/src/assets/editorial-support-controls.js`
+- `apps/web-console/src/assets/impact-tracking.js`
+- `apps/web-console/src/assets/inbox-workspace.js`
+- `apps/web-console/src/assets/media-workspace.js`
+- `apps/web-console/src/assets/owned-site.js`
+- `apps/web-console/src/assets/pilot-expansion.js`
+- `apps/web-console/src/assets/platform-capabilities.js`
 - `apps/web-console/src/assets/production-backlog.js`
+- `apps/web-console/src/assets/publish-action-group.js`
+- `apps/web-console/src/assets/publishing-experiments.js`
+- `apps/web-console/src/assets/publishing-queue-view.js`
 - `apps/web-console/src/assets/publishing-queue.js`
 - `apps/web-console/src/assets/recording-studio.js`
+- `apps/web-console/src/assets/runtime-config.js`
+- `apps/web-console/src/assets/source-collection.js`
+- `apps/web-console/src/assets/source-library.js`
+- `apps/web-console/src/assets/studio-contributions.js`
+- `apps/web-console/src/assets/studio-experiments.js`
+- `apps/web-console/src/assets/studio-fact-review.js`
 - `apps/web-console/src/assets/studio-generation-jobs.js`
+- `apps/web-console/src/assets/studio-revisions.js`
+- `apps/web-console/src/assets/studio-series.js`
+- `apps/web-console/src/assets/terminology-workbench.js`
+- `apps/web-console/src/assets/topic-evaluation.js`
+- `apps/web-console/src/assets/topic-grounding.js`
+- `apps/web-console/src/assets/topic-pool.js`
+- `apps/web-console/src/assets/workflow-backup.js`
+- `apps/web-console/src/assets/workspace-accessibility.js`
 - `apps/web-console/src/assets/workspace-design.js`
 - `apps/web-console/src/assets/workspace-image-picker.js`
+- `apps/web-console/src/assets/workspace-navigation.js`
+- `apps/web-console/src/assets/workspace-render.js`
+- `apps/web-console/src/assets/workspace-state.js`
+- `apps/web-console/src/assets/xhs-inbox-controls.js`
 - `apps/web-console/src/assets/youtube-publish-controls.js`
 - `apps/worker/__init__.py`
 - `apps/worker/__main__.py`
 - `apps/worker/main.py`
 - `apps/worker/runtime.py`
+- `apps/workspace_services.py`
 - `modules/agent/__init__.py`
 - `modules/agent/ledger.py`
 - `modules/agent/planner.py`
@@ -834,16 +1499,32 @@ Formal runtime source was detected under apps/modules/services/src:
 - `modules/canonical_content/service.py`
 - `modules/content_studio/__init__.py`
 - `modules/content_studio/audio.py`
+- `modules/content_studio/collaboration.py`
+- `modules/content_studio/column_performance.py`
+- `modules/content_studio/contributions.py`
+- `modules/content_studio/costs.py`
 - `modules/content_studio/creative.py`
 - `modules/content_studio/discovery.py`
+- `modules/content_studio/douyin_performance_export.py`
+- `modules/content_studio/draft_revisions.py`
 - `modules/content_studio/editorial.py`
+- `modules/content_studio/experiments.py`
+- `modules/content_studio/impact_tracking.py`
 - `modules/content_studio/jobs.py`
 - `modules/content_studio/motion.py`
+- `modules/content_studio/owned_site.py`
 - `modules/content_studio/performance.py`
+- `modules/content_studio/publishing_experiments.py`
 - `modules/content_studio/recording.py`
+- `modules/content_studio/series.py`
 - `modules/content_studio/service.py`
+- `modules/content_studio/shot_library.py`
+- `modules/content_studio/source_collection.py`
 - `modules/content_studio/source_import.py`
+- `modules/content_studio/source_library.py`
+- `modules/content_studio/source_ports.py`
 - `modules/content_studio/video.py`
+- `modules/content_studio/video_qa.py`
 - `modules/distribution/__init__.py`
 - `modules/distribution/account/__init__.py`
 - `modules/distribution/account/service.py`
@@ -887,12 +1568,18 @@ Formal runtime source was detected under apps/modules/services/src:
 - `modules/iam/application/__init__.py`
 - `modules/iam/application/service.py`
 - `modules/iam/domain/__init__.py`
+- `modules/iam/domain/console_permissions.py`
 - `modules/iam/domain/models.py`
+- `modules/iam/infrastructure/__init__.py`
+- `modules/iam/infrastructure/console_auth.py`
 - `modules/knowledge/__init__.py`
 - `modules/knowledge/core_service.py`
 - `modules/knowledge/infrastructure/knowledge_schema.py`
 - `modules/knowledge/service.py`
 - `modules/media/__init__.py`
+- `modules/media/catalog.py`
+- `modules/media/download_ticket.py`
+- `modules/media/image_manifest.py`
 - `modules/media/local_demo_generator.py`
 - `modules/media/media_asset_lineage_service.py`
 - `modules/media/media_content_qa_service.py`
@@ -904,15 +1591,25 @@ Formal runtime source was detected under apps/modules/services/src:
 - `modules/media/storyboard_service.py`
 - `modules/media/subtitle_service.py`
 - `modules/media/visual_asset_service.py`
+- `modules/media/workspace_references.py`
 - `modules/model_gateway/__init__.py`
 - `modules/model_gateway/approved_provider.py`
 - `modules/model_gateway/budget.py`
 - `modules/model_gateway/console_provider.py`
 - `modules/model_gateway/service.py`
 - `modules/operations/__init__.py`
+- `modules/operations/account_health.py`
+- `modules/operations/approvals.py`
+- `modules/operations/browser_recovery.py`
+- `modules/operations/browser_scheduler.py`
+- `modules/operations/business_backup.py`
+- `modules/operations/capabilities.py`
 - `modules/operations/content_queue.py`
+- `modules/operations/expansion.py`
+- `modules/operations/offline_backup.py`
 - `modules/operations/pilot.py`
 - `modules/operations/policy.py`
+- `modules/operations/runtime.py`
 - `modules/platforms/__init__.py`
 - `modules/platforms/delivery.py`
 - `modules/platforms/receipts.py`
@@ -937,23 +1634,36 @@ Formal runtime source was detected under apps/modules/services/src:
 - `modules/provenance/source.py`
 - `modules/qa/__init__.py`
 - `modules/qa/advanced.py`
+- `modules/qa/container_runner.py`
+- `modules/qa/cross_locale.py`
 - `modules/qa/sandbox.py`
 - `modules/qa/service.py`
 - `modules/support/__init__.py`
+- `modules/support/automatic_reply_store.py`
+- `modules/support/browser_reply_guard.py`
 - `modules/support/browser_reply_store.py`
 - `modules/support/context.py`
+- `modules/support/handoff.py`
+- `modules/support/knowledge_evidence.py`
 - `modules/support/local_reply_generator.py`
+- `modules/support/ports/authorization.py`
+- `modules/support/ports/reply_generation.py`
+- `modules/support/reply_service.py`
 - `modules/support/reply_style.py`
 - `modules/support/service.py`
 - `modules/topic/__init__.py`
 - `modules/topic/brief.py`
 - `modules/topic/calendar.py`
+- `modules/topic/evaluation.py`
+- `modules/topic/grounding.py`
 - `modules/topic/infrastructure/brief_schema.py`
 - `modules/topic/infrastructure/calendar_schema.py`
 - `modules/topic/infrastructure/opportunity_schema.py`
 - `modules/topic/infrastructure/signal_schema.py`
 - `modules/topic/infrastructure/taxonomy_schema.py`
 - `modules/topic/opportunity.py`
+- `modules/topic/pool.py`
+- `modules/topic/ports/grounding.py`
 - `modules/topic/service.py`
 - `modules/topic/signal.py`
 - `modules/workflow/__init__.py`
@@ -992,37 +1702,51 @@ Formal runtime source was detected under apps/modules/services/src:
 | `README.md` | 15595 | `sha256:2c8bf8971a7d1160ca1cff1a7e235737114deee0f387619e6fe4bfa4bf8e3328` |
 | `adapters/contract/README.md` | 275 | `sha256:4ff153566dfec036aa7e80ee022c5c4ac7e0581b30cb93bffadf877940a3d27c` |
 | `adapters/douyin/__init__.py` | 58 | `sha256:c8299a8a76fdd233640f776248e8f0560a60e82a1652cd1d39d155f8b1e00e49` |
-| `adapters/douyin/comment_jobs.py` | 5838 | `sha256:fdc0ac2876d355fd78eb9022ea47c4d1c689ec724b2be67c064c703c79b26807` |
+| `adapters/douyin/comment_jobs.py` | 5898 | `sha256:1307ed8d0bca53d8c7ff8ed0690e396c5ce590a54b31e88aa10ce683864ab8bf` |
 | `adapters/douyin/inbox.py` | 6699 | `sha256:6cfa60cdb219295d9877371e50cc522a4de08488b9d1d5cafaed1514c450fdfe` |
 | `adapters/fake/README.md` | 283 | `sha256:ba31e050c12680d184143138f37e6095db03bef747afb09483d946f3e39c5ab3` |
 | `adapters/fake/__init__.py` | 181 | `sha256:700998fe8f70d81fee803803aac25cd0b3b325b390f237056325331fd826364c` |
 | `adapters/fake/official_server.py` | 13806 | `sha256:c5441c384b29dc36bf5b5893b24232007b45b382e183f9accb044e95d724ca91` |
 | `adapters/manual/README.md` | 273 | `sha256:d59bef0fc5f4a9cc268df05437b9ce4ee8f4242ecca67fee326bb5e4e7b87195` |
 | `adapters/platform_browser/__init__.py` | 689 | `sha256:440133dac031677ec4d8a3084dce93b1898cead5b4e6bf7294335c78ee961e94` |
-| `adapters/platform_browser/operator.py` | 12410 | `sha256:fd7ec0abbeb3f85c49d8be88c621f30528c30843d093cf5731e0e1f4ac7faaae` |
+| `adapters/platform_browser/identity.py` | 5097 | `sha256:01653f187052374efcf322e088ee737de694d2390bf73b431f09b512c68276c0` |
+| `adapters/platform_browser/operator.py` | 18129 | `sha256:4bb15d7df58ccfb7ddf1972b23b764bc9e0c712f2099f1d2853b1e93d89bd197` |
 | `adapters/platform_browser/profiles.py` | 9027 | `sha256:42a2f9bde8d04b1f9506d889a9b58d8f89d47bc49a05800118c62590f82acab5` |
-| `adapters/platform_browser/reservations.py` | 4810 | `sha256:307cf8326c188191283894f9cc7c1200246fe022b1bf0514a864f73c0678d039` |
-| `adapters/platform_browser/youtube.py` | 5954 | `sha256:44ae9d2943f4966c219cc009541aad1a0cc8903af9245964e99417e64eb14ffd` |
+| `adapters/platform_browser/reservations.py` | 9818 | `sha256:cf9c5ba0a0590017cdf7eefd9aea91cc0537972ccd7f48fdd389fb6ebb9bd873` |
+| `adapters/platform_browser/reservations_v2.sql` | 304 | `sha256:d7a347f725a078c7d30dfd423c04388f5e7ad79332ea9cd06d09e887ba247061` |
+| `adapters/platform_browser/state.py` | 2322 | `sha256:4751bd7397d64797b8f47c6ba77e0b19bd76190c04055c515c7924155722a7a6` |
+| `adapters/platform_browser/visibility.py` | 1064 | `sha256:ab74bd38eef1d82279e0e878cde909c8f0e2f7d5f1c31fd96e8b6cddf1abb64f` |
+| `adapters/platform_browser/youtube.py` | 9275 | `sha256:511404fa3ac0abe821ae5df26a860f2686dbaed753e5b029f5dc747422fb317a` |
 | `adapters/xiaohongshu/__init__.py` | 75 | `sha256:bf99d42faa7c125384db75b10d0f90c78a4f212c45b18eb9df7d94f0aee7f39c` |
-| `adapters/xiaohongshu/browser.py` | 13745 | `sha256:9ae97fa52a541aa321f038eac3c8ee670c7ed9d9448d9c6c5c5aa9e94a75689e` |
-| `adapters/xiaohongshu/inbox.py` | 4852 | `sha256:5b02f9726903f6cdcf3dc87ce294924d1f456394dafb1c1acf4ac8419fa0c1ef` |
-| `adapters/xiaohongshu/operator.py` | 11070 | `sha256:7b986b85cc2f767f6c149aecd4950577b6d7c20542d931b344b0a387ae113279` |
-| `adapters/xiaohongshu/session.py` | 6242 | `sha256:6e419247aa0beb2b257b43cebf2b091aa4ea4837717635a1eea9c70a1404dbee` |
+| `adapters/xiaohongshu/browser.py` | 14072 | `sha256:ba3bf46eeb08f20b7bd2b71abc9d55cf32651fedcfad6104378053c641cd0395` |
+| `adapters/xiaohongshu/inbox.py` | 5057 | `sha256:8892f4428a140a81fad6f35d7a7ef20fc5d6b855085dad30f17c682579e82bc0` |
+| `adapters/xiaohongshu/operator.py` | 13158 | `sha256:c226c5f62e8e06e7be7a39ed33106991e27dead93775fb7deb40dc321cbf2238` |
+| `adapters/xiaohongshu/session.py` | 6102 | `sha256:ba7bb0462ab9bac8aae3f8ac6ffe5546e8492db07dd51d7f50e4268b1130a7b3` |
 | `alembic.ini` | 576 | `sha256:43cb71b556fae313d03aea59033aab50e46b03d00c5e6857bfd90a920b508247` |
 | `apps/__init__.py` | 62 | `sha256:1cdc47f24c4d8980cd92e816bb63a156ef30cad06aa12d1af84d407bb740c579` |
 | `apps/api/README.md` | 446 | `sha256:00ee4c3fb0d3bdf46ad5086e7ebd73e9b2da477d860283c09b90cbfb92c0ba51` |
 | `apps/api/__init__.py` | 32 | `sha256:28c766504a198d3c17832b792c4924608f4a4fda643c7c3a22f440390f761ba5` |
 | `apps/api/__main__.py` | 161 | `sha256:bae5b4c98263891c73bb5a0ac56635e07eab1321074660c1b1b94dcfffb55ffc` |
-| `apps/api/main.py` | 230593 | `sha256:2e7775d12b5b457af25503aa08c45351df041a8875d1943c538ef89f7a6dee7a` |
-| `apps/knowledge-site/README.md` | 2283 | `sha256:4b2c9d85f876a568737f6a8348461f7ced28bf747c9797aec7aa30c44d8b6a60` |
+| `apps/api/collaboration.py` | 8336 | `sha256:04f48bf8716247c65fadc725b03a5311b5b4503af6450f4f2361f65d8368b737` |
+| `apps/api/collaboration_assets/index.html` | 1698 | `sha256:63e1ad4a49b2976c022a221761bfe9d84d972b11e122121c0b659813fe89948a` |
+| `apps/api/collaboration_assets/portal.css` | 1437 | `sha256:171519dcd49efae1c25dc8e1a6a6fed58b78cee30426faab82701dbc9a70ef2c` |
+| `apps/api/collaboration_assets/portal.js` | 5076 | `sha256:d378df61ac13d159aa9716a677c91344f51d7d41a9f9289c3cf9627c591697e6` |
+| `apps/api/console_auth.py` | 8137 | `sha256:c88a319fddb5e7847bea14e22ffcc8395e7978a17f795383afcf5c2225c382c9` |
+| `apps/api/expansion.py` | 10885 | `sha256:a1f14249407daab9eaa9ef5262bd5061fcde4087110fd7d8df661513c547d561` |
+| `apps/api/main.py` | 380023 | `sha256:5521fe33510a4d8f95fcf3610b37dd12a1bfbca3d30948b55e32325758fd54a3` |
+| `apps/knowledge-site/README.md` | 3532 | `sha256:479782bba907e35d8c88e07311ca8fdcd87718a1154ce7d725952a8f0cb7f9ff` |
 | `apps/knowledge-site/package.json` | 170 | `sha256:32d859006b73671808cad8fd910f1db1532d65e8b5a9fd6e1f13f07d0f960238` |
 | `apps/knowledge-site/pnpm-lock.yaml` | 114 | `sha256:17c814b167307942d3609c7b9d916ceddb85839573ab39baa114e30edb132a1a` |
 | `apps/knowledge-site/scripts/build.mjs` | 860 | `sha256:735c2a8c08f435a9cb4f16ef081542c0977a3d2e09549a1ee3c557ba22ccd65a` |
+| `apps/knowledge-site/scripts/owned_release.py` | 7093 | `sha256:b9d09febc84ce12594f7d7f6e35ee6c869925abc98130e492e24f7f1a804b7f0` |
 | `apps/knowledge-site/scripts/site_page.py` | 31190 | `sha256:54ea3bf84fc6d6c9bcf7b12e3f93ed44ddfd44827e0f60f12aa77a2d9cc41ca6` |
 | `apps/knowledge-site/scripts/site_quality.py` | 50486 | `sha256:c3aeec17e3a0c2b357f943a5fa0a11a8b6d3736098ed8fd5d6b2996a54b5bb78` |
 | `apps/knowledge-site/scripts/site_render.py` | 48064 | `sha256:fd8f65b7c510b1ef16dc22519fdfa66699d7f60f122bbae18bb7c72b949c223b` |
 | `apps/knowledge-site/scripts/site_structured_data.py` | 32831 | `sha256:edc2874ece017df2be2a4d2505c0bde7975be9597e55ee0fbb6ba0e7108311a4` |
 | `apps/knowledge-site/src/index.html` | 412 | `sha256:75b0e83fe627a49371d8050db18bcadeb76c67d93b963be5ac39d91fc06639f0` |
+| `apps/knowledge-site/src/site.css` | 1258 | `sha256:c1d5762f7567749113717435d2e0d7954f66fa7dd6ee4cfae1d2f12ed70468b2` |
+| `apps/media_backup.py` | 32254 | `sha256:3be7ab9f94381fb6c65b5c86c76d1160318575249012403e4d6c559cf5636bdf` |
+| `apps/media_workspace.py` | 21576 | `sha256:6ad09c24a0038712320df80f4a75a706a4d2ee0b78ee31342bb1c61d4b1c9751` |
 | `apps/scheduler/README.md` | 337 | `sha256:35a8a2eabef86bbeedf774dc76938e140a81457fd28fce3ec40534441ca7ebe7` |
 | `apps/scheduler/__init__.py` | 215 | `sha256:255f64be0f69b8e38854eb1927317e0acbcd4a3c7bfc378f710b99352d34714b` |
 | `apps/scheduler/__main__.py` | 81 | `sha256:954eaddc192523ee47f44769ae571e58baf451c0e67d752edd3874b6393600d0` |
@@ -1034,25 +1758,55 @@ Formal runtime source was detected under apps/modules/services/src:
 | `apps/web-console/package.json` | 167 | `sha256:9b5d3d2153ac4164c691902f80b75a3911a4be54f82b3579b9f6f39e078f3066` |
 | `apps/web-console/pnpm-lock.yaml` | 114 | `sha256:17c814b167307942d3609c7b9d916ceddb85839573ab39baa114e30edb132a1a` |
 | `apps/web-console/scripts/build.mjs` | 938 | `sha256:0ce2154cb920ce87e8137c6eeb58c4eefb4d04b65c71a65112fda3baeeba0b2d` |
+| `apps/web-console/src/assets/account-health.css` | 2030 | `sha256:a908bbbbc8859fe309b0cf5776c2f0f0d97968a82101a5e169e9e7fbabc095e5` |
+| `apps/web-console/src/assets/account-health.js` | 5714 | `sha256:4af4d8baa7d33ab60b5b75914aade5f1d34a79ed60a492d54f6759f74747ae33` |
 | `apps/web-console/src/assets/account-matrix.js` | 7063 | `sha256:86dbcff50cf0eda1b2a227d938f8473e3435f6adaa8cbc400030c869d7be7f67` |
+| `apps/web-console/src/assets/account-table.js` | 13639 | `sha256:64b7e9d73f567a79ea65162b470eed03ee3fc7f432b760739f732794354f6a76` |
+| `apps/web-console/src/assets/browser-recovery.css` | 1809 | `sha256:3e01617df508b14d81c68d1ccc5974e846df70328d04cbc44145af8de2ffa8c7` |
+| `apps/web-console/src/assets/browser-recovery.js` | 4174 | `sha256:4da70bb9364d292b2533c4a5d0720c8174dc091f2a78479ab31f396b6489a548` |
+| `apps/web-console/src/assets/browser-scheduling.css` | 1009 | `sha256:d90c085f17ffd5afcd95707b9962e4576286cec8d371d1d8abbc9769622d8364` |
+| `apps/web-console/src/assets/browser-scheduling.js` | 9507 | `sha256:7b101661a7bad7821d7b4a385f2accf31bdb0db9211f43cdfca7177b50e68feb` |
+| `apps/web-console/src/assets/collaboration-controls.js` | 10534 | `sha256:930f85fc834c895496dc1ba78ca0c1d52a4234dfa3338b5dbfa7a76699c869f3` |
+| `apps/web-console/src/assets/column-performance.js` | 7211 | `sha256:a759b75f862f20a14ec8de13b7c2f7b68a6a10fad03bd92dc822ecc1451c744c` |
+| `apps/web-console/src/assets/console-auth.css` | 2446 | `sha256:6a04b579fce77a6e5147a15f29600169c60dc0140349daee9976f0517d148dc5` |
+| `apps/web-console/src/assets/console-auth.js` | 8419 | `sha256:63c470ec4a37c2752eb2faae5c9a57820c0aa63595b158bf1dad414a616857f0` |
 | `apps/web-console/src/assets/console-refinements.css` | 2171 | `sha256:ae129b11235a9d0ef491b876a98cd112ed35a32f649d325a1d736e16435f87fd` |
-| `apps/web-console/src/assets/content-performance-controls.js` | 6173 | `sha256:2608262640054d7e05bfbee395b97a424cfdf0f104684be17a89a8f446abe831` |
-| `apps/web-console/src/assets/creative-studio-controls.js` | 20969 | `sha256:f3ccd27fb123bab805e2027abeae16936414cfc8b22a18372cb2a62df330952e` |
+| `apps/web-console/src/assets/content-card.js` | 2611 | `sha256:fe1b6892cbcb7534fcac46106a4c91c002ade9064adfee893be18df87ab2926d` |
+| `apps/web-console/src/assets/content-components.css` | 4613 | `sha256:8afe0a862fea98018a44310b52ce09c092da5df1e3251181a55860d7f1ed17d9` |
+| `apps/web-console/src/assets/content-costs.js` | 7947 | `sha256:bcabb557cec0b3ee22c8930b298e81af41615aa99a0259e09a6623b756d2d3e6` |
+| `apps/web-console/src/assets/content-editor-page.js` | 8820 | `sha256:97cd35441831101b6c0d754a469912b31115e0a24265b6bb47155b438923d95d` |
+| `apps/web-console/src/assets/content-extensions.js` | 4863 | `sha256:2ff1eb6582b6a70e8de374521f96512d02179fa1d382ed32cf2dcf353d2dde5d` |
+| `apps/web-console/src/assets/content-performance-controls.js` | 18091 | `sha256:565366dd5ffefccd292ac98b25f86db8fe907194b4a5186b549316c858d26dbc` |
+| `apps/web-console/src/assets/content-quality.js` | 3723 | `sha256:1911caa649e6bcda7b0820a03f6b7364e8bdf9705ddfbe1c3da7d6a778dfa950` |
+| `apps/web-console/src/assets/creative-studio-controls.js` | 40013 | `sha256:203fccc608cc7acbca8c58c932ca5b579b4a92b4d255e1a9bdc15c79588e813f` |
+| `apps/web-console/src/assets/design-tokens.css` | 3113 | `redacted:credential-name-marker; metadata-only` |
 | `apps/web-console/src/assets/douyin-comment-controls.js` | 9980 | `sha256:c19724ded3b9befe0bb9d2a3e65477efc25b9e57164c2be4842a10f5a046e613` |
 | `apps/web-console/src/assets/editorial-audit-controls.js` | 3150 | `sha256:7d583eb94f2e03ce15edd738c623c8a5a54295e44f2a83b9b544aa9072a5dc9d` |
-| `apps/web-console/src/assets/editorial-support-controls.js` | 14141 | `sha256:61e86752f2ac716b8cec51e2a6999893e08952022789ae8b7280e927c1642fac` |
-| `apps/web-console/src/assets/imagegen-manifest.json` | 7280 | `sha256:37417ccf1e7b7041bc59798a68660bb434df01a47e3445a448df508b31f37b47` |
+| `apps/web-console/src/assets/editorial-support-controls.js` | 25840 | `sha256:345d5f02611a5f757de14cd0e4ded69f5be9fcc85d7cb0f7207836ec5af7ab2b` |
+| `apps/web-console/src/assets/imagegen-manifest.json` | 10293 | `sha256:9c5b42d5349739c6984afe330c081e5f7d75fb00e1b3f8bdfcb30c28d7ac7ef6` |
+| `apps/web-console/src/assets/impact-tracking.css` | 7237 | `sha256:37a19aa7d5fac8bb22d2b6cdc0597ebaf3dd4f704744067fcbd191b2685a6df5` |
+| `apps/web-console/src/assets/impact-tracking.js` | 16272 | `sha256:e980e8d76beed33375530a99cdc2ce1109345a31a337619ea0639eddc9c88525` |
+| `apps/web-console/src/assets/inbox-workspace.js` | 2677 | `sha256:8536427e54b56b80357c148c82e4e78d88c28c1c979d1e8d97b763eb69ca0976` |
 | `apps/web-console/src/assets/jev-business-pilot-documentary-v1.png` | 1929735 | `sha256:5fd4ee328ef0145abfde19a21241ea9a7023a3bc2694c62ed379dd6df1a60131` |
 | `apps/web-console/src/assets/jev-decision-cover.png` | 1706319 | `sha256:9aba3067a4c95bdd0bd6b8679f1dd7f92e55b0520a69d7d6508e47b2fd467cd9` |
 | `apps/web-console/src/assets/jev-decision-motion-v3.html` | 9200 | `sha256:eb5abcb10ed2c218eee76b1045ce652a1eaa61e673d5246b85ed15e0ffdd1fa5` |
 | `apps/web-console/src/assets/jev-decision-motion.html` | 8877 | `sha256:e9f25eb9cc13ec75e228ce6dd21bd8141e69e2822152c7ab5605e805278a9f18` |
 | `apps/web-console/src/assets/jev-routing-comic-portrait-v1.png` | 2688248 | `sha256:db0b3c81e88b6f5de1b06a9317dea8bf27df089abd2ad4d84cd255c8ff36e2fd` |
 | `apps/web-console/src/assets/jev-type-vs-decision-paper-v1.png` | 2330214 | `sha256:feb48e976c41d90bae8d874bf1fcd58fd54c9d836291146681ae84cddb529c5b` |
-| `apps/web-console/src/assets/motion-continuous-storyboard.html` | 7791 | `sha256:25892a3b5418e2e37d5873ddc398ed292385f76a6c92e6200e0fc11efed57087` |
+| `apps/web-console/src/assets/media-workspace.css` | 1623 | `sha256:775011312d9be1f267e9ac1071064f9ba5a60d86bb4ec2576df543ad6dd52410` |
+| `apps/web-console/src/assets/media-workspace.js` | 16221 | `sha256:d4dd9ecab9cbee136dafcbbf608ce453a64eecc84ff46e9a84027c7994bef30e` |
+| `apps/web-console/src/assets/motion-continuous-storyboard.html` | 10681 | `sha256:c038deacedf74dc69a2e6a25043c540fd4b8aec008e3aa80e88ee9ca5035929d` |
 | `apps/web-console/src/assets/motion-storyboard.html` | 5053 | `sha256:02e046cc66dbf0f1e4182ada19d1e6b5efac5971eec4105715bf166e1887f3be` |
-| `apps/web-console/src/assets/product-finish.css` | 7174 | `sha256:568ad1e63b01c9a382454598877553e7e15f3e3ab2886a724330e85accb7421b` |
+| `apps/web-console/src/assets/owned-site.js` | 8811 | `sha256:5f4c026bc68e962995a1de39336c36836a12671301b0091c6363a97d62cbaf84` |
+| `apps/web-console/src/assets/pilot-expansion.js` | 12488 | `sha256:8259f74f1b4de8aafb915de94730832b27ffef08e232aee08a6a393e6755ef62` |
+| `apps/web-console/src/assets/platform-capabilities.css` | 1892 | `sha256:e52f8ec311db290c658f752bdbfa3bd08bb428717206f1b1a5ffa69745b572a2` |
+| `apps/web-console/src/assets/platform-capabilities.js` | 6003 | `sha256:a4e56d7b12b4c6ac8fabf06e0aad72ab02919c3f16917aef86d5e7414dffc318` |
+| `apps/web-console/src/assets/product-finish.css` | 9962 | `sha256:9db1e21d980e9ec783f04e838425286225a22d5a64333284c3c7512925f0ab36` |
 | `apps/web-console/src/assets/production-backlog.js` | 3478 | `sha256:fc69b2f92e3ecffde12e39e2d3a38192999897dc5e35484a6bccd2df05b5fc05` |
-| `apps/web-console/src/assets/publishing-queue.js` | 7111 | `sha256:b16baf7598e186febaa492aa977c635bab5bdabaa67ce9640743842df27bbe92` |
+| `apps/web-console/src/assets/publish-action-group.js` | 1665 | `sha256:2bfac706893822e7706d06882236d4ebe63d23553e18a17646d8e9bfc051b6fb` |
+| `apps/web-console/src/assets/publishing-experiments.js` | 14378 | `sha256:06e0d8ba623103b8225d1a1625aad21f8d578a8b13740a94d96f69fa223db850` |
+| `apps/web-console/src/assets/publishing-queue-view.js` | 12761 | `sha256:35d0b53c1dba2d9acf818806854088c3cba2d44632a74cc8177cacce309ae811` |
+| `apps/web-console/src/assets/publishing-queue.js` | 7178 | `sha256:0eedd86e2a00022d40e07f4894352403c4e00b0e2f02de40f7c3a6c42cf6da51` |
 | `apps/web-console/src/assets/rag-evaluation-cover.png` | 2027169 | `sha256:b53fcc3d210db9b620c206d87caac36cfeb219748f07fc6083ec68e9bc749489` |
 | `apps/web-console/src/assets/rag-evaluation-field-note-landscape.png` | 1773536 | `sha256:a8ae6de09358fbd2e837dfb1fa423c0d04588bf9d9708436a7316052599af301` |
 | `apps/web-console/src/assets/rag-knowledge-evaluation-cover-web.jpg` | 168121 | `sha256:14297c518451333fc5536157138162e3bb12280fbc42e80c07f912b8bcc09b93` |
@@ -1060,17 +1814,48 @@ Formal runtime source was detected under apps/modules/services/src:
 | `apps/web-console/src/assets/rag-retrieval-traceability-portrait.png` | 1781681 | `sha256:495586b6d1b0837faa04880d6288c143f1df1c46123a76138fbccd5c9d77ecb4` |
 | `apps/web-console/src/assets/rag-topk-retrieval-observability-landscape.png` | 1674766 | `sha256:6fb1fb9b7f6716a3344864e0f1fd5f5b0ca8c53abf684f7d2d6fd68f2ea5cd69` |
 | `apps/web-console/src/assets/recording-studio.js` | 8523 | `sha256:f0b8975124c409a1b7f1d6c753e9bf94d6d588434a7f95e27368549a6862f76c` |
-| `apps/web-console/src/assets/studio-generation-jobs.js` | 5666 | `sha256:113c770236814467bb0234ebefc1191708ac3d039e0438f85bf824e07c3bb85b` |
-| `apps/web-console/src/assets/workspace-design.css` | 43775 | `sha256:975e8d4cd8306b9ef5ca7e5284692022509a2b50fbf47ab64264f105b054f1f6` |
-| `apps/web-console/src/assets/workspace-design.js` | 23058 | `sha256:4261159abbe008a1394a3ace75ccc0fad2cb11ee8650f35120d91740d79c4b01` |
+| `apps/web-console/src/assets/runtime-config.js` | 198 | `sha256:6a8ba978f481cb44d72c359c25fcff6fd2797eafe8b09f754ddfca6e832a7f1c` |
+| `apps/web-console/src/assets/source-collection.css` | 5486 | `sha256:b29fff2b1f73f11e20d94536df4460dac3415865e8672cc49bbd823881a7f215` |
+| `apps/web-console/src/assets/source-collection.js` | 14487 | `sha256:4a772798e589c3a40d030ec9086f6a6a73eb760a2912c5cc3602c5c94ce7f16c` |
+| `apps/web-console/src/assets/source-library.css` | 3745 | `sha256:bb2b1d42aa04fdf983c253cf8af37e5be315d3dec3c1e91f654ebdcedea98f5e` |
+| `apps/web-console/src/assets/source-library.js` | 21472 | `sha256:ee90935172bd10a5d152342e7c90f3b10db873026abecf92c17f2ebca8a74b7d` |
+| `apps/web-console/src/assets/studio-contributions.js` | 10819 | `sha256:aa82795a2d1aa65f848aa15fd669969ac8063c9811f16c8d8c0eeca5b7f5a91c` |
+| `apps/web-console/src/assets/studio-experiments.js` | 13842 | `sha256:892ac67fb912989e3a53d79105d735c5eb8f48508d4aded02cdcc9cdfe667b33` |
+| `apps/web-console/src/assets/studio-fact-review.js` | 4114 | `sha256:bf887ad0e315191b39d0fbd5939e24bfe8e68a3c11dd9d260e309f3200b30072` |
+| `apps/web-console/src/assets/studio-generation-jobs.js` | 5874 | `sha256:6e3b5ff392e2288748c2118e6d6250e2bfb3b9da2f99cd3adb42711d66a1db84` |
+| `apps/web-console/src/assets/studio-revisions.css` | 2837 | `sha256:e08adb61ef6cbf5149fd47a7a72fb4dc1beb84f23864bbde6f2ad4f9a24eb8aa` |
+| `apps/web-console/src/assets/studio-revisions.js` | 4942 | `sha256:f20c0e4907df73bcbd0364d1d490096b9c1766d04bff839577233718e68749f7` |
+| `apps/web-console/src/assets/studio-series.css` | 5439 | `sha256:468bcd86ddf3204c440f07704c176e58cceabf9c5a84fd53eecd39d4477cf503` |
+| `apps/web-console/src/assets/studio-series.js` | 23297 | `sha256:3b77f94a0bb660b21aee358d53bfb0f53b4cecbec9f5f1a1b7154f2c2c952003` |
+| `apps/web-console/src/assets/support-knowledge.css` | 1232 | `sha256:7c8c0f17ba3b28b56319b4402b5f3f7b40819bf94f911dc13b6706d917b23c5b` |
+| `apps/web-console/src/assets/terminology-workbench.css` | 3602 | `sha256:0a2f65e092258a91c093fcfe905e743378be88b4d42875f031ed6f75fae8af7e` |
+| `apps/web-console/src/assets/terminology-workbench.js` | 10541 | `sha256:3411dc620abd8628914b2ab7f6a16d4a4b42635c24970b23a725185e7cec18f3` |
+| `apps/web-console/src/assets/topic-evaluation.css` | 6913 | `sha256:67ee6319ae61962e7fb0a8ffbf73d69cf1d48ca6d642a5d3a8f2401bb30b6cdb` |
+| `apps/web-console/src/assets/topic-evaluation.js` | 14109 | `sha256:f5116bbb98f3ee95783fd2cf47fb2ce569be0e86955410f4fe66f4b0a2b8e8b2` |
+| `apps/web-console/src/assets/topic-grounding.css` | 7420 | `sha256:3f3505aeb54fdfd0039fa0d94a1831ffa3808c9163cd131924c2e05de87a60f5` |
+| `apps/web-console/src/assets/topic-grounding.js` | 20822 | `sha256:516e0653d291a6368005f2dbcd82cb1ce4d7766408179e51c54b15f6222680b0` |
+| `apps/web-console/src/assets/topic-pool.css` | 6223 | `sha256:ca561a1f9905c87b4862d8255fab4c1a62075f0352bcae77ddbd59d5c092af4c` |
+| `apps/web-console/src/assets/topic-pool.js` | 15857 | `sha256:54c026c6f06653175aada8a62282228967652fb36abc65aa4678772e4ea91db4` |
+| `apps/web-console/src/assets/workflow-backup.js` | 1523 | `sha256:ae6d97e72145d619fd401ed684f7b31043f79bd3f354f3ed3246289770106da5` |
+| `apps/web-console/src/assets/workspace-accessibility.css` | 2984 | `sha256:31de29b00071c000728a9bd78c62aa0e51d91e731048c8065d3db22774b1791d` |
+| `apps/web-console/src/assets/workspace-accessibility.js` | 6849 | `sha256:fe6e905bb5d782d2ecbb552aad7e17335580f296db7010390164bf78604b5354` |
+| `apps/web-console/src/assets/workspace-design.css` | 60865 | `sha256:a200fdcb8a45dfa7180e58403ec6a879a53e1d33c212e636ba9798878d8b6026` |
+| `apps/web-console/src/assets/workspace-design.js` | 27664 | `sha256:bf2c59de242325fb206366295c69e0fc1639213b4dfdcf503ba7259fc2da0842` |
 | `apps/web-console/src/assets/workspace-image-picker.js` | 2572 | `sha256:df39e2f7445ba6b5418891f1db05527d66fcc5fcf31a3ac4a6d48e901da4d977` |
-| `apps/web-console/src/assets/youtube-publish-controls.js` | 1995 | `sha256:a0f7bd8db53bef44c097129f3901e061757259038220cebe12d2e14296c1ce87` |
-| `apps/web-console/src/index.html` | 398747 | `sha256:751d3092d24782cd438ff9e4ed05b60e144ca3b65fff271989a172d3524b3cdf` |
+| `apps/web-console/src/assets/workspace-navigation.css` | 4375 | `sha256:8eae2d07749dce9ccd8f8fe82dbdf376dce85f519aed0bf7526b451cb2bb5432` |
+| `apps/web-console/src/assets/workspace-navigation.js` | 7717 | `sha256:56bfc843af70e37510e912acf97e8fa3755c6cc4f17f948115fd4efc4c53d80c` |
+| `apps/web-console/src/assets/workspace-render.js` | 1894 | `sha256:a4a8195a15b3aed45c444cd5904540c984da5c364c9cb9443ddcc4ad631dab1b` |
+| `apps/web-console/src/assets/workspace-state.css` | 2922 | `sha256:64e9becf77068a6c937030553c0f6ed6b6047591a8286e5f3bc53ac5e7748f5b` |
+| `apps/web-console/src/assets/workspace-state.js` | 17743 | `sha256:c7118ad9ce075bfc09df48f160d15084db4851982cd5aae3e4f9cb3216d605cd` |
+| `apps/web-console/src/assets/xhs-inbox-controls.js` | 2827 | `sha256:f631b95696fb8f557968813eabffa77127bd8f3ec747f6da381267c41a50cda7` |
+| `apps/web-console/src/assets/youtube-publish-controls.js` | 3796 | `sha256:91f63d4b00f89db72c28c867d14d7ced3a9aa3eff8210c1c1386c75044931ca2` |
+| `apps/web-console/src/index.html` | 443633 | `sha256:eb0c3bc82f2c4f8e49fdfb75aecbf3d02ea2f2b4231c1fc519f1abdb786ea480` |
 | `apps/worker/README.md` | 843 | `sha256:585eb3815e3271923e72d2c66325ce36be5af3c66135774cb734008315742021` |
 | `apps/worker/__init__.py` | 31 | `sha256:53da4abf7d557e2589aa76efd85c921469f44127a4035ec9f6c2f6361484ee76` |
 | `apps/worker/__main__.py` | 81 | `sha256:954eaddc192523ee47f44769ae571e58baf451c0e67d752edd3874b6393600d0` |
 | `apps/worker/main.py` | 2775 | `sha256:f596466c5db912331cca5fd1da0311c8ee2b51723df3b1e4dbd84903e927db40` |
 | `apps/worker/runtime.py` | 12822 | `sha256:45c00ca8c7932ae64c88f3d6e2b67638ebc9995a85af15ff8eb77644d9a99fa5` |
+| `apps/workspace_services.py` | 1411 | `sha256:ad2659c5adaa6bd95d430f453b55ce81ac63ec1670e4907eec554254e2917bd3` |
 | `ci/tooling.lock` | 146 | `sha256:da351a667e980b99e2db75222fba85219e1586b5eead3632c157654b57118a4c` |
 | `deploy/environments/dev/README.md` | 426 | `sha256:ddc7937f7e1ebac0e109e5dd7baabe0eb7434e7a705e8804e4c6c18320ba6d09` |
 | `deploy/environments/dev/database.env.example` | 231 | `sha256:d33e702880ebb9eec8d8dabd0d3bfd982be989f6744cc1816cbb5481e6bcdf9b` |
@@ -1086,6 +1871,8 @@ Formal runtime source was detected under apps/modules/services/src:
 | `docs/START_HERE.md` | 4326 | `sha256:4c58840d7d30b71869b76b028f89928e6a676315a242ccd72d5c7e4693149feb` |
 | `docs/adr/ADR-001-langchain-langgraph-architecture.md` | 7117 | `sha256:6bcf17ea46d7d2cd484daaa18dca95b40f4801fca984b32171e49fb0fc8212bb` |
 | `docs/adr/ADR-002-live-feedback-observation-port.md` | 1619 | `sha256:e69703200f1c96d80389f30ce1860904c3e60dd44a11457a55cbba130facb035` |
+| `docs/adr/ADR-003-browser-first-incremental-development.md` | 1722 | `sha256:6cf38f0df1f6e6edc4c073d522d1009c688b787ee2dd363b15ba8cb94d9d3e56` |
+| `docs/adr/ADR-004-workspace-contracts-and-local-state.md` | 2493 | `sha256:5c544d9a0f4ec7ac064997b7c019a0a13358af8c034272b34d82aba23f69e2a3` |
 | `docs/asset-provenance/jev-business-pilot-documentary-v1.json` | 951 | `sha256:16c4036102a862b4b14bb6a1033b225d30edca6317f8efa6a3d57c77f6812599` |
 | `docs/asset-provenance/jev-routing-comic-portrait-v1.json` | 937 | `sha256:ab49fd9657b38395e18afd4d93c75f7492c84b992a483b59a4c95842487fc711` |
 | `docs/asset-provenance/jev-type-vs-decision-paper-v1.json` | 945 | `sha256:920e00da6a399bd3a2a0870a4484980d8eb4a9ffc33d1692cb31a370e31a34b3` |
@@ -1096,6 +1883,9 @@ Formal runtime source was detected under apps/modules/services/src:
 | `docs/audits/contract-gap-audit.md` | 5408 | `sha256:459bdaccc9b30e1bc261071c2339dea55cc1e184496fc31b9fac35d535e923ed` |
 | `docs/audits/foundation-overall-audit-2026-09-16.md` | 4673 | `sha256:56c57a8e8b88a822bd92caa160ae25a9218cb830eea78fe43012f5531f50648c` |
 | `docs/audits/v2.4-readiness-audit.md` | 8467 | `sha256:b6b55062aeb76aec161e953aee93a3895f3de7a093667de704ffdad05459eb3c` |
+| `docs/audits/workspace-overall-2026-11-03.md` | 9299 | `sha256:8fff41285951b373fab35cb724a862a48f6734188ecd87a68f68edb077a85fd6` |
+| `docs/bidirectional-topic-pool.md` | 3724 | `sha256:cc0c5b8090e5880cb89cd5faff8fd886b9fa3108dc9e65ce0d79218c8ca4cb9c` |
+| `docs/browser-development-plan.md` | 40966 | `sha256:e54258e2280420522bd84afdbec5a153a5999e2bb229512313d8f127ba6d1554` |
 | `docs/content-generation-recovery.md` | 3982 | `sha256:7b58d825394164045bd0e050244c024689288f741617833049902d3e34d8edd6` |
 | `docs/content-workspace-upgrade.md` | 3699 | `sha256:76e4a43b0210dfccda976994f6ff31bc2a917436d6b282ab73077c78bdfd9702` |
 | `docs/contracts/analytics-event-catalog-v1.yaml` | 3824 | `sha256:b2d88dd46cca297df1c20e379da4a6796ba338463fbd3d607e4ba9140d480775` |
@@ -1103,7 +1893,75 @@ Formal runtime source was detected under apps/modules/services/src:
 | `docs/contracts/event-registry.yaml` | 74324 | `sha256:6b41c5bc25869e6e24504c78a4cb684d65eac649993714b55a11e6e02456bb20` |
 | `docs/contracts/migration-manifest.yaml` | 75595 | `sha256:27024feee1e689b54a000b21a0679d06cb2e76b66805fc267260e09a3d8703c3` |
 | `docs/contracts/state-registry.yaml` | 36536 | `sha256:23ed22eeec5acaf98306fdaba94a868f1fbe4296799034152fc80785b7a2cbb2` |
-| `docs/douyin-comment-automation.md` | 5957 | `sha256:52eea6fff23c98140bc294868f9ba66bfa6e755e628863716f71b3045cba7724` |
+| `docs/design-system.md` | 4132 | `sha256:c7d26818d29b31dfdd031c86c6b154253686d98b9df4b4a00e5a96ecd9c5ca27` |
+| `docs/douyin-comment-automation.md` | 6373 | `sha256:7b0d85091d74bcb807a0101e081760028389e377f35865779c6cc46a16423803` |
+| `docs/evidence/browser-a01.md` | 3647 | `sha256:bfd1065f238a457e7694823a363ec643b844ff60e9b209a11ad2be3f8a06300b` |
+| `docs/evidence/browser-a04.md` | 4664 | `sha256:ef29c8a6418aa8436127c701de002611416120a316a2f9373fb0d4d89c6a0541` |
+| `docs/evidence/browser-a05.md` | 5251 | `sha256:f4a05cf56025354ae114f2cd4cccb92fa0d414afea313e5eacd26905b08151ce` |
+| `docs/evidence/browser-a06.md` | 5311 | `sha256:183fafc94737212efa426da84946bd6c6efd6776cb84cb2165a52657d693fb12` |
+| `docs/evidence/browser-a07.md` | 7201 | `sha256:12e7a18b5441b31bd1baec6b2cca44c24da08c5e7d7e0c4c28ccd95b6f9043db` |
+| `docs/evidence/browser-a08.md` | 4823 | `sha256:50442df718813d44fa7861e3aec7a1dbdd4d1829e77a699866aa8a49a81a6325` |
+| `docs/evidence/browser-a09.md` | 5925 | `sha256:6217e374498a584e472e5957f43f4b994840084d087b9632f2e879f952dcb25a` |
+| `docs/evidence/browser-a10.md` | 6139 | `sha256:afd867387fe8e2b12f7ef03148d0bc20839686eec789092c620c5b60edc114d3` |
+| `docs/evidence/browser-a11.md` | 5736 | `sha256:405fdebc0a9f71f9d84b2ef787f86f8d97c3a9e792a8722bfd530deb105244da` |
+| `docs/evidence/browser-a12.md` | 5395 | `sha256:0068928711930b11e3531de87c00dca71da30e40f98fb0f63fb14cb00541c71c` |
+| `docs/evidence/browser-c01.md` | 7505 | `sha256:407e5dca5334e327c6b4c599a2c37ba86fe46a2311a90392843a8f2cf6ecce44` |
+| `docs/evidence/browser-c02.md` | 3142 | `sha256:cdc3d307992682d0850ad0a8026fc1401427faecb2dea6ae1b04d9e1d094c69b` |
+| `docs/evidence/browser-c03.md` | 2799 | `sha256:e7b23060b38cdc8d47e874903226242060578af170b9366952817c5320879744` |
+| `docs/evidence/browser-c04.md` | 2352 | `sha256:a080a60a795fd509eb40a93969533d41dfdd35224cb7b8787aeae64ab1b6c832` |
+| `docs/evidence/browser-c05.md` | 2489 | `sha256:8c83cf087d6e4650042ed9c4b1d591ae47f59cf8077e0e483f277180b1e2ca04` |
+| `docs/evidence/browser-c06.md` | 3733 | `sha256:44e93d95a1275e8378c505d730011b18a0cbeb548541e0f923bccdead314c101` |
+| `docs/evidence/browser-c07.md` | 3475 | `sha256:3ba0040290ad4c391c62370ba67bf4806c577d8296505049f212998f7861c3b6` |
+| `docs/evidence/browser-c08.md` | 3242 | `sha256:1a92ab39efcf82ce3ff5715d41d08b3230f5c1aa20738a7c7c7d4bada5ea39e6` |
+| `docs/evidence/browser-c09.md` | 3530 | `sha256:e596a96cda1cac64401ac2f9e377d9dd400623d6f425f65f4dac8dc169bb415b` |
+| `docs/evidence/browser-c10.md` | 3776 | `sha256:679bd3a520e6b05df8bba46bfc558e7c35315396b377bec6911926e8ea2b6233` |
+| `docs/evidence/browser-c11.md` | 3893 | `sha256:38193b86db76ee5eb8e22e93b63a3e397368cf40222c346cc88674f8a088c28b` |
+| `docs/evidence/browser-c12.md` | 4043 | `sha256:a56249bca525e0b5c395c3e053df4135a20a99c422e8f0067246e8edabf664cd` |
+| `docs/evidence/browser-g01-audit.md` | 6387 | `sha256:2626bd57b29c78ac57809e91b8576a7bfbf4632b448b78ce3646cb2a51f19878` |
+| `docs/evidence/browser-g02-audit.md` | 6448 | `sha256:226300a6da624214c43725cbc52a341aa3d87f407939a626c30ad5481bef3a51` |
+| `docs/evidence/browser-g03-audit.md` | 2998 | `sha256:f42e75f38ebbe89f251da990dca52183bbb48d430ff8b0190be7aa70467f76e4` |
+| `docs/evidence/browser-g03-catalog.md` | 9792 | `sha256:54c9fdd531c30fa94474172a1a8162c06a7e649f68117708ff14cf2f8a38c6db` |
+| `docs/evidence/browser-g03-foundation.md` | 2901 | `sha256:0f2bea17e88f20ced38ec26b04a8dc78485bf8f91072198a789c7dcc8af66cb6` |
+| `docs/evidence/browser-g03-paired-backup.md` | 7017 | `sha256:15500d837a66ada43f65b8d96e04e9ba173205efd55b818ea42ca6641c9fc96a` |
+| `docs/evidence/browser-g03-reference-preview.md` | 2562 | `sha256:78965240bfee05825ce56bd0dc667fabf8ac6bd7d9634b4b482390ee58380901` |
+| `docs/evidence/browser-g03-writer-coordination.md` | 5117 | `sha256:a79c0544746854fb180c5c9410e1961bb8a1e9accd47ef6ab082c32e9d447072` |
+| `docs/evidence/browser-g04-import.md` | 7825 | `sha256:0f94ed953369286c885a4a3f5f5b1008bc267c7d810ce8996f8e27fd8445e3b0` |
+| `docs/evidence/browser-g05-costs.md` | 1811 | `sha256:a46881862f6824a7a8203b418515ff272e406a6a964dc92f80e5cfd0b3e04b63` |
+| `docs/evidence/browser-g06-columns.md` | 1797 | `sha256:6f0f7d22096c12169a2549c09baa21fc9a36b5561d1a299d501ff4c5f791c873` |
+| `docs/evidence/browser-g07-experiments.md` | 2039 | `sha256:8367f2361eb252545965bd0a468ee9f48e197bcf0a5c188c1f8a8f2d0c8a9b34` |
+| `docs/evidence/browser-g08-owned-site.md` | 2044 | `sha256:0d344865e632972aafb792c5ffd5891a2a53315df9efcb0f7e9cd92114dda821` |
+| `docs/evidence/browser-g09-collaboration.md` | 1588 | `sha256:26c7fdfa436a8414e6371957d0db0c4f5f3f96038ca07fc45b8bb25ad775c4af` |
+| `docs/evidence/browser-g10-expansion.md` | 1410 | `sha256:27fc6478a2097649e846193e1ddcf8754ceb9ddbdab3bb5ba4e274cd9bb8cf1a` |
+| `docs/evidence/browser-s01.md` | 3660 | `sha256:583782fcd4d1670c8e635bea82971accd495a5d35565ba461ae25e1945eb9fdd` |
+| `docs/evidence/browser-s02-audit.md` | 11344 | `sha256:aa3ee35264f48aaab3e95ef3c3a638bfe16b809d583313973dcfa192c5333e03` |
+| `docs/evidence/browser-s03-audit.md` | 7094 | `sha256:bec378090c27d139c554fcad69b4c768d95f6ee5c207ba7f9c10c14141a06be8` |
+| `docs/evidence/browser-s04-audit.md` | 8410 | `sha256:15cf6fc2862fe3d5f9a80f56b3d7e202666165899622e2c086942677bd3f4101` |
+| `docs/evidence/browser-s05-audit.md` | 8193 | `sha256:96fbd5123072b439b54d03010bd0887d4066ec3321d8d3c335c4c399ca30bf8b` |
+| `docs/evidence/browser-u01.md` | 4245 | `sha256:a67a3aa399db40e7228ca9d4e230bac8b94868d1c5d1f86edb974cef41feb1eb` |
+| `docs/evidence/browser-u02.md` | 4279 | `sha256:d7e35b9852eef78c66ce11b49600d963a81ac8231fb4d53801bbd539a9717735` |
+| `docs/evidence/browser-u03-audit.md` | 2757 | `sha256:63f1d0975456d4ab5b2a5021c7c339cd4f108e39980968c75f5a804a11aeadc1` |
+| `docs/evidence/browser-u03-u06-acceptance.md` | 5366 | `sha256:5ea42925dd3697a7cffe0a43fc8e2a3a1b3a5bccf20a9fe78ca65aff0d6e5d10` |
+| `docs/evidence/browser-u04-audit.md` | 2831 | `sha256:05f29c2b42fb1efce8d2a6f7b81b2deea6aa0dbf631af36df1cd81788fc0e097` |
+| `docs/evidence/browser-u05-audit.md` | 2977 | `sha256:3014a0e26b6709928e04cf938ac4267af2aa8375dc67015c050055229e62db62` |
+| `docs/evidence/browser-u06-audit.md` | 3479 | `sha256:42735477a984b595599bc6aef1fd77af5dc4e354b093692d9f9a9be0ab468e85` |
+| `docs/evidence/browser-u07-audit.md` | 1986 | `sha256:5b6b9f71e2d6ccd8fce1fe92a72bf5a32b56ce81bde70c2b55b5e352ae88bfd0` |
+| `docs/evidence/browser-u08-audit.md` | 1302 | `sha256:58c1cac3c6e410606ae4fb4eb64b54e091a3ee44f3973d5276ca7d967af2177f` |
+| `docs/evidence/browser-u09-audit.md` | 5568 | `sha256:44b82d07d26a93bb0ac8878e9d9ccf7b91057f206bacbccdec6f52036b3cf96b` |
+| `docs/evidence/browser-u10-audit.md` | 3740 | `sha256:1376c914de8eb653c25f3aa9c7c04d409dfb3c311c173d9da62b7e53d892db6f` |
+| `docs/evidence/browser-u11-audit.md` | 4951 | `sha256:0163a71997c686c416941fd159158339d54a03420dc3f2045d53fd4b761568e2` |
+| `docs/evidence/browser-u12-audit.md` | 3192 | `sha256:5a43c317c64d9e37f82d1a12deca7c3ba570b77a58805c434df6288ad54917a1` |
+| `docs/evidence/browser-v01.md` | 2317 | `sha256:44bf016e8c9247d80bf58862bdb9c47414a02890a41ca023824df3c7abd40199` |
+| `docs/evidence/browser-v02.md` | 3091 | `sha256:91c35ff0653019fb53468a1cc4fa9a28aaf0e7e4262d7f7c80cc41db13fc081e` |
+| `docs/evidence/browser-v03.md` | 4622 | `sha256:67a3c799c276e4084458d7e28299cb1a0200e2146983308df4228de1ab97be5e` |
+| `docs/evidence/browser-v04.md` | 2882 | `sha256:71189d9413ab7b62994c6841bf971fb153a3227152f19a39cf8611a949df2d20` |
+| `docs/evidence/browser-v05.md` | 2766 | `sha256:b4134b547559a6182ec81a37dc2a63255796dec9b81dc2651648609cfdc053e1` |
+| `docs/evidence/browser-w01.md` | 1588 | `sha256:d6cc98daf10772960c22eda14e9a907d80ad6a58049ff63bd9e72b291629c7f3` |
+| `docs/evidence/browser-w02.md` | 1886 | `sha256:78179060a4c3f0f66bfe6a0fb48b4e28694d28109eab448381587f06daccc78a` |
+| `docs/evidence/browser-w03.md` | 1985 | `sha256:f269bdd8089a637ce505caee8bbf44a0edf2d81dae2bd79560c1338b647b07d5` |
+| `docs/evidence/browser-w04.md` | 3090 | `sha256:2a175a03b1eeb00ab584d459eb5711c0edcbaa0f212869421f04cc3ec6614d3d` |
+| `docs/evidence/browser-w05.md` | 3080 | `sha256:87ba5095f06e752b9a117a82c613a207b3bb720a13f46a1e1ef746d293faba57` |
+| `docs/evidence/project-regression-2026-11-03.md` | 3489 | `sha256:283c11b1a54c6548c92a6b4c4fb0dec379ecaba0d2d702a4382f756b0d2223b5` |
+| `docs/evidence/workspace-architecture-decoupling.md` | 4395 | `sha256:939e118559d69e9a01bc9d1c089c6c3fb5ff9656758def6ddc7cb3d7191f167a` |
 | `docs/external-dependencies.yaml` | 1594 | `sha256:6b5093923f164dee704973cf991c855d284e76c708d4f744e66fa6e139052c00` |
 | `docs/foundation/ACCOUNT-CORE-001-EVIDENCE.yaml` | 656 | `sha256:1e92b84f60f17260811f788203d46644272d27d8b7b3bc9233a5191291ffc8c3` |
 | `docs/foundation/ACCOUNT-OAUTH-IMPLEMENTATION-READINESS.yaml` | 3284 | `sha256:7b1f6bb72028c83ff52ea86b61f791c95a40361d1d410452558812d0ec4665ce` |
@@ -1239,6 +2097,8 @@ Formal runtime source was detected under apps/modules/services/src:
 | `docs/foundation/WORKFLOW-CORE-002-EVIDENCE.yaml` | 917 | `sha256:8bdc21cfac1e51074b24a1b904e4264ddc1a900edc5d048ef56499bc625628a0` |
 | `docs/foundation/WORKFLOW-CORE-003-EVIDENCE.yaml` | 759 | `sha256:7cb8b851e1e8dc15b349d1afe026a3095db852ba701b12a83a8d71d4a74fc95c` |
 | `docs/foundation/architecture-guard-v1.yaml` | 4864 | `sha256:0ee120fc238a297d976466f0577f3463ea60dc21c74fb143abc8daebe0e03d29` |
+| `docs/foundation/architecture-guard-v2.yaml` | 6563 | `sha256:758c88f9fd68bc7f3f5000f98989c088c9a509dcae936a3fb42d16c8074f394c` |
+| `docs/foundation/architecture-guard-v3.yaml` | 7076 | `sha256:acab3b958613ef257752313489377344982106d504604490e89a9b77ca067935` |
 | `docs/foundation/development-progress-2026-09-17.md` | 2794 | `sha256:11b8dbc2e735a2b53ca73de857ac8c14be55aac498e7f8230eb1b151ad9a9ffd` |
 | `docs/foundation/development-progress-2026-09-18.md` | 9469 | `sha256:0d818f9213503ffb995c61d41e8da6aec986ca00ddd06fe94475322e06b9b6bc` |
 | `docs/foundation/development-progress-2026-09-19.md` | 19750 | `sha256:de6c02321c95b00bd39aee2b0b60574141837f7ba1c9f2920c2a5bb739a9fbea` |
@@ -1287,10 +2147,29 @@ Formal runtime source was detected under apps/modules/services/src:
 | `docs/graphs/v3-version-policy.yaml` | 607 | `sha256:ae33d260981bc4ee4af1943cd4521f4b002066f51bf73b113c74b8d55099deb8` |
 | `docs/jev-content-quality-pilot.md` | 17192 | `sha256:e81ef7852cf98cc67f7ad42695f164c17c94011a1932e6ae0bc94669030874a2` |
 | `docs/modules/README.md` | 219 | `sha256:948a873bda430e8923104be9e535ce44b2776f0602dee7a2fcb0ea6d067d2fb1` |
+| `docs/platform-capabilities.json` | 20087 | `sha256:841983597b6eae9a33ad6965b60e5d7752d21db10bc1d6bbfbefb5d94e69868e` |
 | `docs/runbooks/README.md` | 235 | `sha256:994005e3130cc7a3962801027699a693274b744b35934f262de13aad1cf7350a` |
-| `docs/runbooks/foundation-bootstrap.md` | 1406 | `sha256:ff430ab066c9ae954c0702004de927507890b45b4db0f2ad78a3997196234f47` |
+| `docs/runbooks/account-health-and-stop.md` | 3376 | `sha256:60dd06977309f2a936d13c422163e6dcf805ef20cf5bafa3f4e7c25bcba88ba4` |
+| `docs/runbooks/browser-publish-recovery.md` | 4436 | `sha256:b2392b6d294a04e97035d3f36da4adbe157483b451f3863843ab6e84d32754dc` |
+| `docs/runbooks/browser-scheduling.md` | 5084 | `sha256:45a526a1f7335aac919cda7f93a9f8d62730891e895785535e1c0116d5a9f801` |
+| `docs/runbooks/collaboration.md` | 1716 | `sha256:078777479e2463c6534fe1b746641046c5e62d71ae15e69050dbb8b9f7c4b5c4` |
+| `docs/runbooks/console-identities.md` | 6164 | `sha256:f68cf6a4cc52ddb3d192682f9e4a8c6fe1fd3c737ac749c5089fd2276c3da871` |
+| `docs/runbooks/foundation-bootstrap.md` | 2028 | `sha256:5cd7dc5cc09591b3641edb6495ecb2cc325edd40e19d4b119828cbed89c1d56b` |
+| `docs/runbooks/media-reference-coordination.md` | 3788 | `sha256:b61f4fe7a9ee3c179acc1e573a027dbb2473596879fc2de1c11b8a68bf8cea4d` |
+| `docs/runbooks/pilot-expansion.md` | 1720 | `sha256:2764191d18caea3a2e4ab120eabda47dda7f78fd49fa8a60965b006bb860f17e` |
+| `docs/runbooks/postgres-worker-acceptance.md` | 3891 | `sha256:2892192b045f7175a94281e47acc4c3718168770e6b3a6a5fadbdde14533f469` |
+| `docs/runbooks/terminology-workflow.md` | 3225 | `sha256:4d0e29409f960cde2a7bb7862a28ddea816f308b048e4cab3581c15ddc808a56` |
 | `docs/runbooks/v3-orchestration-local.md` | 991 | `sha256:649efcfcb139cf680ed3d752c6c5a476db428b315d45b9bba8a7f586bab31dae` |
 | `docs/runbooks/v3-upgrade-window.md` | 631 | `sha256:fce7e9df76e29576e5df50194b4680fa8d85b2802da89c38a0df58579d7be3a0` |
+| `docs/runbooks/workflow-backup-and-restore.md` | 6666 | `sha256:758f17cede10e79928ade1c0a7c35d96f4245e055e73fd486e3b9cfd96cb986c` |
+| `docs/runbooks/workflow-production.md` | 4896 | `sha256:1b2a35f39bf6c91f5bd0a4e0331059dda5b694d5aee7ba20d740a7cf56109239` |
+| `docs/runbooks/workspace-media-backup.md` | 6266 | `sha256:92922c9113ea3c45bffec4ded2cd24a223f792d5ff0b7b99607431603f67c89f` |
+| `docs/runbooks/workspace-media-registration.md` | 8767 | `sha256:b2e4e37a1158d160c204ac14a01ddd8dbbeefbde954dfc897a496cc5ae682403` |
+| `docs/runbooks/workspace-service-composition.md` | 2708 | `sha256:c53630e694ecf38ff7673d7d04b4d964b128ef8412106907490f4f5891c9665f` |
+| `docs/runbooks/workspace-visual-regression.md` | 2279 | `sha256:a5de313c8c853161c29cf049fd544df8de0246a08c7f379b311c375499b65b9b` |
+| `docs/source-collection.md` | 4411 | `sha256:acfbf355ad23b2ae60a469a38c2a0aee5685e0ddfbeff1cdb5cfc42b9f657f7e` |
+| `docs/source-library.md` | 7584 | `sha256:2b52ba8440c2f81f4a0a9af8b55778568473705326de6080e1555908afb10479` |
+| `docs/task-registry-browser.yaml` | 43394 | `sha256:9bd737998201bb3be6ef5321808045b94de0875b121d9ed71cd2530026299dae` |
 | `docs/task-registry-langgraph-v3.yaml` | 46389 | `sha256:91022f2844e0d72ffaf91985361277273ade824f2c75917689abf7dd5df2bad0` |
 | `docs/task-registry.yaml` | 312265 | `sha256:1a4f2eb02e0ef02da3ad635fee48d85bf3c3e4385cb9dfa7056dcee2ee4c17bf` |
 | `docs/tasks/ACCOUNT-001A.md` | 2866 | `sha256:f3cc7bdd40beaecaa73887bb4c5f1330c31abaad56f007ed9139cb8a4cf7d274` |
@@ -1314,6 +2193,65 @@ Formal runtime source was detected under apps/modules/services/src:
 | `docs/tasks/ANALYTICS-004.md` | 4192 | `sha256:d3edc6485c8c1ef733b401d7510277780bb65c0b2781fb37f1c56d26792d7bf3` |
 | `docs/tasks/APPROVAL-001.md` | 4678 | `sha256:4fa1207e92955b61890997830eca589d138cd3c2689a62b50620852a93df984c` |
 | `docs/tasks/APPROVAL-002.md` | 4752 | `sha256:c4e112c4f381b2aa1266275a4d7785cd0b9e235794a06a757c3414fe3e78fb26` |
+| `docs/tasks/BROWSER-A01.md` | 3000 | `sha256:f75d7d97343281f4d9f00900bc58cdb5aff3110fb4fb2ae90a765c365e12dcd8` |
+| `docs/tasks/BROWSER-A04.md` | 3914 | `sha256:2281c6e2001746e09b0da18b1ffbf02decdb51ed3a5a66eac2e3f49081a062bc` |
+| `docs/tasks/BROWSER-A05.md` | 3784 | `sha256:b2de64b492e59d36afb67eeec1d864fc94963b77804d3e1024f6e64943c1fbf7` |
+| `docs/tasks/BROWSER-A06.md` | 3501 | `sha256:cf9cc5267e5e44871ad6aebdd0953495ee9a5fa7980b0d28acbbeb35e67760c4` |
+| `docs/tasks/BROWSER-A07.md` | 4189 | `sha256:edf098c555a3a91dfa3560d004293e0b2d2a2218a56f71a365adceed362d8f99` |
+| `docs/tasks/BROWSER-A08.md` | 4188 | `sha256:a6ac969803c7058ff7e9a055de40d570437224b631d945da907ff82af5cc9416` |
+| `docs/tasks/BROWSER-A09.md` | 5311 | `sha256:c9bd2ca9c172955a9c7ba54c41bc4a8ff9a9e9fb7f4c230137fcc885540a9047` |
+| `docs/tasks/BROWSER-A10.md` | 5274 | `sha256:48564c3132302bfd4778bcdf8d5f9691b0ac7a8aa02ef4ec7b58e32e6fe9523c` |
+| `docs/tasks/BROWSER-A11.md` | 5758 | `sha256:a21988c7729ca369546cda2c2d0f51b53d9d2c0df5f8e3ef23143a9b0b561c8c` |
+| `docs/tasks/BROWSER-A12.md` | 5084 | `sha256:cbe6b9ad6001337f317f29e87dc2d6930ad78933070132593c886f2df645e5d5` |
+| `docs/tasks/BROWSER-C01.md` | 7026 | `sha256:11a904659debbccd580328f2d83e388813ab209f46c31e75364d17fbef968a33` |
+| `docs/tasks/BROWSER-C02.md` | 8877 | `sha256:144785072bfaaded2cae38900d37d5697582b2426771b385cceb3e0b54c650f0` |
+| `docs/tasks/BROWSER-C03.md` | 7741 | `sha256:6ee04eb4da8a6198f794a18900b96078bc4d460f9fe850331ddd8f7ed33dd711` |
+| `docs/tasks/BROWSER-C04.md` | 7166 | `sha256:0abbceaacd2f9c8a298778aaf1c26c54cb94301d6f6e798954e842dffe5fac10` |
+| `docs/tasks/BROWSER-C05.md` | 9598 | `sha256:150b35950877d8375e0d8cca5dc398d5d68a6a3f02e059bcf683459a391b2118` |
+| `docs/tasks/BROWSER-C06.md` | 8108 | `sha256:bcc2ecfbcc5eeea34182bc00f82b94c129129ad6e2374e1b44b6ece77f72aa9d` |
+| `docs/tasks/BROWSER-C07.md` | 9079 | `sha256:ca2a79594e6d1f915b4b5c9a10d7891978816b9c6e881be3eb82d889d5201a36` |
+| `docs/tasks/BROWSER-C08.md` | 8277 | `sha256:d9f11fdde8aa15079a21c5d9378302170de64fc7be0774ec4a266962b6cbcdae` |
+| `docs/tasks/BROWSER-C09.md` | 8892 | `sha256:2b02c02bab87dac311ad68c8826311ff7527f767651ea4a81483b2b07064c4c9` |
+| `docs/tasks/BROWSER-C10.md` | 9196 | `sha256:9797b1ddcd30fa4db1105344f705c9938ee00d6784d66f848ec7170b90873935` |
+| `docs/tasks/BROWSER-C11.md` | 8773 | `sha256:dca0a646656a4ccc0873e2a17aa701da3a9cb637557ef022d6f9a73b2d5e7bdb` |
+| `docs/tasks/BROWSER-C12.md` | 7343 | `sha256:07464556f2cbf16770388a7de8d476bd008bf22cf9b27dd97996fad300e112e6` |
+| `docs/tasks/BROWSER-G01.md` | 3846 | `sha256:bbc85ee9262132d55a5b1bdb90ebf73055d3a6f623c9bb1cbbbca7f3e4147f74` |
+| `docs/tasks/BROWSER-G02.md` | 4302 | `sha256:68aae567c92524b839de2244a5c8ed0213b7b70c4397e4c66609e5130565cfc9` |
+| `docs/tasks/BROWSER-G03.md` | 9792 | `sha256:b0d0f0fff32a6b903661835a6bef687330dbfa0755bb4350d7e4b3f4dc760a93` |
+| `docs/tasks/BROWSER-G04.md` | 3857 | `sha256:bab369dbe2e215e3d09c090a2cec96c353ae7a3ff659682c76d51c14e2ca1ef0` |
+| `docs/tasks/BROWSER-G05.md` | 2113 | `sha256:4ff876ff44c6e4c5fab3ac3a833c2322730cd5ef24bd2e11a7b1215e489c98de` |
+| `docs/tasks/BROWSER-G06.md` | 2563 | `sha256:1a287f31b15b1abedd6278e260583dcbb5009fb637ea7ece55c578a52ac0b29d` |
+| `docs/tasks/BROWSER-G07.md` | 2564 | `sha256:1750ed7a5050c3065ed24a5046a6f38d7d055b2c96e2324f513251280edf315c` |
+| `docs/tasks/BROWSER-G08.md` | 2289 | `sha256:3e4f414fb3dfacc67442fc9df724b2474904aadcf642b261bdf627ef5fb110cf` |
+| `docs/tasks/BROWSER-G09.md` | 1859 | `sha256:eee3d5f002fa4ad64115fb6e63b93bfb6fff24afa836ad714f21f4577ec93f37` |
+| `docs/tasks/BROWSER-G10.md` | 2168 | `sha256:c56559a521ae75ad0f4f5f83831924cf98c4f45a4db5400dc1e0c70ac298a7d0` |
+| `docs/tasks/BROWSER-S01.md` | 6955 | `sha256:894b5fb73f27a763125184add3642891827ddd9161614dc2dbab0a02410b42b8` |
+| `docs/tasks/BROWSER-S02.md` | 8086 | `sha256:47ba9c62169c8a7da3482ab2593c31f73919873de80788fd29cc7e3791fb41f3` |
+| `docs/tasks/BROWSER-S03.md` | 7588 | `sha256:3be4259a38c58d42ba05eb296b5aa1bb0377ab5a5254277a183889fa4dd22489` |
+| `docs/tasks/BROWSER-S04.md` | 8416 | `sha256:fe7e057e13c07cdadeb86cc53b66024517f261a604f3340921f0d95b0d5bc5d7` |
+| `docs/tasks/BROWSER-S05.md` | 7218 | `sha256:e0ab754c6c362eeb1aa877ec5c8f76d93ce4326a9ef6d9f877c749011eb659b9` |
+| `docs/tasks/BROWSER-U01.md` | 3517 | `sha256:4875e9d4478d21d813cae942d52835ecfa9c6ff22501e2056834b2bc174ec58b` |
+| `docs/tasks/BROWSER-U02.md` | 4761 | `sha256:3827a239a79e2abab0fda962592de91601d853ed48358e25b892599fce2b39f5` |
+| `docs/tasks/BROWSER-U03.md` | 3963 | `sha256:b380fd2615c9c82adbc77e4f909c4b70044db1fd5c7c05c5afc7b68c44dd9c74` |
+| `docs/tasks/BROWSER-U04.md` | 3676 | `sha256:e9904f519cd251cace711a2dcca0f1deb36a11778ab5705ece210506c93bcaf4` |
+| `docs/tasks/BROWSER-U05.md` | 4169 | `sha256:5fa7c51bb237cb6df9bb293500f8384d54e8b614fa59fd123e0b3b7f8596694e` |
+| `docs/tasks/BROWSER-U06.md` | 4204 | `sha256:80561bffe85545a08dd9ff7aca3e0ef57f81b4917d9e1f1d111934586f1a59dd` |
+| `docs/tasks/BROWSER-U07.md` | 3439 | `sha256:fdd9ab4006356ae25181a63a0d75bb528d8b682d485dab2512b92d7f0b3e6913` |
+| `docs/tasks/BROWSER-U08.md` | 2706 | `sha256:a80904ee9d5189bb52afd7a91a2ae313afff57d479384e4abacfbbb749394ab5` |
+| `docs/tasks/BROWSER-U09.md` | 4042 | `sha256:b3e2a821b37b5aed084630d9dd436e5c0b9c28278db3d70cba2a2fc386bfdcc2` |
+| `docs/tasks/BROWSER-U10.md` | 3537 | `sha256:120fa41e9017efa56c3dc132b12a7db046f959f78289b72ac457a85c31a8070a` |
+| `docs/tasks/BROWSER-U11.md` | 4753 | `sha256:872ecf7ab269320a8e8b007bc353110a91c2f6b11fb535977a06595d13a21349` |
+| `docs/tasks/BROWSER-U12.md` | 3191 | `sha256:5271e9c21e0ef2aa041922ee0392eec2a032d873bc0aeaa9cdc5c2f1dc484627` |
+| `docs/tasks/BROWSER-V01.md` | 5402 | `sha256:1b008c2011eb542b7757be87d03c5d5e7c5fec0668ad0363daff611e9db974fb` |
+| `docs/tasks/BROWSER-V02.md` | 4693 | `sha256:a5bbaed22f5d53db8a20d26a7b5a2ed5dcf32b99a827932855a13a7c02badbb6` |
+| `docs/tasks/BROWSER-V03.md` | 5980 | `sha256:05ae01af61d3dc4dac2460659bb32ca827a7170de99059eebaf61c50d709ca9f` |
+| `docs/tasks/BROWSER-V04.md` | 7714 | `sha256:ab661816e269a8610edbd47cf4859fd1d2a43a117902003a538f87cb2e1cf5d0` |
+| `docs/tasks/BROWSER-V05.md` | 7125 | `sha256:2942cb9c8fe71e0adfa3212f94b291739779bf144b19c9976d2a31e0dd403752` |
+| `docs/tasks/BROWSER-W01.md` | 4349 | `sha256:0a369a04486f74886ccf2c975097fb42414ee9359e4b15d7ffdc4b0417128c84` |
+| `docs/tasks/BROWSER-W02.md` | 5822 | `sha256:7c6434784b6e1c13c33f3547dfdfba3d4a4fa0df24aa5af18961d05a1cc86006` |
+| `docs/tasks/BROWSER-W03.md` | 5784 | `sha256:0237a0a532a338cc0fdd427daa7cd3c320cff487569e8c2ec0a9ef8e4d0cde9f` |
+| `docs/tasks/BROWSER-W04.md` | 5607 | `sha256:492e16b6af6d40568c8a197e12e298f1885a38730addd7bed68f504c287228a6` |
+| `docs/tasks/BROWSER-W05.md` | 6087 | `sha256:acd08c5d8d396d6c6290b3551d479c66b9f675f406929147a20581519d950bd0` |
 | `docs/tasks/CANON-001.md` | 5098 | `sha256:f540c1bb7e7bbcc3d0b59792c45ef1f7fbf14aa73a5d38c84ba1ced3f7cf743d` |
 | `docs/tasks/CANON-002.md` | 4156 | `sha256:d9c45abc226e4ddc76e0e31169d36eb9c8d4dd3d704f435084bb997c6a02ccd5` |
 | `docs/tasks/CANON-003.md` | 3756 | `sha256:eeef0989e51f9f1b4008448ef1cebff2a596a665348278051e3707de2a156bb4` |
@@ -1489,9 +2427,12 @@ Formal runtime source was detected under apps/modules/services/src:
 | `docs/tasks/WORKFLOW-CORE-001.md` | 4828 | `sha256:7e8986e3c993e1d333de9e3d584eb947929a2fdf117c2b46908882fc920b8502` |
 | `docs/tasks/WORKFLOW-CORE-002.md` | 4975 | `sha256:a81fe9635ca8a6e18f73ddb7892bd60c34fb6bdc79232ee6a1ad815f47f31333` |
 | `docs/tasks/WORKFLOW-CORE-003.md` | 4559 | `sha256:5151941eb2fe23b6585f097c3992692a9bee91f2943a8111b2e04c15d1c92a3b` |
+| `docs/topic-evaluation.md` | 3731 | `sha256:6834a9c0450c51d1ff8ea5e9fb01b1367e42027ed61c5c30e1bc577d139b93f3` |
+| `docs/topic-grounding.md` | 3988 | `sha256:2b17bb087d792df4cac6bacd3d35c3ccc89a7f1ceaefb6661f8897674b7abbb3` |
 | `docs/workflows/README.md` | 217 | `sha256:b5669edc2191f6b372a613724dfca501f25f27895f95dc03b8a9e1abdb520432` |
 | `docs/workspace-design.md` | 2749 | `sha256:eebc9999b830ec4f38b9d47e689c00cbe8011e42b10d1802b6d9817080f98082` |
-| `docs/客服回复策略方案.md` | 4784 | `sha256:64f19118501a92979e62edbc5a46f86a9a0e122725760839a9894df7a00150b5` |
+| `docs/workspace-navigation.md` | 3066 | `sha256:61c5d9fd2f3b0b7ac1a76d70b0b775cea9f03067ec569d462520047e7674f079` |
+| `docs/客服回复策略方案.md` | 5217 | `sha256:8d306860110bd55b953c6a0a9c730da3f44f836058c06a20583ece5bed575e0d` |
 | `docs/平台发布接口调研与小红书迁移方案.md` | 10826 | `sha256:a65c2c50ec4d1bb66753fe6f87797061b8ecb0bd66803547f82e4a565570b937` |
 | `docs/真实账号自动化运营操作手册.md` | 20023 | `sha256:c344c5a8989e667fe21a18dd078e865d824c52854d4dcd387d01d133a4e85b2f` |
 | `docs/网页管理后台测试说明.md` | 11940 | `sha256:763a3da77d37625a5cb2e1d25ea070a56d24fae90d9a7b24bd5758f713fd228f` |
@@ -1508,17 +2449,20 @@ Formal runtime source was detected under apps/modules/services/src:
 | `infra/foundation/costs.py` | 5630 | `sha256:1d9ff1c44ebd112a80cbea4430b4803c3efaba1bb35393065cc4c99b1f9be831` |
 | `infra/foundation/database.py` | 8396 | `sha256:b2d01f3dd95dc905d577a3bd9a8451a9d0986795ac97fae4973668ccfdac4776` |
 | `infra/foundation/event_validation.py` | 5119 | `sha256:67aa53a6d13c029075971a5a8c3d3503f8cac9a5f37fe3ad15ed05a4e4b0b2a4` |
+| `infra/foundation/local_json.py` | 303 | `sha256:72f3543ed8b7883c286b7b0d4f8b9df1634bb07df884e9be67f67e0143852f12` |
+| `infra/foundation/local_storage.py` | 22281 | `sha256:3cb45b2bd1aa448b98712d56e764ad81d56a9eb74fe8d35f3d7781509062e97d` |
 | `infra/foundation/metrics.py` | 18565 | `sha256:295247eb7663dc5cae1b1c63fbbc686e78ee01f3a956cfee1c99a61a84226881` |
 | `infra/foundation/observability.py` | 23622 | `sha256:a3c1b6b4e3d30aa2e2659d0b61e62651b0b27f7cbc309938e42f52e97224d979` |
 | `infra/foundation/observation_contract.py` | 3776 | `sha256:df53eccee5054c42482eb33472b6e68009db0b14df4f1aafb8f696ae33cddbc7` |
 | `infra/foundation/outbox.py` | 26570 | `sha256:a6d67caeba09688a547d4545f09f92ea60d674201be7a062702ba5bc16e54ff6` |
 | `infra/foundation/platform_contracts.py` | 3526 | `sha256:2c3ef579c799afe430c13c1a44bcdb77eba0ef3f6d5060b68a1280db769a8c99` |
 | `infra/foundation/redis.py` | 10940 | `sha256:fc4b2ee4818332bc20d09d36c4e2082dc181a02ceaebe716ba006a0916128cdf` |
+| `infra/foundation/s3_storage.py` | 13342 | `sha256:55f7e2a079a7e36df6e829d76921c97cd137cb2b651d382656a6964fbfb01f59` |
 | `infra/foundation/storage.py` | 15613 | `sha256:d5312f8641d549d2a131d2354a2641cda416af3f171fc897f39cb5d324f05e06` |
-| `infra/foundation/task_claim.py` | 18678 | `sha256:baf1edb6b054fb7343c8c51b28031019af47f935e5462a1656d7473886a350cb` |
+| `infra/foundation/task_claim.py` | 19001 | `sha256:2a34f7857f435f3b621c4d94bdcb5dea4582da300d5b066284bd2272e394e233` |
 | `infra/foundation/task_failure.py` | 29891 | `sha256:a589cb75bafda68ad0579c78d471a63aeb402f133dc6b45d2939f9c8a00b6853` |
 | `infra/foundation/task_failure_facade.py` | 1556 | `sha256:8bae213dd0123c039b357b4e4e90c323e5e432a2453aa82e0d4fc8da809bcbd9` |
-| `infra/foundation/task_queue.py` | 13753 | `sha256:a93da17c9e8f3f85c2e46ba8a4fa73419ffbc57b01844c1eff1bb5aa3b1050b6` |
+| `infra/foundation/task_queue.py` | 15164 | `sha256:df59de8100bc23ff72f6b7931ad29c0e7bf72e856ae488bbda0ebca1cd4b78e2` |
 | `infra/foundation/task_replay.py` | 13707 | `sha256:15fc069430d8f28479053c79768c4e93502ca0f99814e6d6f4094d75ab0e67ec` |
 | `infra/foundation/testkit.py` | 8356 | `sha256:e8c6ec04836e940bbbc552e8b50dcf46392b7a78f9d5b8ede885f2c068a6ab43` |
 | `infra/foundation/tracing.py` | 8035 | `sha256:25be4e1eb3f2f525fd4f2ad511468a267f981174e2deb7a9295e996b7f1379b0` |
@@ -1531,22 +2475,22 @@ Formal runtime source was detected under apps/modules/services/src:
 | `integrations/__init__.py` | 65 | `sha256:ecd92f6702d3eb8d52976df2b51be0f95245a83269ac4a1a7be3910e8f43d866` |
 | `integrations/langchain/__init__.py` | 971 | `sha256:41830854d6cd7c2018d664e7b7d0c12196c7c274c0fe8b0891f54ce0e702a170` |
 | `integrations/langchain/compatibility.py` | 1520 | `sha256:32b9cd3239235340258f18c66d5b9618aebf887744e1b22566eb8045a6e101df` |
-| `integrations/langchain/model.py` | 5198 | `sha256:ce8211c99c93dc7f9272e793ed77cbc8aeb4758c7915cc4f3b26b77b362c0506` |
+| `integrations/langchain/model.py` | 5182 | `sha256:02d61a9284d1c8c797075dd4f48555bd4e81fde8bbcc580bbfa826e8c5aff9a8` |
 | `integrations/langchain/parser.py` | 1949 | `sha256:24dff22112d59e8a48fed5e271946fe4ee528b7d27f3cf9280edf2d1d749fbc4` |
 | `integrations/langchain/prompt.py` | 2707 | `sha256:6d8e6202e5029e2376cef66dfd3fe646e223f923f14d41a28677117984dd37e1` |
-| `integrations/langchain/responses.py` | 5076 | `sha256:c39569dba72df7a3a265b7bff3f6f2dd7841decacdbf62d4ec38c652a9a24a58` |
+| `integrations/langchain/responses.py` | 5442 | `sha256:fe7295f780fec55e6f9035f4f1d15ae8f3db412faba5613db0d4c91d17d0285f` |
 | `integrations/langchain/retriever.py` | 1617 | `sha256:a47c534a056327241b70227a7e48738dd53dfcb110b1ca66239228de6f2cbe87` |
 | `integrations/langchain/tool.py` | 2666 | `sha256:a7b1bfdddcc4c9522cdfb2702791daee7f582b1c190448cd4afd16bbd1a80a80` |
-| `modules/agent/__init__.py` | 1250 | `sha256:162e013fb16322fe03b8b02f3c4b52d5aa26ce3be8cdac621971ae1631e3744a` |
-| `modules/agent/ledger.py` | 3118 | `sha256:f947fa4bbffca62d1fb893ed224e04f817ee5ed463884426174cbab5432c9ee2` |
-| `modules/agent/planner.py` | 9254 | `sha256:b1cf373c4e4ee48498c83faf773806c4f6b6bb3b20331247537982a6933bc31f` |
-| `modules/agent/qa.py` | 16993 | `sha256:b09e3fbfd69bff1ce716782b306299ab907299787007f63ce580c0198c0a4c80` |
-| `modules/agent/registry.py` | 4292 | `sha256:7a338dcde397bb94916910aaa3696f246773d2489e5132e0243f0360860c761d` |
-| `modules/agent/research.py` | 14723 | `sha256:345df13d9f4f74de926405013aed12cb5eb2978c4e0e7425bd53fb1d74fcaaa2` |
-| `modules/agent/rights_provenance.py` | 19521 | `sha256:9502a1bc757c439023bc840a6a3855872297c794b9ffea34b5c44fc8baa2b9f6` |
-| `modules/agent/runner.py` | 3858 | `sha256:629feba1b9dad6215784d89cf4bbfec6b1a764a2c557bea98227db2d75f38850` |
-| `modules/agent/tools.py` | 2288 | `sha256:6fdf828bee5fc3253e7ad10d68f707b8cae2e30a2a3dd54e636fde78bad303c5` |
-| `modules/agent/transform.py` | 22267 | `sha256:8f111e4c242f8e1b6c65bbea2a3162977701affa961d0d6262bd917e89787629` |
+| `modules/agent/__init__.py` | 1280 | `sha256:a06553787bfab3911f9af5695e957bbd513e8350412534c927b03b940298c7fc` |
+| `modules/agent/ledger.py` | 4340 | `sha256:a452b79ca2211224570f4055890727b065d1ed754cb3da95210f6b11ac611218` |
+| `modules/agent/planner.py` | 8978 | `sha256:3383890f236ad866ab485e6b4b53c96ec4d71dc93b9b0c90b29d1720e915f946` |
+| `modules/agent/qa.py` | 16635 | `sha256:9e840c8e2085059c1c8ea0d16330f5342f3c0cee9cb79788468bcfa212efbe3f` |
+| `modules/agent/registry.py` | 8416 | `sha256:87e78b183ee95983e8c125d7b449384f961b9039bc0fac4183129c0629c6c8db` |
+| `modules/agent/research.py` | 14446 | `sha256:cdb0fc341bbd73722547f5b73962bc73dfed4cbfe03e17940b8d839398dc15f5` |
+| `modules/agent/rights_provenance.py` | 19211 | `sha256:1540aa55bb83284f3ee0a1f880afb5fa8776f372021237f083ee7456152f3709` |
+| `modules/agent/runner.py` | 15089 | `sha256:b6e1954ef732fea05a4a11a047ca62e8a15393f1ee7a22b6cd88a65cc5a0102c` |
+| `modules/agent/tools.py` | 5858 | `sha256:7940a6a742b914d1edc9731f62af6f3ed86907712335063622d1404c4f7328c7` |
+| `modules/agent/transform.py` | 21997 | `sha256:433b3cba99d57549e0562429a5fbf64e30761e92d74aa9ad6e6275b28aa49570` |
 | `modules/analytics/README.md` | 2383 | `sha256:6477ad36c8cd1100aeef841e0ba6a5cfc26862c212993aed40ab37df662170a5` |
 | `modules/analytics/__init__.py` | 2104 | `sha256:1e10a8a5bb62a97018f96ca2c1c98db8280e117a1daf77befee6fb7238bee57b` |
 | `modules/analytics/application/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
@@ -1584,18 +2528,37 @@ Formal runtime source was detected under apps/modules/services/src:
 | `modules/canonical_content/ports/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/canonical_content/projections/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/canonical_content/service.py` | 72339 | `sha256:b31d91dddf767e258406221f6a8144d9a43fcb86811d8cde9a5d965984bf3b33` |
-| `modules/content_studio/__init__.py` | 453 | `sha256:058d426e26446bedb11fde62c96101910aa65354254fdc5a20c28f07d6c051b1` |
+| `modules/content_studio/__init__.py` | 1212 | `sha256:ad9d3b53e6abe43954df12d764cff87ac0b77971bdefa6618ee7e89113dc505c` |
 | `modules/content_studio/audio.py` | 3458 | `sha256:dfffafa90f7e40db15fda1106db53786a73d2c0e582579c73ea5786906901a8f` |
-| `modules/content_studio/creative.py` | 11205 | `sha256:3308db41dae74bbb7e4a937f0bb34b11b5e61185ada1d411cdc06d540a12a884` |
+| `modules/content_studio/collaboration.py` | 10820 | `sha256:b33c08e12ca7bb4350ab6656f98680fef2d40c516729ef6540b1d3bc61d8c3ec` |
+| `modules/content_studio/column_performance.py` | 4502 | `sha256:ec3b8ecaab24cac61a0a91de764687a2ad40381f495a05863de4b0f613dd4e5e` |
+| `modules/content_studio/contributions.py` | 13441 | `sha256:b7e07ba14442ac4768e20acb0804952c26fa61d49bb1a6930fc4800415e097ba` |
+| `modules/content_studio/costs.py` | 7861 | `sha256:580d34d109adecdc79d59a27f546b75d2de429359686fc77f0fedaecdfd0d32a` |
+| `modules/content_studio/creative.py` | 15456 | `sha256:5de3a855ec25d5f18aec727e3cf16d5f2b8de69828bdb999fe40af4b9db5a960` |
 | `modules/content_studio/discovery.py` | 1559 | `sha256:c5ec48430f6bea4a104df7a499efacab5bd4c10426b0c4ab2ad80e45a8fd82fe` |
+| `modules/content_studio/douyin_performance_export.py` | 5041 | `sha256:0fcf05c1e7c73d546da7262dd9fc43c84cc26694d2c596c06093fe98b7899306` |
+| `modules/content_studio/draft_revisions.py` | 14061 | `sha256:c62c549206a114ccb381857d6a3d9b09c3ad86ed55f959ec38c1d34808ab2193` |
 | `modules/content_studio/editorial.py` | 6512 | `sha256:753e7850990375fb38643159a7ca972f9839cf3a3a64ad97f6e1c0eb9cb23e2f` |
-| `modules/content_studio/jobs.py` | 8270 | `sha256:d08ecc8e1d5a754d7d9b83028011de101db10018c9f540c1745937c129f09af2` |
-| `modules/content_studio/motion.py` | 3807 | `sha256:a956ebc98303424e1dcd1afa401765358c9cec9a65ce97a7a4a16f90673d476b` |
-| `modules/content_studio/performance.py` | 4241 | `sha256:7ada9099db008cc5530aa7d50f599784bf961132ab091659367f61ce716b774e` |
-| `modules/content_studio/recording.py` | 7557 | `sha256:0c0cd244f3839f6462f3824daebc4a0c4b7f1a14cb3350de2e7058583c2465b8` |
-| `modules/content_studio/service.py` | 37633 | `sha256:42ce49d3d38506476e9323059bb6f28c1d955f54dac4d1cc51f53e541baf133c` |
+| `modules/content_studio/experiments.py` | 29260 | `sha256:12796804d85f98afd94adb356fe3412ecb8546359f578db59a4414f2849eb382` |
+| `modules/content_studio/impact_tracking.py` | 40757 | `sha256:07fb17cb0726c3446403d0ae6d31428886a9ec91609b80e3c2a6e9ea266183e2` |
+| `modules/content_studio/jobs.py` | 8950 | `sha256:4fc40546b8b818bcabac7a6cf4648b934f1f47d00ca68f5dbc15585ad77b1e3c` |
+| `modules/content_studio/motion.py` | 7893 | `sha256:bcb5d2a6c4d133a83b0755d3903e4eca962e5959341832ef32d5544c45c59134` |
+| `modules/content_studio/owned_site.py` | 10587 | `sha256:4a85de07adf73fa785202170e093125aba363eb77c16292efc910f3c4ba188cf` |
+| `modules/content_studio/performance.py` | 18718 | `sha256:344e1105de5f152ca62531e600cbb4ca8da203644eb19f2f50ce82df83fb52da` |
+| `modules/content_studio/publishing_experiments.py` | 16730 | `sha256:8a1b7dec924ac93496ef54974d8cbdb5d2294e208df5a9076e4f91410bfaa7e2` |
+| `modules/content_studio/recording.py` | 7563 | `sha256:76386195e75f4394b09186bcc2c4d0b7603d70c192083b0d31671377dcdc934a` |
+| `modules/content_studio/series.py` | 29390 | `sha256:830aad1ec67b2018642eff2d7b8f198c330e81d0270659ce7fdb88f03aca1f23` |
+| `modules/content_studio/service.py` | 35942 | `sha256:948e31f4afd2d66ba20c20ce97715bf13064c3e395db2fa78e442141b5b6f9e2` |
+| `modules/content_studio/shot_library.py` | 5176 | `sha256:9be35f623502971ff2ae1a315bd9751ba85aa9c588015217e4bf88d6bab55d75` |
+| `modules/content_studio/source_collection.py` | 51226 | `sha256:5c29b0e64b1d34bb0a5a09dd2abb999c0d82cd05c8f64996535d6f24c16fee65` |
+| `modules/content_studio/source_collections_v2.sql` | 7946 | `sha256:79735db2c598ef47b8f3dab3df85be5ddf45e1bf107275e3928dc1ad9397946a` |
 | `modules/content_studio/source_import.py` | 8459 | `sha256:84fe1f01ffe79ebd68ebeff34b0815c206b652ca66e1dd1750d587de0924b364` |
-| `modules/content_studio/video.py` | 9320 | `sha256:f388653f6a12f92b75d15edee896575d652afbc64051249e31bbf9cf49fcead6` |
+| `modules/content_studio/source_library.py` | 23692 | `sha256:31e3a5f38fa1153bb935bc6f8a5d34dd70db20652b08bac774f2bc84f4f8e1ff` |
+| `modules/content_studio/source_materials_v1.sql` | 675 | `sha256:f8dfb11e1e90e879e0da58054a3902b5d80b6fe8362ab0086abf47baa596d44f` |
+| `modules/content_studio/source_ports.py` | 924 | `sha256:12a6e6a689f155c71889f33e355d19d8b94b1ff1b84eff362259c4b4641c3153` |
+| `modules/content_studio/source_topic_pool_v3.sql` | 5277 | `sha256:fc87978d9a645f9d8680387db14508c929036eb1ab0c5108addb7c0e9cea6b1b` |
+| `modules/content_studio/video.py` | 13401 | `sha256:ed5cca2c25c28e22abf7d6485a5d45fa938884123384fc81a183560f225c22d3` |
+| `modules/content_studio/video_qa.py` | 15271 | `sha256:2bc6b33c007899c2737e19a79c7ae2d77d12a88bbdc6d94e8444e0c088eaf606` |
 | `modules/distribution/README.md` | 994 | `sha256:787483e08928d109818b917c5d929aa3ef8859bb8bead15dcf6e1927ac05c28e` |
 | `modules/distribution/__init__.py` | 2357 | `sha256:fe221caa6043bec6b75e2c878fa3e6ad9cf7544bbe39c6118418d9f5def9f450` |
 | `modules/distribution/account/__init__.py` | 424 | `sha256:749f177fd52b3ce1d5ffd03a432f9163f157872bb777ed7d4b538d17a13e48e7` |
@@ -1672,24 +2635,31 @@ Formal runtime source was detected under apps/modules/services/src:
 | `modules/iam/application/service.py` | 12910 | `sha256:2f877eff767df8784634841f93e69602ad570943851008e600cccf7611a4e8cd` |
 | `modules/iam/domain/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/iam/domain/__init__.py` | 189 | `sha256:b4f0d22d75f7f293903262881bc4e3cf9b29b8bbdfbd57c7898c94cfe59d8095` |
-| `modules/iam/domain/models.py` | 3009 | `sha256:6a022453cfa2b5069260a90bdc3b62a11bfd4528997a6f5063f605667fd16931` |
+| `modules/iam/domain/console_permissions.py` | 12794 | `sha256:9fb4effb11d0ff9a8461dbbafe799c07833f5e65b79a9a065a51b79a15362104` |
+| `modules/iam/domain/models.py` | 3026 | `sha256:5aef5e983f804f9960a9bd66e43ffb46d070706fb24a79ce6b8ba17aac260912` |
 | `modules/iam/infrastructure/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
+| `modules/iam/infrastructure/__init__.py` | 67 | `sha256:1a48e128c20b69dc100f239158bb71490cba12a56cca9c1e787cb31f88c3a30d` |
+| `modules/iam/infrastructure/console_auth.py` | 11529 | `sha256:06287773dc095e1ae551c8c76830aadb5d2e72e0d7ebf9165286e350accee95d` |
+| `modules/iam/infrastructure/console_auth_v1.sql` | 1072 | `sha256:9d09e98bc0bf3b85c7ca6ba2dcc413face144a7b246a4f9c24ecb7e738c3e72b` |
 | `modules/iam/ports/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/iam/projections/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/knowledge/README.md` | 977 | `sha256:052dce04a45312993b011df4680dcf571c19ab7a31a34f9dd3ded5c3bf657afc` |
 | `modules/knowledge/__init__.py` | 389 | `sha256:dd29356333714384a2143a34c658cf64f6a79a79e792ab051c8926becc580bf2` |
 | `modules/knowledge/application/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
-| `modules/knowledge/core_service.py` | 31496 | `sha256:c38204b6796754eb1d1fdc6df2dd296ad3b96f185cff78db69848c9031233c4d` |
+| `modules/knowledge/core_service.py` | 36977 | `sha256:f9d064f846d03f341f93dd4b372d686683d48f3936c82a6f98c22370392f8179` |
 | `modules/knowledge/domain/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/knowledge/infrastructure/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/knowledge/infrastructure/knowledge_schema.py` | 14473 | `sha256:a5e1913ca5b1746f98a1bae8f8d5c45725aee05ac6c9e7d58d61addec215efae` |
 | `modules/knowledge/ports/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/knowledge/projections/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
-| `modules/knowledge/service.py` | 55797 | `sha256:ab135c9028056b2c019ddd9cb64e01daab74b2e1c97886f15924d07ffaa87ef8` |
+| `modules/knowledge/service.py` | 56746 | `sha256:e881c91f02ed344de27e4cf42eaca16b92f741a68868e008f4013081b99d8710` |
 | `modules/media/README.md` | 6942 | `sha256:394381f5124f9e5279fc041edb466052e984b7ac0763689f647bbcafc4d85d34` |
 | `modules/media/__init__.py` | 5809 | `sha256:0e08954dcdcf150dfb4077482912ad59f7e7295114d20e55c0473f9f973d1802` |
 | `modules/media/application/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
+| `modules/media/catalog.py` | 33119 | `sha256:25327d0cef8c90e3b290cf916ca8a00180df85c90773e933f229029c2aa8cccb` |
 | `modules/media/domain/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
+| `modules/media/download_ticket.py` | 1411 | `sha256:90b4d367cb5dd1ac9c1fb86677f949faa78ceccbacad9ad9be87a0612d53c53a` |
+| `modules/media/image_manifest.py` | 8231 | `sha256:7a60ef894b312aef04becc93a934f6850ba4efc424c79656f4199eb94431f712` |
 | `modules/media/infrastructure/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/media/local_demo_generator.py` | 3186 | `sha256:17eb781f36cdadd86208695aa4b7748d843e14b1b54b175b7dff70f78370c206` |
 | `modules/media/media_asset_lineage_service.py` | 24465 | `sha256:79a16fa7e2b28cc9b47282249b519b49d5ab2cd4ae3009497d8c11b79025b77d` |
@@ -1704,21 +2674,31 @@ Formal runtime source was detected under apps/modules/services/src:
 | `modules/media/storyboard_service.py` | 42047 | `sha256:41daeabfa8b43a35d271beb3e7143ad9b43c31bbe0f128a0578a591d3d37a896` |
 | `modules/media/subtitle_service.py` | 43647 | `sha256:7c71068b9acf60b23afc1c09b14606d9f2028d3f6fd5619b92f1e0c165ed19c2` |
 | `modules/media/visual_asset_service.py` | 42599 | `sha256:12d44fdfdcb060c39df651d529c1bc67e309e90204017612ba58d4aa1005374f` |
+| `modules/media/workspace_references.py` | 20105 | `sha256:721e84a4c9d4be90d4708ea50f7901c968198b742d5bb60b3c707a65dcd993e2` |
 | `modules/model_gateway/README.md` | 1005 | `sha256:a332ca6efe654cf4e622685c77b38a28ee562f8a1be7d6ba2509b12562e1db44` |
 | `modules/model_gateway/__init__.py` | 871 | `sha256:5c29e98be94768044d5d592bb9524704d43cab3fa65a0b7970af190a6c4c4480` |
 | `modules/model_gateway/application/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/model_gateway/approved_provider.py` | 8066 | `sha256:ce1256f2e219330bec0d65e0a8aa97049a8329047c39c8b4a6fea933b562635f` |
 | `modules/model_gateway/budget.py` | 20144 | `sha256:e51616249c8f4cb563963158cdece5b75cbd8d4c232464ae31ab64a2c2838ec7` |
-| `modules/model_gateway/console_provider.py` | 2697 | `sha256:ec7a99a0c3c4abd25858b3db4e08f42805884516504e3e5e5d892a2d68ed38c6` |
+| `modules/model_gateway/console_provider.py` | 2757 | `sha256:214ea692b32ff9d3e7aee500b9abb76737c82c025b0d7bc428ba77639df52385` |
 | `modules/model_gateway/domain/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/model_gateway/infrastructure/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/model_gateway/ports/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/model_gateway/projections/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/model_gateway/service.py` | 17409 | `sha256:7f242d7c949105e0184e9603ce1c2c291b67428feaf320cbec4f2ecae09f5a3b` |
 | `modules/operations/__init__.py` | 373 | `sha256:2621db7ff9a10444d1ac3d3d62ff383af2207721b7b6e9f8867dcded46a5beb8` |
-| `modules/operations/content_queue.py` | 6981 | `sha256:8e92475c45224a0643c0ee3e9bbd1537f6a51b8dfac8958365dc4e6acf7a0126` |
-| `modules/operations/pilot.py` | 19759 | `sha256:1b4927986863374a182152f2670d9ef61190a19001afff192e35b23ba097ad2f` |
-| `modules/operations/policy.py` | 23509 | `sha256:ac2233cb03b9937e18fcd84f366e76f01ddf12dfc91074173a3a0ab01f730db7` |
+| `modules/operations/account_health.py` | 5620 | `sha256:6798f98c6cea067783d63a3b25c5f6e2886f34512a0ae02e5fb939f1c2928ed2` |
+| `modules/operations/approvals.py` | 797 | `sha256:0c765cd759ca4e3e9af6e0adc14d0d2ff2b7d4627543c4a7c2677ac9e1c89ae6` |
+| `modules/operations/browser_recovery.py` | 2985 | `sha256:0b674afcf06bd1cc988c3262409444a8934d8828aa55f008f6204728d99ec775` |
+| `modules/operations/browser_scheduler.py` | 12995 | `sha256:da9b282c4d105010f50b2465795d433dd9183bd331cb93e8aaf59acdebd94a7a` |
+| `modules/operations/business_backup.py` | 7213 | `sha256:b81815c9f58e057b4dcfcac37814367aff68258a993dcc5f67345bf4cfd5b527` |
+| `modules/operations/capabilities.py` | 7759 | `sha256:19c5ab00e227f80bb664bfd8e98dfe7dd178050e14e3c571cbdfd7f2629e8b18` |
+| `modules/operations/content_queue.py` | 10944 | `sha256:6f2d79eff80b315af03637a3c30fff6e87f60cc5898422b8a8de32bf2af305dc` |
+| `modules/operations/expansion.py` | 14366 | `sha256:5405e479daf11e7763bef93bd531c4b58119948a027a8748e0076dc720603a2e` |
+| `modules/operations/offline_backup.py` | 14361 | `sha256:3e0cf4efb1d4e04aa71525111505331fd8361931cbb41837c2893df1d52c507b` |
+| `modules/operations/pilot.py` | 20155 | `sha256:15399dbeeaafb97bdd4aa115a45b2412088fbf168d225cdff5e5227211038bd5` |
+| `modules/operations/policy.py` | 32732 | `sha256:ade75c7b9257d3fb58d3a498a91ff5b366a42446afba2a758c2245840fa078fa` |
+| `modules/operations/runtime.py` | 3872 | `sha256:2a47c05b7ff8b3c31960517a21c3a799d61e6d2a8b2f759327eda8e7b0444e6c` |
 | `modules/platforms/__init__.py` | 939 | `sha256:83fe352288937597bbaee5c71952bb1a291408d90e3c7b04ac4c16afa412ad94` |
 | `modules/platforms/delivery.py` | 50090 | `sha256:29fa6f42c971a79488127a438a80123ba9595706169ba9a6b0ccffb032752190` |
 | `modules/platforms/receipts.py` | 5044 | `sha256:ad22deb78275eb4242dfba1aa34f8d1c0b482c09ccbf58701af0a6a7131f1ad8` |
@@ -1744,25 +2724,27 @@ Formal runtime source was detected under apps/modules/services/src:
 | `modules/production/projections/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/production/region_rules.py` | 14096 | `sha256:4ccd22d4e5d25652ef9db3125508bc63ecef6daca423b32aacd63fc31b8309b5` |
 | `modules/production/service.py` | 10710 | `sha256:5f1a2e28ba76256f833da8cd5c3227d947059d63ff5bde98faf84c9ea93b7aca` |
-| `modules/production/terminology.py` | 16189 | `sha256:4750332098e0121dd96c0a55ee6bc57cc5707dc78047d44f5abe4cea9ea9b358` |
+| `modules/production/terminology.py` | 17562 | `sha256:1154b6d87d9bba8875a5e92f3d508c77efc5e22cb15a0525b0b0743490b392cd` |
 | `modules/production/variant_store.py` | 16845 | `sha256:33c5f94ecb38d3f78ddfea18c8e6bf36f44c167395bd2fe33cf8c638c1b5b928` |
 | `modules/provenance/README.md` | 985 | `sha256:bc25550431fbebf44d1901ac35485c932c2d8c770b045a629c7d17f2269add7e` |
 | `modules/provenance/__init__.py` | 474 | `sha256:716749a82abae9d0578728126bcb9e6b3579ad4ac8d64297d23fe6e5b8c5143a` |
 | `modules/provenance/application/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/provenance/domain/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
-| `modules/provenance/guard.py` | 27213 | `sha256:f90a0e2b8eadc8e8282200de62f4d20487e93eba32109996f1dc07593d0fd15d` |
+| `modules/provenance/guard.py` | 27531 | `sha256:667ddcb1e9165ac0168568351d94310412e2bf975fca3a74408ac99ad3e6bf00` |
 | `modules/provenance/infrastructure/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/provenance/infrastructure/rights_guard_schema.py` | 3844 | `sha256:85477b41b0a394632fbc47585a47f2c9835f4fb0bfc98a0f17e9af63f0129922` |
 | `modules/provenance/infrastructure/rights_schema.py` | 6316 | `sha256:0a5bd066fcf7a2926d8d634dc812913099d55dfd6cff58fff50b50bb49583313` |
 | `modules/provenance/infrastructure/source_schema.py` | 3689 | `sha256:17b39d350bdcdd5bdf0e841a0927101bc20de7f2630c7d5023af7bbf3364f890` |
 | `modules/provenance/ports/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/provenance/projections/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
-| `modules/provenance/rights.py` | 34287 | `sha256:f91e7afb7700caa11292c57f2599275b026037d200dcf4bd07202396b4527c03` |
-| `modules/provenance/source.py` | 30406 | `sha256:a3a489adb0349240095b438eb9c9e604350a2244ed08d8211c82c30ba32a921c` |
+| `modules/provenance/rights.py` | 34740 | `sha256:d84ef16311ed01ee73ece73f31465a209d991ce886bd1e5db8c6adeb6031982d` |
+| `modules/provenance/source.py` | 32088 | `sha256:1ed5c804909c53d369b13d8fdd7d5f285c4e086c2eae779852d2acf271c0db0e` |
 | `modules/qa/README.md` | 986 | `sha256:13ad3920eef42c5a5c8382028f59d2f59018f584068a0945a9cfe6efe03fc17a` |
-| `modules/qa/__init__.py` | 442 | `sha256:be3712d0880c8e5419ef5b090c7b7b7089bc65652990367419effc63a7f78a83` |
+| `modules/qa/__init__.py` | 762 | `sha256:a1d21916111db5cfaefb348217863f773e63891b1328cd442bc9ea949c899137` |
 | `modules/qa/advanced.py` | 16893 | `sha256:0bb41186256aaef73c736fea9984430ed2601530f78d2e2bd60baa2411bd587c` |
 | `modules/qa/application/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
+| `modules/qa/container_runner.py` | 11741 | `sha256:fa208df88e8e63e1b01bd74b3030fa575b548b4a2557d92032d5d15aca8a4378` |
+| `modules/qa/cross_locale.py` | 12471 | `sha256:6bf7e141511c2aa3a977a2e95d981c984fc20d92034d6cafc99eae336410ba26` |
 | `modules/qa/domain/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/qa/infrastructure/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/qa/ports/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
@@ -1772,29 +2754,40 @@ Formal runtime source was detected under apps/modules/services/src:
 | `modules/support/README.md` | 976 | `sha256:6c1c721d0d7d03658e5b5b85b5621ed22073eea1b51bfb394fe7fecf1228f4fb` |
 | `modules/support/__init__.py` | 178 | `sha256:de732bddabb7325d292b7371f827ebc6acc09aff4d23d61acddf2a0d48569fda` |
 | `modules/support/application/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
-| `modules/support/browser_reply_store.py` | 6630 | `sha256:4fbcb764e02831b5df7e4ee802c68eda1a0849ebc03cf1c3fe6da4a3edf602d5` |
-| `modules/support/context.py` | 1353 | `sha256:d96c9780367457b2aa34f8c854c9a5b654324fa13922ea5e77cd5c5f483d5bf5` |
+| `modules/support/automatic_reply_store.py` | 9428 | `sha256:3db711844b092e98697e7ac1233324e34dfc9e8cf297af1ac1a3b7c0e70c1058` |
+| `modules/support/browser_reply_guard.py` | 4503 | `sha256:c8b1ce5647f42cdd6409bde2d88da81394595075ea5f496fec0d0173f7c2cd21` |
+| `modules/support/browser_reply_store.py` | 7127 | `sha256:525968b66fabf0a2239f267fdad1f9c664907ba12f39fd50654f559c7337a224` |
+| `modules/support/context.py` | 10408 | `sha256:45dd6133dfb463c48d2dada9973cc0b25d274887ae72cefa5e6dbb5ab280e41d` |
 | `modules/support/domain/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
+| `modules/support/handoff.py` | 14068 | `sha256:d52464ee305a11af15dec1bec12627ac099d6c9abdc319656391278c3e45dd21` |
 | `modules/support/infrastructure/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
-| `modules/support/local_reply_generator.py` | 3288 | `sha256:eca1103370c4694000614e194d6a1e250a87d54b0c37e379bd3f09a2c01fc819` |
+| `modules/support/knowledge_evidence.py` | 5829 | `sha256:f0dc9930f5e51b569548b5b0b35798f626892edcde0ad283f260e5183610fd26` |
+| `modules/support/local_reply_generator.py` | 3442 | `sha256:fe4db3830daf24e4cef8278004ec46628909cbf57d7a67d934e8d3e078f07879` |
 | `modules/support/ports/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
+| `modules/support/ports/authorization.py` | 382 | `sha256:f8c87b95105c739c885c2a0c7d4dcc4a28a75c255669f9de77d4f64b4d954e65` |
+| `modules/support/ports/reply_generation.py` | 585 | `sha256:bf86120b012580787bbaa0874fa0443e01f02c7e76719181d0469683f16e432a` |
 | `modules/support/projections/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
-| `modules/support/reply_style.py` | 4590 | `sha256:4d521a35a71d51c864c1edfcc9e2c7ef2bad427ce17340aef7c0834ec6dbe439` |
+| `modules/support/reply_service.py` | 12326 | `sha256:1c23b16f830006d377f8cfe44c0aad8642986997ce140e232ada21e498a16ca5` |
+| `modules/support/reply_style.py` | 4982 | `sha256:b591cf9ac600b713dd18ae99f8b8a8ada26970cda979c629d2498d6af4bc7fd4` |
 | `modules/support/service.py` | 11485 | `sha256:4185c82de63a03e63ce66a327774ef0facd4361959c9eeebda75c334ab73735a` |
 | `modules/topic/README.md` | 988 | `sha256:95494c94fd3731226bbc2e92678b83f43e4c2ebcc617f3cd0e2076881a5e6923` |
-| `modules/topic/__init__.py` | 756 | `sha256:3994949e6a6a237e5470afbc0bec159f8b5dce8e4665bd83dac796da0a9d403a` |
+| `modules/topic/__init__.py` | 1130 | `sha256:ca3ce6c595e7e32999bb306bb53dfbde38b450f6fd459ebea7522dbf59500c0d` |
 | `modules/topic/application/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
-| `modules/topic/brief.py` | 29865 | `sha256:78c803d14aa727ed4ba944670f2cfee1404ec826946fb46ddf9b6f6584715fac` |
+| `modules/topic/brief.py` | 45273 | `sha256:ccdbfe0e09d3974a576fe09032182c249a381e3d2a25e78304b74572242ebc20` |
 | `modules/topic/calendar.py` | 13082 | `sha256:253693b79f35106f985c06b3329b672daacb31abc29eb2fb6732d3e33365ffa3` |
 | `modules/topic/domain/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
+| `modules/topic/evaluation.py` | 10904 | `sha256:31941a68e80f2489bcb08c0e13617ca8c6f25bccba8c1f27ced3ce3b180dd9f3` |
+| `modules/topic/grounding.py` | 28253 | `sha256:57ffd2a62d209e47aa370d94449925416db36dbd39d1f96d39a5089cd47c038b` |
 | `modules/topic/infrastructure/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/topic/infrastructure/brief_schema.py` | 2961 | `sha256:810b4cd62ed9c85eb87f309cc6c567e03f5fc8a56fc0ee5bf68510c581f01d89` |
 | `modules/topic/infrastructure/calendar_schema.py` | 1636 | `sha256:5927eae5a02db0f04cf775f8dafd903eb7ca16e5b85f874495ace0a011cc3608` |
 | `modules/topic/infrastructure/opportunity_schema.py` | 4128 | `sha256:3e4e1b4025c655e890513c1651aef0dab2e27654067932d6fb68607bebb0a79a` |
 | `modules/topic/infrastructure/signal_schema.py` | 1588 | `sha256:e19c9add3d42e7e868fa4827d290e5103c6b2b38b943c2527f83cbb83fe15e42` |
 | `modules/topic/infrastructure/taxonomy_schema.py` | 630 | `sha256:d0a39ce1a43cdb9ea617825bacf38e2b3aef4b7c7f78ea148461cec8b5b80cc3` |
-| `modules/topic/opportunity.py` | 30186 | `sha256:2a29fad35744bb43fe5eff8eb895ff16cc56702f172563b01a799e77894804bd` |
+| `modules/topic/opportunity.py` | 32397 | `sha256:7823c8be1110a0cf368fc492ad5af36bbf565ba9a56847aeafa90a88b715b74c` |
+| `modules/topic/pool.py` | 34579 | `sha256:0b1f99c3868075d9efe77e27009f2bffc66fe704f3606cc24bcbf9ab04023c18` |
 | `modules/topic/ports/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
+| `modules/topic/ports/grounding.py` | 590 | `sha256:b7a216dd250c81839c8127fce310080e24898ac0d409b4407013ce4f9c7dc14e` |
 | `modules/topic/projections/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/topic/service.py` | 13810 | `sha256:fc50114a93806ca86502f54a7dcadc412193261e1e1b949839eb834c3602e2b9` |
 | `modules/topic/signal.py` | 16232 | `sha256:3d532e3386e0dacd702c65d9d19e63fd2c6b9014b6406abf3e05b5b9feab0a9d` |
@@ -1807,30 +2800,34 @@ Formal runtime source was detected under apps/modules/services/src:
 | `modules/workflow/ports/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/workflow/projections/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `modules/workflow/service.py` | 10085 | `sha256:d9d3bc0c365a45941d9a804018502207bc9a4366c7d55a0c9917e904c5ec854c` |
-| `orchestration/__init__.py` | 1161 | `sha256:a61c6f626ebcc575959c33733282e81e6fd4f5bcf01b9a55dccd41ef3716dc40` |
+| `orchestration/__init__.py` | 1679 | `sha256:f28b80473faa5067b5f74931f0eab582f59115f293d12b19fa7529236c61e145` |
 | `orchestration/checkpoint.py` | 10239 | `sha256:3bac1accaf29fd0efb0340280846212353f2568994901170fdcc6d7e15cf39fe` |
 | `orchestration/checkpointers.py` | 286 | `sha256:f3d1f9d438a35d3890da377ffb371f3124ca7f0b3743709d16e1a79b09b6d004` |
-| `orchestration/content.py` | 2504 | `sha256:529811539cb52d75bfd660a40280ae7b1df0794fcd278827a78ae26ce4360842` |
+| `orchestration/content.py` | 2649 | `sha256:e3805805477c65c6197ff1d9671c2dc685cbf29fc61ba07cf9141f449b806b30` |
 | `orchestration/distribution.py` | 1122 | `sha256:c852a35374868ded312e4d5291c0c8c65315373ebf2a15c4a066a494d077b40b` |
 | `orchestration/errors.py` | 824 | `sha256:09f9dd7bf22f52cab68c2417769fa962c82f0a34d1ff3d3b34ce8f2671b9afce` |
 | `orchestration/evaluation.py` | 1462 | `sha256:92d3d0c8b9f5d645e04297fbec5a94093873ce0dee5566f50d954a458a3aa14d` |
 | `orchestration/feedback.py` | 1561 | `sha256:ad9204de61ebf5d9988561a308a3749f64f94f525ddfb8e1dc0f399e7509a526` |
 | `orchestration/graph_registry.py` | 206 | `sha256:a79c62992347ba1e5e989ee2c92b6862ff8e76b6b72c9ed70f328eb847b4e57b` |
 | `orchestration/graph_runner.py` | 205 | `sha256:325f2922537e5160c183c90f5e5d6271122f5341bb869da0d71234e36abeea50` |
-| `orchestration/human.py` | 4487 | `sha256:6516a93d184ffa734cb3f49b29e1b3af0547a635476a0608eb2734940e6943f8` |
+| `orchestration/human.py` | 23258 | `sha256:6625c429f18dd2705085e910e90b09ef7f5b6ee91008820ffc64fc078f4e7127` |
 | `orchestration/langgraph_adapter.py` | 5475 | `sha256:514509c5a52ecbea9e6fb69313dcd693d84bd65c8a8b2605317e649c24407c9c` |
-| `orchestration/nodes.py` | 2868 | `sha256:601528997e1d2b2bebacaaf815f876d902b879eac28543dbd816dcf4d9f88040` |
+| `orchestration/nodes.py` | 5504 | `sha256:e7c6b4d3cd1c9156b8c33c178bf300b256ef902d040b979dcb4d984109e0c607` |
 | `orchestration/observability.py` | 1402 | `sha256:1f778e56ab06f2124a3bbc34ff99b8b30feb93c696180c283cef88c97ab730b3` |
+| `orchestration/persistence.py` | 25677 | `sha256:328a37a0ee7556c31aa445aaf448813c0bd99bbc0923fdfbf4fbea34cfd9203c` |
 | `orchestration/reducers.py` | 772 | `sha256:ed10203e8f4003611e1bfcb4f6b06699513fceddcbe74c92f977985bd3fe8899` |
 | `orchestration/registry.py` | 4718 | `sha256:d6604e1235398784b8c389bd4a970a097d4047a6bb0b5cde4431d7a0311a906d` |
 | `orchestration/replay.py` | 2531 | `sha256:531a0aa030cf5d825518a611fbd41d4409b9ce41b2d154f169b3a0ece53aa68e` |
-| `orchestration/routers.py` | 938 | `sha256:c8a1d37c7993e01647a65dd1b67d92de39fafe842594b7582fa48c9ebec39497` |
-| `orchestration/runtime.py` | 24594 | `sha256:621aff3bcb07dcc00d26ba55d6ce8d4030e4ded9d50557fd3a72afb6948c780a` |
+| `orchestration/routers.py` | 1087 | `sha256:9cf9c3def6c3d6419bec517954938f9b3f84c22d94b5b28803972c429130df88` |
+| `orchestration/runtime.py` | 40161 | `sha256:fdc0f1e8682c8c67743ab99c747e2dfa8249339a3cf21a36c267888f058c3a87` |
 | `orchestration/state.py` | 9253 | `sha256:23d666fc81d8b9a3dec7fa3856b0578cd98daeb7b708ed6a697a7723a633774e` |
 | `orchestration/state_lint.py` | 1154 | `sha256:a5abb2d4338defa1a1888ab59d4786d5b0bc2b0f615025a2e02bb24736f2a92a` |
 | `orchestration/task_bridge.py` | 2698 | `sha256:5c029be19c2f811a4705c516b8911ca0a6a58e8b3f68de9687265ec17baef7d9` |
 | `orchestration/topology.py` | 1348 | `sha256:1d7e090c957f9a8b56753ea32d37b3935539c8d907a1a68f9b667e7de67f4ce4` |
-| `packages/contracts/README.md` | 1537 | `sha256:8d83f1b0270387e4df69f4680b5e20a2aa6f17ad09b9616a3aadbfdcebc3c1b7` |
+| `packages/contracts/README.md` | 1995 | `sha256:47cc427793e832ae0a53d412a3b8f835ed1c2b25b8808f0238e0907e1bf13585` |
+| `packages/contracts/browser_media.py` | 437 | `sha256:e7768b5f420f404c526d567c9806cdde50bd96837c2e81430214a04a5dcccb15` |
+| `packages/contracts/browser_state.py` | 2656 | `sha256:57064b74d460f546daa2ef623136c5e4cd91c22d002b1d8ac88663a9f19ddc6b` |
+| `packages/contracts/content_studio.py` | 2024 | `sha256:5209771acb5953ecc7b4423f9b7f7bd484d7b8259300ab7fe20a3e39b993f6fd` |
 | `packages/contracts/events/README.md` | 194 | `sha256:2a610edece9ceefce1be8d0453c1444acf7fa65c55b60cd9868cbc73ff160886` |
 | `packages/contracts/events/account-connection_changed.schema.json` | 1804 | `sha256:6cfc5f528de4bb3ce3f4bb59a8c30d0e5a065b461db339fa70f22037175d72a9` |
 | `packages/contracts/events/agent_run-completed.schema.json` | 1784 | `sha256:4fa7a52c952cb8b8c155add472adac8110100bed61645fe7c2479e2250fc19e8` |
@@ -2019,6 +3016,7 @@ Formal runtime source was detected under apps/modules/services/src:
 | `packages/contracts/jsonschema/README.md` | 300 | `sha256:7949d776d99bb869b182f44cf1ce4ee4cd83f604676b35b6b9e6327f42a6ee85` |
 | `packages/contracts/jsonschema/account-connection.schema.json` | 4565 | `sha256:6f54dd205fedc1e1aef849e7f14a40964a785e71016f47d6be48f1121b05197c` |
 | `packages/contracts/jsonschema/account-profile.schema.json` | 1375 | `sha256:91edf526f2e8fcb44c7014d7caad622ebaf4cbf1fa553ddbc8cba5084ed9ede5` |
+| `packages/contracts/jsonschema/agent-definition-v2.schema.json` | 1526 | `sha256:add9cd6f1a086dd2da6c59734a9db70667f4a965d52449d338225c743fe23bd5` |
 | `packages/contracts/jsonschema/agent-definition.schema.json` | 1169 | `sha256:fbe7c4a6a496fa8e09efafbdf3d81d35fd170dee07b4e43292be3f4f52b9c7f5` |
 | `packages/contracts/jsonschema/agent-output.schema.json` | 1014 | `sha256:7abcb732813776b490921c8d66b8cf011da0b13f7e16e905832408a9befada77` |
 | `packages/contracts/jsonschema/agent-run.schema.json` | 1228 | `sha256:b1841e0c17f966f68303437518dd75f622eb1a269dbb4fb719ee6d36b9fcb8a2` |
@@ -2039,13 +3037,22 @@ Formal runtime source was detected under apps/modules/services/src:
 | `packages/contracts/jsonschema/audit.schema.json` | 399 | `sha256:ef1fa1029a3006a887c08c56b41064a09358a2d138de436642f0e986e2833cd3` |
 | `packages/contracts/jsonschema/authorization-evidence.schema.json` | 1985 | `sha256:1ca1bf3b5586831f947068260e14a6af25cb9608e523bf135a4299646852b87a` |
 | `packages/contracts/jsonschema/branch-protection.schema.json` | 1973 | `sha256:90db8ff79be47ac2f225d3cb89a6a7347304ff17432ec1e998ad65e5a14320a2` |
+| `packages/contracts/jsonschema/browser-capability-report.schema.json` | 7555 | `sha256:9688ff5203f321685aad9b94f9f76f2c44687eaf16f7d0eb3fe24b4b29b2d474` |
+| `packages/contracts/jsonschema/browser-recovery.schema.json` | 1613 | `sha256:56cff0ba2f009ea082b929e4c6d889198e192458d8b57d48162a5577b76b9e47` |
+| `packages/contracts/jsonschema/browser-visibility-check.schema.json` | 2180 | `sha256:b3c11b21609238ccf9042ddca28c1353f075b575907f13b8018ec86d6ba94dff` |
 | `packages/contracts/jsonschema/canonical-content-version.schema.json` | 8848 | `sha256:088e1a3f2ee5fbb93c6087e4be4d275ae3c37167b140092322e825bd293d6f6b` |
 | `packages/contracts/jsonschema/canonical-content.schema.json` | 1393 | `sha256:5344cf92be3bcf5ac67d6da86eac33536ac4d3343b797939406c67846bfe681f` |
 | `packages/contracts/jsonschema/canonical_content.schema.json` | 391 | `sha256:01d70c39688a22c8a214d7f6a341747efbb9b5761b8c22ffd22fbc659865ae48` |
 | `packages/contracts/jsonschema/claim.schema.json` | 3620 | `sha256:4fbe27e7e4f06b01d752d3e8d047d3b6d4a7d09eaf76e2f748a951036d0c55d2` |
+| `packages/contracts/jsonschema/console-auth.schema.json` | 1364 | `sha256:52178081bd79f4e3ebdf5ff4a377edd3d9463f5b460a18734ba78c01c7a6c5ed` |
+| `packages/contracts/jsonschema/content-contribution-record.schema.json` | 2374 | `sha256:a97219964dd316b9632aa9876c55e19965ed36d5f3494f1cab866b581c339555` |
+| `packages/contracts/jsonschema/content-editorial-series.schema.json` | 3410 | `sha256:a49d05614049feb5830c4bea92f619a9ee2b2d3ef2c9812296748a9ece6f951b` |
+| `packages/contracts/jsonschema/content-source-collection.schema.json` | 5183 | `sha256:0e3d6f3af57a9ac9f39c1d1151c5591a6694fd41e689b8da243663683648f219` |
+| `packages/contracts/jsonschema/content-source-library.schema.json` | 4388 | `sha256:1056f18667b9bdf4d2aeb3471eecd836d79db6ff70417d6f9b527e2c1014db9a` |
 | `packages/contracts/jsonschema/content-variant.schema.json` | 1267 | `sha256:5203ccf8d22b5cdf32d656e7dc07670a904ffab6a951a7340c87fff274679c91` |
 | `packages/contracts/jsonschema/correlation-context.schema.json` | 804 | `sha256:f3b662b85bc815bdb9b80ef5e75612900738724068b3aaf10d65828d86bc8c21` |
 | `packages/contracts/jsonschema/cost-record.schema.json` | 1586 | `sha256:ad4f9a3feee274bb00f1fee8c5e23e23b965d60b4e19d367333f3cd8f5002756` |
+| `packages/contracts/jsonschema/cross-locale-fact-review-output.schema.json` | 2032 | `sha256:c32f4872d8f96ecc08340ed27393cc35065e6869e1a70a463f053f57076aea2b` |
 | `packages/contracts/jsonschema/data-processing-policy.schema.json` | 4073 | `sha256:729c8bd9f859b58dd483c4d04c58c90f78747d26f9ebe6797d7eb1beeba9c125` |
 | `packages/contracts/jsonschema/database-config.schema.json` | 1907 | `sha256:783e981b2117aa68f59bf00d9040e5a0c698059c725b269e2620b99b4f0778e0` |
 | `packages/contracts/jsonschema/deletion-request.schema.json` | 1338 | `sha256:6567aefb18eff56533ab8c7efb0d8e3e52c704111edeab9e39f6aedf1e41990b` |
@@ -2062,6 +3069,7 @@ Formal runtime source was detected under apps/modules/services/src:
 | `packages/contracts/jsonschema/event-compatibility-baseline.schema.json` | 757 | `sha256:8e2a18e4bac50e50a3d514965a5ed6bcff9287471d785b26461656027d60f59e` |
 | `packages/contracts/jsonschema/event-envelope.schema.json` | 1984 | `sha256:f5c58e868c857b2524828a19ab80586787f0ad9bd760f6711ee2fc3a6133e7ec` |
 | `packages/contracts/jsonschema/evidence.schema.json` | 3792 | `sha256:71bb7ab2f2985e524b9dde8f14b550cde9eacf23b065953b93cef5ffe1438fb7` |
+| `packages/contracts/jsonschema/experiment-workspace.schema.json` | 5227 | `sha256:28c3f1a95ae690b1b54392f0a023dac9544e4a82475178faee3e4426201e3350` |
 | `packages/contracts/jsonschema/export-package.schema.json` | 1746 | `sha256:ce1d661126ecdfb1d1efcbd6a70b265635d0d5ab3b0e4e4202b17746ecbc8c84` |
 | `packages/contracts/jsonschema/feature-flag.schema.json` | 749 | `sha256:60909f4e0ee5a4a8b6c320553e9e7720581d06d9346fd0829ec503d8f0c598df` |
 | `packages/contracts/jsonschema/feedback-action.schema.json` | 2813 | `sha256:1012b7c9cd77a85daf4e7c1a68c9e92d60b5ccea3da3dd02f11444f5e310f10d` |
@@ -2115,6 +3123,7 @@ Formal runtime source was detected under apps/modules/services/src:
 | `packages/contracts/jsonschema/oauth-authorization-session.schema.json` | 1333 | `sha256:12306785717a50ac6bf80af2702ab498111645d31a478aba12d3bf97e952b85d` |
 | `packages/contracts/jsonschema/observation.schema.json` | 3902 | `sha256:8702f41c6f2935cb3188977676b8199ce88f42de1a76b8fa51fbf6cb083a96ba` |
 | `packages/contracts/jsonschema/operational-targets.schema.json` | 6066 | `sha256:5014dca6dd7daafcb5575e0a379baceab4be7bae4bcfcc394997f6e2b40df455` |
+| `packages/contracts/jsonschema/operations-safety.schema.json` | 1973 | `sha256:f8cb5f61ab4be84811713258b196db619b26e4a7ef86fcbdbb7a263012c42466` |
 | `packages/contracts/jsonschema/operations.schema.json` | 355 | `sha256:a76447e5d835dc94d159a57473152683bf0365bc993ca02b66f865d809d3fd26` |
 | `packages/contracts/jsonschema/outbox-event.schema.json` | 3534 | `sha256:b4617d8f93bbf5cb3b01139d22a4b68f7caa06133ea1fa210d61dad0efd841f6` |
 | `packages/contracts/jsonschema/pilot-run.schema.json` | 1295 | `sha256:631713903f3f7fb9e7ec92e58e222bfa2831e470cc2f8c681afcad48f49de7fc` |
@@ -2167,7 +3176,7 @@ Formal runtime source was detected under apps/modules/services/src:
 | `packages/contracts/jsonschema/site-quality-report.schema.json` | 5032 | `sha256:9f2930a2e6f1cfc52f845fe72e6089cc40c9395eb5daf5255bb002b5fca06704` |
 | `packages/contracts/jsonschema/site-structured-data.schema.json` | 5594 | `sha256:81f9808a1ded87133270efb6c6a151a98388b8ad518e79d5f63ed691a3ac8617` |
 | `packages/contracts/jsonschema/source-snapshot.schema.json` | 1591 | `sha256:fc906d98e78c5b2757725f6c5935dd6f7676b327eebb7c391be4dca501bd0635` |
-| `packages/contracts/jsonschema/source.schema.json` | 1685 | `sha256:c5f3a33ab29e8d2ba4ce4ea4535aa8a0d9b266c515f03acc0d047d71a92e9470` |
+| `packages/contracts/jsonschema/source.schema.json` | 1712 | `sha256:15d86a0583bc3d4ae28c5734d3a2607e76a3417195fd4a396c1474532a0e0872` |
 | `packages/contracts/jsonschema/storage-config.schema.json` | 2050 | `sha256:2591190cd176d12e0d8efe145d20ded7e5c9011f01ccd80e39da4d31bbd3bd4b` |
 | `packages/contracts/jsonschema/storage-object.schema.json` | 1387 | `sha256:448560a7fcf3c66293a427f4f1870be1741919741267b9cf5821040182ba2343` |
 | `packages/contracts/jsonschema/structured-log.schema.json` | 1410 | `sha256:e5f6e4fa9421ede4bec3f394b634cb54c570af2b99e3c46ca1ce3e1ba33a7811` |
@@ -2183,8 +3192,11 @@ Formal runtime source was detected under apps/modules/services/src:
 | `packages/contracts/jsonschema/terminology-version.schema.json` | 1232 | `sha256:5595b369de02e2a92f93dfeeb7795f4ebaa6fb81c193bb54f620de5903969699` |
 | `packages/contracts/jsonschema/token-lease.schema.json` | 1148 | `redacted:credential-name-marker; metadata-only` |
 | `packages/contracts/jsonschema/tool-definition.schema.json` | 747 | `sha256:f36a1d771aba78f278d6b94c9a4edca6ab3037acf3a1d648f7ea793849203c41` |
-| `packages/contracts/jsonschema/topic-brief.schema.json` | 5173 | `sha256:df9021c762692eb17c86d7010b9704153958f2e63e54cdb250f12874f736dc8c` |
+| `packages/contracts/jsonschema/topic-brief.schema.json` | 5965 | `sha256:2d2c7026f5d317dc26a00967e2a1fb054a751f8414609088fc9f4158e3f4ffd5` |
+| `packages/contracts/jsonschema/topic-evaluation.schema.json` | 2237 | `sha256:13c50a9fb8a9477794b660a67ed37de43e105e21e63e3082cc68b1557fc217ae` |
+| `packages/contracts/jsonschema/topic-grounding.schema.json` | 1036 | `sha256:4ade3a0ebf8c7c5d58c9f0c14f1eadb5aca458dbbe8067f20c92b0365f688663` |
 | `packages/contracts/jsonschema/topic-opportunity.schema.json` | 3573 | `sha256:d92211efd20d4fae69f8c4d6094edc362d61f72f3f9f179db5491920483c089e` |
+| `packages/contracts/jsonschema/topic-pool.schema.json` | 4666 | `sha256:28d399268c9d3c2caf288dd3738e465731b9b2feb305d3f2bfe6720d7ccd2239` |
 | `packages/contracts/jsonschema/topic-score-snapshot.schema.json` | 1782 | `sha256:53162c4a94eaf1839c3b7cd70fc8cc2448f5468697c8cdb5d5b169ff04f453cb` |
 | `packages/contracts/jsonschema/topic-signal-import-row.schema.json` | 1444 | `sha256:8c36332c4fc373166166ec1ba77cb78e5ff4c55e4b2e2f1a3f26b0ad968fb026` |
 | `packages/contracts/jsonschema/topic-signal.schema.json` | 2679 | `sha256:e02b5b78209794dbb5eee5d4be1ac10f9d7c510df1ece6e373561865768fe8f6` |
@@ -2199,12 +3211,24 @@ Formal runtime source was detected under apps/modules/services/src:
 | `packages/contracts/jsonschema/vendor-inventory.schema.json` | 2967 | `sha256:795fb21ada2166dd2ed43916d57df3dc9910df32711ce44d72adc52ab5416593` |
 | `packages/contracts/jsonschema/vertical-scope.schema.json` | 1963 | `sha256:55385d1be27e91eba0e34f2ab1f2ba5d5c7d09d17432d1078b12de50eb886dbc` |
 | `packages/contracts/jsonschema/webhook-receipt.schema.json` | 2234 | `sha256:a1861ab5b5f625594a6939803c381b2f49419e6604ff05f3d726e00de6d27cdf` |
+| `packages/contracts/jsonschema/workflow-business-backup.schema.json` | 2083 | `sha256:710e64397749e976919bf6d9393521fdfdb975b8d4a6537c0909006928ff12e5` |
 | `packages/contracts/jsonschema/workflow-run.schema.json` | 1101 | `sha256:16cb65b12a3a924b4a890211ca8323dbd2a5775fc49671f5653c448f25ca6369` |
+| `packages/contracts/jsonschema/workflow-runtime.schema.json` | 1520 | `sha256:52160280705b93be92831d59a6c68b57587a50dec246e98a745d0f3645401a5e` |
 | `packages/contracts/jsonschema/workflow-step.schema.json` | 1184 | `sha256:7c583154b7dc781b51c1768d37616b7af75862df3052a08de271d483a49c28b6` |
 | `packages/contracts/jsonschema/workflow.schema.json` | 340 | `sha256:86a58389ce2a177fbeb471803c6b45a0d174c8ad64162dd263cfd607ada7eacf` |
+| `packages/contracts/knowledge_errors.py` | 305 | `sha256:496ea532939e5d6bb4bdf42d428f3a28ceede363bb6ddfb9b77cc4524799c382` |
+| `packages/contracts/model_calls.py` | 293 | `sha256:02ebfac6b1b5091cc47d7222f14f5db7ca44268df4269b6c190782ebf0bf816d` |
 | `packages/contracts/openapi/openapi.yaml` | 27813 | `sha256:d7ebd148d25f1d1efa87811383bf99f46055e06797f09f486bdbaa8cbc3e988e` |
+| `packages/contracts/placeholder_svg.py` | 1501 | `sha256:3caaefa9eb6609ed5dc2d1f1f7ac4762da2c8c91385d4819d882765c83ac5ecd` |
+| `packages/contracts/rights_errors.py` | 323 | `sha256:a556da829f2289dc51be265d8c66441b64898719e1bcea99817f73b224ca8186` |
+| `packages/contracts/source_errors.py` | 242 | `sha256:8e9370acb0cf569b2f163ea8442534a20cbd1ecd89e8cd2f366aed124bf8d9ba` |
+| `packages/contracts/source_json.py` | 453 | `sha256:047891e905a04516380ef0ce99bf68b6571ce5f3e685e66d036cd31551805804` |
+| `packages/contracts/source_library_errors.py` | 218 | `sha256:646f5ac7e1acc3a81483fe5eec5a405fb59064990d491d8115b03742d12ace2d` |
+| `packages/contracts/source_rights_errors.py` | 310 | `sha256:914ece5bf20087b328cd934021dc9e1cf04826c29331578c448ade8b396a274d` |
+| `packages/contracts/workspace_identity.py` | 180 | `sha256:abad462927a4142ace2ab10a7da7df0cba6aad32855b7a24bcda27395b48ca42` |
+| `packages/contracts/workspace_persistence.py` | 3011 | `sha256:e2c8fedd7c270ac6b1171cda9b7a76021e6305feb4f7f39d0cd819b2ef6669d2` |
 | `packages/db/migrations/__init__.py` | 76 | `sha256:46fedfd64d5dac6ee50d93dd4fe1edf273e3220963309dd87f66c02488bc126c` |
-| `packages/db/migrations/env.py` | 1545 | `sha256:dfc3c817df08c81f50b52318497de6f500912aa6c25cd8e7b851c6890bd00982` |
+| `packages/db/migrations/env.py` | 2499 | `sha256:2ae8c6fedd6a07659d625895be6a16f61025b08c3f10599368ce01119aac3178` |
 | `packages/db/migrations/planned/README.md` | 225 | `sha256:027df97c76cdee9fa42a850cb6df86f58a12d79fb169b7ecdf0599dcf5bbb4db` |
 | `packages/db/migrations/script.py.mako` | 476 | `sha256:df840a71446cb20ef3fecc9664b44722913cf40af55719ed70123baeece453a3` |
 | `packages/db/migrations/versions/20260915_gov_001_governance_scope.sql` | 963 | `sha256:21541f7d274c45d0108a2cd3073c5df99f5d66f21a8173c6ea25d295b83767cf` |
@@ -2257,7 +3281,7 @@ Formal runtime source was detected under apps/modules/services/src:
 | `packages/db/migrations/versions/20260918_gov_010_vendor_inventory.py` | 1225 | `sha256:e03b77cf20de7bbf049dac954f5e460f40445fb69ba705f33e705a2bafeb6ddc` |
 | `packages/db/migrations/versions/20260918_iam_core_001.py` | 365 | `sha256:4b8d29d832208e9b453ed7a6a205c1c42a5657c783e58ebaaeacd1e776bb3363` |
 | `packages/db/migrations/versions/20260918_know_001.py` | 17914 | `sha256:5f2e418777604d4ef83ee9916da319bee79a3b5191746dc2d5acf2da40ede999` |
-| `packages/db/migrations/versions/20260918_know_002.py` | 8572 | `sha256:952114f9ceec5b6c216b204e4577696c56add1c315e353d916e2cf78623963c6` |
+| `packages/db/migrations/versions/20260918_know_002.py` | 8730 | `sha256:a1514c2fc6cf4e0ff90987a8a84402cc2afc115946af8a0f7f82b1b1174bee79` |
 | `packages/db/migrations/versions/20260918_model_core_001.py` | 393 | `sha256:056d8cae30c5eb2d5cfcdf39b05ee8730278b6840eb39a3707f59f7ffe64a5bc` |
 | `packages/db/migrations/versions/20260918_model_core_002.py` | 380 | `sha256:6e0e3c7bf5f003bda6901cffb21adb729a99aa824660851b918d40e6d26f6ee2` |
 | `packages/db/migrations/versions/20260918_obs_core_001.py` | 2628 | `sha256:7c44ff7e0e7e9d244ecb4ef6124db704e218575ab08f5f4f61f17d32bb387654` |
@@ -2341,9 +3365,14 @@ Formal runtime source was detected under apps/modules/services/src:
 | `packages/db/migrations/versions/20260921_feedback_core_003.py` | 5674 | `sha256:10b13da1add198a2164eb569a1d36db7e04cd41476f4f474f140dcd9e88a47b4` |
 | `packages/db/migrations/versions/20260921_feedback_core_004.py` | 5017 | `sha256:5867199fffd12a3f1b7ff2a5d307a9109424239ce01a3a48cce72c1b08741341` |
 | `packages/db/migrations/versions/20260921_feedback_core_005.py` | 5007 | `sha256:0d4403493036000c945e3c2dfad426b0695607b7917ecc1abbb7b2288a05ef4b` |
-| `packages/db/migrations/versions/20260921_feedback_exp_001.py` | 4065 | `sha256:7735e35de64a7dfe2870b04e553ee567513de9ec424a789507553d0365fde45c` |
+| `packages/db/migrations/versions/20260921_feedback_exp_001.py` | 4229 | `sha256:2c3d3255786c7ce4e220cdd47b78f2e41ab3dc876305543302ec30ef361f1029` |
 | `packages/db/migrations/versions/20260921_sup_001.py` | 3093 | `sha256:7b01c762b87efc20ebce020c4924e7819d1f35a82db00760a91ff93191f5cc12` |
 | `packages/db/migrations/versions/20260921_sup_002.py` | 2310 | `sha256:e391ac9c961dd452607b037f4aa79ea2054abd32eb52319397a4cfbfd106aa89` |
+| `packages/local_state/README.md` | 611 | `sha256:06aeb2ed623ba72e5d2e0d5bcf866f8fa034bb6bcd92a86c5813164890d2806f` |
+| `packages/local_state/json_records.py` | 2398 | `sha256:b13aa2711fe3b6f08fb8f127d835c77385246b9def8a75b25f3331e2ca9276a4` |
+| `packages/local_state/media_coordination.py` | 4891 | `sha256:3d785d12401025f39b87750f88144bd0983ad35b256ac17a2de86929403f359d` |
+| `packages/local_state/ports.py` | 454 | `sha256:88fed76398140defd3edc00f666c39b3d35b33f7629d81003683632d06f59311` |
+| `packages/local_state/processes.py` | 1058 | `sha256:e109f8f39da56b4400faef76b2d443c250c7ec1c7fd3e621ddfb4ab504a0c0eb` |
 | `packages/observability/README.md` | 267 | `sha256:ce35f6193a1241ce4076fb216c2c32d8aa115531dbff41aabd5319938adb9dc3` |
 | `packages/observability/__init__.py` | 162 | `sha256:835cc931d3e9b2ca8c458b088fdf9ccb273e7e84296855b0f771de26874d3f28` |
 | `packages/observability/trace.py` | 3972 | `sha256:2ea2fa4e8ba7744cf29d79cbec592b5b8211c9a4f2f996f070d9a762aa5ab8c9` |
@@ -2353,18 +3382,20 @@ Formal runtime source was detected under apps/modules/services/src:
 | `packages/testkit/README.md` | 574 | `sha256:2da92c4febebdcca5cda4c9258989d693cd0aed274ea414c79eed1770a5fd4a1` |
 | `packages/testkit/__init__.py` | 470 | `sha256:591c4dd46af751033761ac159b0571f3240bb59436a9f0d5d3655fc6d4b23f54` |
 | `pelican_bicycle.html` | 4057 | `sha256:0d48320e2b4311c8e6c8bfc3ec263f0577ac13fdd341605a54a37e1e564ac644` |
-| `pyproject.toml` | 375 | `sha256:eb5e532f4c56c7fa388381d50531d566446d6b93da2419d7ca928eb784c928b6` |
+| `pyproject.toml` | 478 | `sha256:a749bdca099973b21b97c68195ff20402e54229987225746bbecb7f19c1b3fad` |
 | `requirements-browser.txt` | 110 | `sha256:e6d18b18abf171322e708d053871999c954d1986ec517512854ac04655bed0e4` |
+| `requirements-postgres.txt` | 102 | `sha256:765da0cc3d64042235dbe67f72a4928dd620218842e87e0ce05cb074cb73ba2d` |
+| `requirements-storage.txt` | 92 | `sha256:2c9d43139690ee2ce08db89e1bc8b824ba74d354f341130a8ca5365ad5e83820` |
 | `requirements-v3.lock` | 3740 | `sha256:1d6196bb3fcd0f6c2c8063918296a2533ae3616d69088e1576b40bfb52e1936a` |
-| `requirements.lock` | 313 | `sha256:d8ec5d9c0928273a5f1a2a1b6c9a3b19a75b4eb7e46561aad6bf3d795505e943` |
-| `requirements.txt` | 166 | `sha256:794a30850550d8200eb67d54e248f861b27172ecc14cbf9c2440eb5146edb161` |
-| `scripts/bootstrap_foundation_db.py` | 3130 | `sha256:0bac286bf763a8f8e5f395f418bbd6220c6f1f365280ea1e5bfc975bbee44a12` |
+| `requirements.lock` | 331 | `sha256:2a90a1c133db1f2ef8c3ea009044c2bf101a0461403ef2de3b377d7593a2828b` |
+| `requirements.txt` | 184 | `sha256:f499e75325c0d5a6c41040041dae6cefa0c48dae4412af724084f8afdc451079` |
+| `scripts/bootstrap_foundation_db.py` | 3359 | `sha256:7953443e78e36a6c9f2ac75bee9ca7e58ad0751fd509b9a887c290b424aa585d` |
 | `scripts/check-platform-post.py` | 5650 | `sha256:5eab2ecd1b01f746ece20ce79abaa1e98421aaead827f0c27c495436ddaf5663` |
-| `scripts/check_architecture.py` | 4219 | `sha256:056484199a6c71f2376ad34adf451e2ab43250e914448ec0668956f973ae10c1` |
+| `scripts/check_architecture.py` | 4446 | `sha256:9b0cdfd56e275058d843ce1395b809efd290fd11faf4d60740a46ae79a45ade5` |
 | `scripts/check_ci_configuration.py` | 2255 | `sha256:5d48496d528cf0ee9449a452a21d6572bdd9f888a6b51c4e73dc83aaf844a5a1` |
 | `scripts/check_event_compatibility.py` | 14996 | `sha256:eaf95c341a4d8e330177092a6c3580000774be349e0c3714a8d13b4a24e59a46` |
 | `scripts/check_foundation_contracts.py` | 1429 | `sha256:82c82f48dcb9b920d6191866b75496faab406c04c531951cb0d86094403db6e7` |
-| `scripts/check_json_schemas.py` | 3397 | `sha256:a4674d0e5faafedaf21d2584a91e64ee73ad254e7496892c88795ddd46d4f3ae` |
+| `scripts/check_json_schemas.py` | 3615 | `sha256:3d82b6d85b5c364db5b016ad58948864afea6cd654a58ee4be57b7333c9b5566` |
 | `scripts/check_langgraph_task_registry.py` | 2024 | `sha256:5a9c085f67d4d9848bfbb9fabe6442649152a678724eebb866f17f6da6e50016` |
 | `scripts/check_lockfiles.py` | 3195 | `sha256:876f83cbd6699ce68bd81eb7ea6ee55402fb4cd8a3b609752a46d9fe6e2132fc` |
 | `scripts/check_migrations.py` | 7201 | `sha256:48c813d1a614900592da3fdbb7d4c0cb404b97dd2df38f9554580098b92b092e` |
@@ -2373,32 +3404,41 @@ Formal runtime source was detected under apps/modules/services/src:
 | `scripts/check_plan_consistency.py` | 23934 | `sha256:26664bc9db73f341258c25e8892950d08c575c8bd384bf3817b9d0da2eef348c` |
 | `scripts/check_secrets.py` | 1894 | `redacted:credential-name-marker; metadata-only` |
 | `scripts/check_supply_chain.py` | 4800 | `sha256:5fb9b054760c1bf75a8ad0f5bd3d66d032b981223e7e869a061c35f2347ccc5f` |
-| `scripts/check_task_card_precision.py` | 1912 | `sha256:5b99576f9835a65c80c4a5d5a27c0548583de128187b40e0965597d107d8803b` |
+| `scripts/check_task_card_precision.py` | 2074 | `sha256:c169b6587571faca8792b766760d698cdec3e08fe39d96a13a8282b086ac1bf5` |
 | `scripts/check_task_card_registry_refs.py` | 1484 | `sha256:a70eafc3d989942f0fa9e61a27e14d69b5252989f8c1608cd4b8fa6d17fb0c2d` |
 | `scripts/check_v3_completion_evidence.py` | 2360 | `sha256:2de829da51edbf44fa23689490a26e2b9e0a41823c64321b4f2ddf27cf47bfde` |
-| `scripts/douyin-comment-worker.py` | 12149 | `sha256:96657a7d155671ca52848ef6f28bde6c80e12efd265071a6aab2ddf124bf8add` |
+| `scripts/check_workspace_visuals.py` | 10746 | `sha256:3e8d824b3188450f3979ca079b47e5d6c948b66d74c2a7c285ce528109bed8fb` |
+| `scripts/collect-content-sources.py` | 1368 | `sha256:3418d648b94c9bcf8846d56cee208f9e7871a3b927fb3cc1016c0a392b2236e3` |
+| `scripts/douyin-comment-worker.py` | 15335 | `sha256:7280fbae42c98974245cde286acc7008cdf51257565ed5d56f11c8f8942ab2ad` |
 | `scripts/generate-demo-content.py` | 714 | `sha256:3e5cfbb11a4974059f8ad226d664fb38f428132bdbd4d1152e2fcfb74f39421e` |
 | `scripts/generate_contract_manifest.py` | 3362 | `sha256:acbaf418c94899097ae599b1b8663924670b7065d44f7b6d1e3f5c6ff2d02875` |
 | `scripts/generate_event_compatibility_baseline.py` | 2492 | `sha256:bd02e5bbfa525130241ef76058143fa1c1af21070bab2aeeb1c08e79afb6ec0f` |
 | `scripts/generate_event_registry.py` | 7672 | `sha256:0d71e7126aba7c710adc2bec94812b6c2e232e1762b85b8155b8b61e7d65c499` |
-| `scripts/generate_json_schemas.py` | 43772 | `sha256:97a3c4895ddbb2a9b2a20e9062dcf98f263e306f50ed6328accb15c1d6200a65` |
+| `scripts/generate_json_schemas.py` | 44500 | `sha256:4c520f45815e17eeb9f775d8e73136eb4348a3e9d5355d6c10332406904c92df` |
 | `scripts/generate_migration_manifest.py` | 17043 | `sha256:4b36664a13261cfd83dcf06a9862fa90060c985e4f2def91f3e8f4c1a0aa475f` |
 | `scripts/generate_state_registry.py` | 1959 | `sha256:853590fcb2159809a39bc09dd7ae3d8541ded167e8722f387292ed4e0d5b7b73` |
 | `scripts/generate_task_cards.py` | 3336 | `sha256:c1a41746312aba12ce1130d839dc02f406385a550a37cb9101873a3be770a3f9` |
 | `scripts/generate_task_registry.py` | 58473 | `sha256:ca307184e7be636e690103f7ea6702d761bded25009fbb0a21e7cb8b84321539` |
 | `scripts/inspect-douyin-comments.py` | 5240 | `sha256:5c6307eec51d3a88e01b9c1f4aa505f958c81a98beea64d3655252e0954681c2` |
-| `scripts/open-platform-session.py` | 33973 | `sha256:7b598bbcdf595d897aa97219a22c1799bf67c5cf508f9f1e4d91aabc33e496a7` |
-| `scripts/open-xhs-session.py` | 26385 | `sha256:bf0c72d42450364f701b8355122f3ef0d842f46d46063df491ecc2b42d38a7d0` |
-| `scripts/prepare-xhs-draft.py` | 4479 | `sha256:3801de621f5d06af87f4353d06f7a110dfcd87d09e2e4691e5a2d8d5040737d8` |
-| `scripts/render-motion-video.py` | 4678 | `sha256:5e64c4545317c846552c8a06030fbc1825a665cce5a7a5000deed60662cee902` |
-| `scripts/repo_inventory.py` | 18479 | `sha256:f2a469a06c788a4449c7db7257c59a6dbaf828aa9cd9989365d8f01690cb56ad` |
+| `scripts/manage-console-users.py` | 2430 | `sha256:c9a91223e0f7ab2107945f9ac6a859adc71faa588d2b400d2425f66cf4a61270` |
+| `scripts/media-backup.py` | 2865 | `sha256:ce17c484880fb2408e03016a583e19de918c84d9c7a1f844bdd55e506790652f` |
+| `scripts/media-lifecycle.py` | 3178 | `sha256:8d1b676de165911fd51f1b8b7fa491f34d14ec24dc2e8ca19dfbe915472dca6f` |
+| `scripts/open-platform-session.py` | 40916 | `sha256:941e5fac336dd3b10ceafde77323edffcaf6aecd73999f82c85408f785527f35` |
+| `scripts/open-xhs-session.py` | 33986 | `sha256:2ebeb7352f36cca19eda2840b7358ed79616ec77dc59d6ec9fafebe8aac8bd72` |
+| `scripts/prepare-xhs-draft.py` | 4570 | `sha256:7513b356e110a17ac289da844b14c3b6e127fbc1433a3e0f4792b6f271ea2264` |
+| `scripts/render-motion-video.py` | 14518 | `sha256:98cacb11c53e0bc08678a4638e724f67d0f6bc6f25d37d84f938ed50f6564623` |
+| `scripts/repo_inventory.py` | 18876 | `sha256:4cd251ae9082e59ca89641547fff420cd6816a23cb74bd64c7213ecb212cc418` |
 | `scripts/restart-web-console.ps1` | 627 | `sha256:20ab63ddb90f1043036389e8d0df3828352e38b2e6039847b3510545466c1202` |
+| `scripts/run_postgres_acceptance.py` | 4577 | `sha256:81f747e9348ab1a1fd15b39ae77d744282c87669ce32720f9aed82a74311ce89` |
 | `scripts/setup-browser-dependencies.ps1` | 234 | `sha256:a96476f918a1cafd32b118fd383e733527575c31de63c39faf9e50b8294e4b32` |
 | `scripts/smoke_foundation.py` | 1554 | `sha256:d4943f9fc0c2899145f5ca99dfa31ef181ff4fcd9e72e17217376de0e5c67c46` |
 | `scripts/start-web-console.ps1` | 582 | `sha256:fe46e03fd2143071634967026afdf72018f0ab81905fa23072bee0739dd14d37` |
-| `scripts/start-workflow.ps1` | 4669 | `sha256:33ee1c75893b9542556eec4e732d4fc04f302454b18ae9bdf49ecf00416a830f` |
+| `scripts/start-workflow-production.ps1` | 346 | `sha256:4f3a9687a8f223fcf9a89569add4e19fca0120489cda7fc9a345b22b4084583a` |
+| `scripts/start-workflow.ps1` | 6909 | `sha256:6d3bdee744bd08f4f076783af5054bd994facb3b3bc748e0b34ade7d162a5742` |
 | `scripts/start-xhs-login.ps1` | 167 | `sha256:0f418e9a703934fefad8ea2d83f623eb544f4e7db29ee5b0b64cc1a51fb67cc5` |
-| `scripts/start-xhs-login.py` | 2385 | `sha256:cb89b1b7a27201cf137ad4f8827f7bdb827ac924e53f76a37a74e342bea99ed4` |
+| `scripts/start-xhs-login.py` | 2348 | `sha256:975941618ae174769cb781c2a3ba58cd3f4ddd0461b8509544943726a8f87e1f` |
+| `scripts/validate_imagegen_manifest.py` | 371 | `sha256:961c2111e24717b0eab461042a8c94d7b070412b27f4e5440d0a3901a8e43ef1` |
+| `scripts/workflow-backup.py` | 1874 | `sha256:fe0656f0397ae46bd2e0025e6c0c2ad8deed7f64b2408a1755cf1e2dc2a06583` |
 | `tests/accessibility/README.md` | 243 | `sha256:67b53f18b556cac2dfb0a1f0aa5a2828967494b724bcb2401ad100cf74fdef8c` |
 | `tests/accessibility/test_site_004.py` | 3301 | `sha256:551f4759f6d8dbf1eb19413fdde54d08b3ae46882095c53e1cdc3069fe84098d` |
 | `tests/contract/test_analytics_001_contract.py` | 4987 | `sha256:c02b2c8a8b5bb96cdb2660843d421886d2f57dd366035dc6fc1db4eba479fade` |
@@ -2411,9 +3451,9 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/contract/test_feedback_core_005_contract.py` | 1139 | `sha256:f7cb1a91375c7b9409b1d1d2eeb4e60b28f10b68d6e9ab0e6a9ecd917c385bbc` |
 | `tests/contract/test_feedback_exp_001_contract.py` | 1003 | `sha256:11f05b69fe421fd0889c79ba01603c70a4fc23a7590435b5e7b9019eee7eff8b` |
 | `tests/contract/test_feedback_live_contract.py` | 1543 | `sha256:0e7d84689388d8f8bc9906c55586a51c51df578f6c4aa6d502ac9580a142b17a` |
-| `tests/contract/test_found_000_inventory.py` | 4904 | `sha256:d633c49468f61b5520331e2e9e5a3686fa466cf9b2a08f2f21ca18c29950c96b` |
+| `tests/contract/test_found_000_inventory.py` | 5722 | `sha256:a5798f1a6b00c2eab0a28bc7939c7f829e3f3ce89f4d8739a36f5660abf4f0c9` |
 | `tests/contract/test_found_001_repository_baseline.py` | 5346 | `sha256:9764b83c70e3a1c050fab9e5a91e6556b4feb43bcbd7c0274f7550d16379be01` |
-| `tests/contract/test_found_002_runtime_entries.py` | 6071 | `sha256:1d75d91889074e101d33a1e6fe84763bfee9e10ee160ddfd5bd78b5e0c03b208` |
+| `tests/contract/test_found_002_runtime_entries.py` | 6397 | `sha256:b82ac5f7e1414740bdb145c3205d3c381c96beb4b5b3f6d6f3390253a6ef17a9` |
 | `tests/contract/test_found_003a_database.py` | 5849 | `sha256:40a15a4f622fe256c6c628b9e5c3f8ddba880e71c99171bc7ceb182b905260fc` |
 | `tests/contract/test_found_003b_key_policy.py` | 4149 | `sha256:c1bf20789f207d6da23c7539bb19c5242753adf8aee5d14d7eb341d168cecdd9` |
 | `tests/contract/test_found_003b_storage.py` | 8286 | `sha256:4c24577111c3abb2a08514d1f999f5e22002ccd143cacec8cd80b4a62b5bac51` |
@@ -2441,7 +3481,7 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/contract/test_found_008_control_plane.py` | 3017 | `sha256:8e09975f51234053475a1264a20273c9912af7b8ec28f4d514d5ad3257433b14` |
 | `tests/contract/test_found_009_testkit_contract.py` | 1989 | `sha256:0938ca98a8b8f3b00953d9e5f2b812435aa2aeeec6bfe315bc2730a79e525156` |
 | `tests/contract/test_found_010_platform_contracts.py` | 3355 | `sha256:b8c9d4b226f66f652629120f4d31d36a4f16298fc8acfb4da5d0abe7ac9fca95` |
-| `tests/contract/test_found_011_architecture_guard.py` | 2365 | `sha256:77a1fc0c92e16fd7723c354ac819d23e9ed2826aed8bde219536335cf6c45174` |
+| `tests/contract/test_found_011_architecture_guard.py` | 3911 | `sha256:886fddde9ca23ae6334d00fe522057272bae9739718437785465f66a569b8e68` |
 | `tests/contract/test_found_012a_ci.py` | 1865 | `sha256:aa238768786a7f0ccdf5ee15d2b17087176160eac5a92607a319cd1f887c1b5f` |
 | `tests/contract/test_found_012b_supply_chain.py` | 739 | `sha256:0871b4658949d6e8123306af3fa4bf1a7a7065053aef704358d500add6dade07` |
 | `tests/contract/test_found_013_registry.py` | 1113 | `sha256:1d6bead1334e272f3b4b4037de58c317d4f6bfe009ba4f746745e7460b26c5f0` |
@@ -2478,11 +3518,14 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/contract/test_support_contracts.py` | 454 | `sha256:de0fff4656c2b8f799eb59c02ed09f65e77b398ba93a6261bc8c8eb1dec442bf` |
 | `tests/contract/test_v3_completion_evidence.py` | 431 | `sha256:0cf69884b7ab756709d78d1e085eb440a70309ae4f2a0240a894ff4f1a038919` |
 | `tests/contract/test_v3_task_precision.py` | 1012 | `sha256:965e2696408d6b9c0c2ebe59ed21270bcf422a30c88a9339005eac1dd03c3b8d` |
+| `tests/contract/test_workspace_shared_boundaries.py` | 6981 | `sha256:31cebe9db83567914af4dbbfc838ecc2863736e0d4c76245f3f105dcd1de3538` |
 | `tests/e2e/README.md` | 216 | `sha256:96345feb84990c4d1eaf3f81c73ff3441dfbcfa7febddf47790b0d74ee83cf45` |
 | `tests/integration/.gitkeep` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `tests/integration/README.md` | 258 | `sha256:570256ea12f94624066798edc37cd4e70e4e40023da3db5a8c5b95e48d040a65` |
 | `tests/integration/conftest.py` | 365 | `sha256:4fa599d39fb04f37b5ce20a11d4268412f9279c7763778bdbff2b7f5b50d322f` |
 | `tests/integration/test_account_connection_models.py` | 2603 | `sha256:0010037103219db11132813afa3bd804570c4e17cf81c9890a1f62c4dab0e71d` |
+| `tests/integration/test_account_health_api.py` | 5065 | `sha256:664c68ca4fc5821c8586fc2caed862b5f23fbd54bf3e4746fcf4ac4385b70422` |
+| `tests/integration/test_account_health_ui.py` | 5748 | `sha256:f89413b1226f332fc7032ae721a8767888f84b15115182944fcccdf3bd74e1da` |
 | `tests/integration/test_account_management_api.py` | 1715 | `sha256:c0fa903f0e5fe1c46e73e28502a4ae0df4d565b4d104f7027ff2b0747859e31d` |
 | `tests/integration/test_account_matrix.py` | 2611 | `sha256:4d8ee1ed56cfa005bc0d9e61d20373a3d64c056b59809fb8a33cefa3458cdffe` |
 | `tests/integration/test_agent_core_005b_research.py` | 3331 | `sha256:aeb34e595d9f7de2b9eb3d7254c21f93621f626582ef7e28d079cd885d483136` |
@@ -2494,16 +3537,46 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/integration/test_analytics_003_migration.py` | 1940 | `sha256:fda681b29b8efb7da04987b66895ce324f50cbb325c26c35cee8c4cdd6e8d762` |
 | `tests/integration/test_analytics_004_migration.py` | 1887 | `sha256:c2e57b4cb15180a535ab1ba909417987f26fb96e1c34e3307fe5a9863277c672` |
 | `tests/integration/test_audit_persistence.py` | 2334 | `sha256:e452ff075aff2a31f72ef1b495eadc468d3b13ab85b9fcbeb1d39f4f5ffb29db` |
+| `tests/integration/test_bilingual_motion_canvas.py` | 3164 | `sha256:b499046b4cfb0d3550491097a979eede9889c936ea167b298f696e54153e1a55` |
+| `tests/integration/test_browser_capabilities_api.py` | 3485 | `sha256:e738d9c9844837814e2cf1893138b245c5f601e12e0bda23303eb2d2186915d9` |
+| `tests/integration/test_browser_capability_panel.py` | 2957 | `sha256:bba6bf1c98988e3075749eb7da6ac13e5e0697ea65a3072ad687da5d0cfc115a` |
+| `tests/integration/test_browser_job_binding.py` | 15250 | `sha256:534bc393d2534ba54422bdaeae2c099e034a56004ccd7a58bd9c01755e35dd5e` |
+| `tests/integration/test_browser_recovery_api.py` | 5666 | `sha256:67112367b5a6b4c8a548f7adfa97326a166c4918c923fd68e548842b57629926` |
+| `tests/integration/test_browser_recovery_ui.py` | 5211 | `sha256:7cde7ad1550445365d45be39898beea932af26aa1b3b369bec6f4d2978bc3746` |
+| `tests/integration/test_browser_scheduling_api.py` | 15408 | `sha256:67194aa34c2186f88df9529a8dba68462491aaf91fb0ecee29829751427d9042` |
+| `tests/integration/test_browser_scheduling_ui.py` | 9140 | `sha256:b9d85c22d7294226dcdd038a6e92cec602b2f87e8ff4e4c3d9d99ea8472a2b15` |
+| `tests/integration/test_browser_scheduling_worker_signals.py` | 2767 | `sha256:754cd890bf51c09766f54fe7e4769a628f3d339d49d1b0ce3badad3d20200c74` |
+| `tests/integration/test_browser_stop_boundaries.py` | 5402 | `sha256:4ec01bbfb07f1b911cd7b52d4183518b2deb907dbd4f769e0b2429934c2499b6` |
+| `tests/integration/test_browser_visibility_controls.py` | 3067 | `sha256:918fb1fe9f755cd250a15c685f336405748844157cb03067e63e61d79c7b0303` |
+| `tests/integration/test_business_backup_api.py` | 4171 | `sha256:5e171b60351ad989e0f32a6390055807b668508f66ad539741aa7ece1113e5c9` |
+| `tests/integration/test_business_backup_ui.py` | 4649 | `sha256:bc2f228cfe385744bd7841f7221c1c0dd28cf60448c81fce46ba06a490aa9c53` |
 | `tests/integration/test_canonical_content_api.py` | 2537 | `sha256:749b7dcac7b61ce853324f1820e761dd128bef8ececd77e8d06d12b7bed774c7` |
-| `tests/integration/test_console_startup.py` | 7899 | `sha256:d9775ecb66a0a34b49fa38d9781e5b4a0aa35a61cab89b2284a4820e8efe982e` |
-| `tests/integration/test_content_editorial_rewrite.py` | 2045 | `sha256:21e34d7c9103e20935f0e85089a83404c897e7b1cd35e0667334d444e76f7e13` |
-| `tests/integration/test_content_performance_api.py` | 2331 | `sha256:138451dca7ce4483257031188fecfc36f7198e2328b100cc020e408bc71134fc` |
-| `tests/integration/test_content_queue_api.py` | 4306 | `sha256:8f8ef2243914743d91d28718fc076ae178b084adfef3665573c80cd4dc0a61c7` |
-| `tests/integration/test_creative_quality.py` | 3711 | `sha256:9895f54ba2d0984d8fda43149f15424c147de3b66230e4a8a2711c50d6758086` |
+| `tests/integration/test_collaboration.py` | 17054 | `sha256:e7b4ee1757f88832bbdf14009cd8ac201d013db73756ad8bdf01a1302ae02327` |
+| `tests/integration/test_column_performance_api.py` | 6993 | `sha256:8d72744b68772da47dfc832e50217720f9bfc03a1afe6087f008d2be00205ab1` |
+| `tests/integration/test_column_performance_ui.py` | 3865 | `sha256:f0cc60790789834b7eb47bfd98b260a7f916d107292986334b2c5f42b5a694a5` |
+| `tests/integration/test_console_api_recovery.py` | 2402 | `sha256:52763e57459a4367086cb3a17192099652e82f3a17a12b50d92392c7e6b4e0e3` |
+| `tests/integration/test_console_auth_api.py` | 15237 | `sha256:81d325b61f6b20f8c96c8ae43afc2d039c9e25538adbeb15c104a850612dc687` |
+| `tests/integration/test_console_auth_ui.py` | 7443 | `sha256:9dfda69f15d906131fc15d9c8bc98aee087ff9fc63989ee924ec0c559cced7d4` |
+| `tests/integration/test_console_startup.py` | 7923 | `sha256:50f1da57b6f9ff00fe045785f0d8d5250068975a36a769782fe409bf4570155c` |
+| `tests/integration/test_content_costs_ui.py` | 2659 | `sha256:2361b4eedc3c9a24a90eff0dc06269a240df40860cd2736f25a963a2e9459a34` |
+| `tests/integration/test_content_editorial_rewrite.py` | 6096 | `sha256:9129874acc401c53d1129de848818fec81d61fe7fc0f43f44610dea1c7ab953b` |
+| `tests/integration/test_content_image_import_ui.py` | 13137 | `sha256:33cf74bd597010f5fc33c6f851709344ac9e739effbf5220907797cc43a6b96c` |
+| `tests/integration/test_content_performance_api.py` | 11994 | `sha256:7226200818a412aa98b90bf38af9aede5f83d45fa27809afc7f076e43169a75e` |
+| `tests/integration/test_content_performance_ui.py` | 9913 | `sha256:78ab23986c287ae6b9a07b9eec7e1b791b876a9c13457e3d1692119b32ae6353` |
+| `tests/integration/test_content_queue_api.py` | 4318 | `sha256:a6c2c0abaa515edead443b52ca51f20ed2aacd9bdc913b0fe10f260e4d22d486` |
+| `tests/integration/test_content_studio_terminology.py` | 5834 | `sha256:eb76e9705d896790ed684be05d42a359b618063c0e3ef48eedc44d202cc32e37` |
+| `tests/integration/test_content_studio_video_qa.py` | 2753 | `sha256:1891b3434980894999fa42620d67f3bb99fd356f6230cdbe6296d4816ceaeb33` |
+| `tests/integration/test_creative_quality.py` | 4338 | `sha256:7955e37923f074234dd460bd7b254e2ffb9cda2bdae291f4705878f28770cd48` |
+| `tests/integration/test_cross_locale_fact_review.py` | 10761 | `sha256:fc72fa18e345419cf8dcc1a3629dec2589b2999a0d8e39b0d4d4b9563e596722` |
+| `tests/integration/test_cross_locale_fact_review_ui.py` | 10060 | `sha256:7bf98b0cf320e7bf827c9526a01fc49d30b758a070240351562808736086b2c0` |
 | `tests/integration/test_deletion_persistence.py` | 1743 | `sha256:03051ff7f73c0ce051db5aa42992a7db9787f890445bdc86917883398edd3b65` |
+| `tests/integration/test_design_tokens_ui.py` | 6544 | `redacted:credential-name-marker; metadata-only` |
 | `tests/integration/test_dist_010_fake_workflow.py` | 3873 | `sha256:c2f9a2c888d72461adca1c54ef5cf9f38a33abc9d91739350187b6475d1e18b3` |
 | `tests/integration/test_dist_011_webhook_ingress.py` | 2546 | `sha256:a104f88f335d27cb6ce374538aa4f0665e711f73cd8563991860b1b50816e8dc` |
+| `tests/integration/test_douyin_comment_jobs.py` | 10718 | `sha256:98b476aa7325a722f9f71ca16b72dbd5f2d65885db641a63739c105f736442ed` |
 | `tests/integration/test_douyin_reply_binding.py` | 2689 | `sha256:e1a821b36f1e61ddd12fb5915d418d6b6058ebe7fba2c2e42be1954ed253cfe3` |
+| `tests/integration/test_draft_revisions_api.py` | 6037 | `sha256:c6426f0d0c8ee2963e3dcd3cf5e604e31b3f296d7ccd4f07cec96f231da42c36` |
+| `tests/integration/test_draft_revisions_ui.py` | 6727 | `sha256:9dcd3731ea9050dc2e41d94cd517b66db804cfcfcef767039414906b0ac63401` |
 | `tests/integration/test_eval_001_offline_gateway.py` | 3754 | `sha256:62ea17719380d0bfe8ff02c5604f65538126e539d66d9511b4249f32fd359798` |
 | `tests/integration/test_feedback_core_002_recommendation.py` | 3445 | `sha256:f4f72b1483662263fffe10edd6088f0059b6d96960fee3d174f28cbd8923fb97` |
 | `tests/integration/test_feedback_core_003_migration.py` | 1560 | `sha256:d4218b6b6509873791d10494372662724706275b77beabacbad2d6df75867a59` |
@@ -2534,10 +3607,14 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/integration/test_geo_region_001.py` | 9472 | `sha256:0e589217ef35770992e65fb3fe3ecfa16b6535719536b6c85089d5a41f4da5dc` |
 | `tests/integration/test_geo_region_002_migration.py` | 5258 | `sha256:b6d79c8ce586bfd073229e93ea13e6dafed1a3f89924cac72a41c46264fcae26` |
 | `tests/integration/test_geo_region_002_site_render.py` | 3785 | `sha256:afae8865f2007e8d1156d080f3710881008245e60aa54c37a2b42d15acece5c5` |
+| `tests/integration/test_graph_persistence.py` | 9613 | `sha256:8104c7d8e2c45c7b09210f5d14ec8fe906d5e729ee54fe6eebfb0830dc2ed983` |
+| `tests/integration/test_human_handoff.py` | 5812 | `sha256:2a867527c5417a1a9ce6fa1527a02c796cc29a7cae0cf1275d5829326c8e1fad` |
 | `tests/integration/test_iam_core_001_api.py` | 1363 | `sha256:c3283404357af43840ae92229afb6be3dd697231ee7b906e9efe968077a8fc82` |
-| `tests/integration/test_knowledge_api.py` | 3904 | `sha256:de3313811517038a210eb93fae4e782fadd8878721d1ce6ebcea2c83873716b7` |
+| `tests/integration/test_impact_tracking_api.py` | 3114 | `sha256:b4a832afd852988269a3d1e0f47eea72390d58faf1ae7a7e44af02774b990e3c` |
+| `tests/integration/test_impact_tracking_ui.py` | 7197 | `sha256:ab870de20a3bc35ba9e0e6be13114f532337b211b4bce50a5c2545b94affd858` |
+| `tests/integration/test_knowledge_api.py` | 5551 | `sha256:03c0770225bf822cbfb5806102a6235c4504e4b54a6597375eb4a6b3301b8db9` |
 | `tests/integration/test_knowledge_core_api.py` | 4321 | `sha256:a36ada0937a51554ff631ede84a41f52a677f1f8733a6ac0b5d455ecc1d4f699` |
-| `tests/integration/test_local_draft_api.py` | 40524 | `sha256:8af7a405317e645425b94fe62f142088ace7288cf84464925d6684defd650846` |
+| `tests/integration/test_local_draft_api.py` | 41742 | `sha256:35e85446f13ad5229791a9800c807472c21b547978b21e4ff624a787d9bc70c7` |
 | `tests/integration/test_local_recovery_drill.py` | 3886 | `sha256:1569e5e166abcc5256ad4484d42ac24440917313f19063679cbb108736110f61` |
 | `tests/integration/test_media_001.py` | 6752 | `sha256:29f7feaaa7ee8c0f1b036b1a8f81eaf80a7578658fb604c04c7a6abf8d51bf34` |
 | `tests/integration/test_media_001_migration.py` | 8617 | `sha256:17bab71f8fc760ec9c56c4bbaec08da605b86cce643525b879ae798c121b1033` |
@@ -2556,49 +3633,101 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/integration/test_media_005a_migration.py` | 3798 | `sha256:a4f16607189e26c13d0d4f9ef72f8017c69a0e12a721357a43220779dffb9971` |
 | `tests/integration/test_media_005b_migration.py` | 3046 | `sha256:3efab055e35ac8c4578dcea702c87fe79c4bad31c747cd07ee7912dd3cdc9e15` |
 | `tests/integration/test_media_006_migration.py` | 3279 | `sha256:2a7926cf168ae26d947c962b968e504484075402b588bfecb594038e36998ae7` |
+| `tests/integration/test_media_backup.py` | 47084 | `sha256:f636cc8ae6c42da5608f29b131ad5b13ae120294115e6969504464868d72d992` |
+| `tests/integration/test_media_catalog_api.py` | 24578 | `sha256:8581499447733aceb65583d1c108c423528a53fba26222331238024717cd3713` |
+| `tests/integration/test_media_workspace_ui.py` | 18600 | `sha256:2b79d7d83a2a6cbb61287ec340b0f3e13f990d63634d3ee965bf614238fe4e10` |
 | `tests/integration/test_model_001_optional_provider.py` | 2151 | `sha256:131516641fa1f53e066369be0ee598e6be53452d1b1343399a54277f1c5dd3f8` |
-| `tests/integration/test_operations_policy_api.py` | 5255 | `sha256:bd13718e7e1bf664bec525340a8b4e92b21dd575f674b965babba3df94ca81bc` |
+| `tests/integration/test_motion_scene_cache.py` | 7416 | `sha256:bf98a2d2cb8acc1d22e7a8e2979f59d9f1b438e98b92a3f2a613b12d06ad6cf0` |
+| `tests/integration/test_motion_shot_library_render.py` | 3882 | `sha256:1e26985bb0d92655753c51398082e427e5b8254a74063023ee4c8dfddf90a875` |
+| `tests/integration/test_operations_policy_api.py` | 5281 | `sha256:f4743fdc60fd02292f1a28bb414ddc355f83a7e87ab3f54e700d928799dbf4fa` |
+| `tests/integration/test_owned_site_api.py` | 10034 | `sha256:d292993b85365f07d5ef5f369193474d997639143ea3aad01fa9dc5db93be753` |
+| `tests/integration/test_owned_site_ui.py` | 5841 | `sha256:679c492b3477221a6ab6a70548fb68712ee0d68a939fd4d503e35887e2b216b7` |
+| `tests/integration/test_pilot_expansion.py` | 10759 | `sha256:a0195ed04dc0040b32652af9871d0bc3f6aa6c9659bea5a5a5f839ec00c1acf6` |
+| `tests/integration/test_pilot_expansion_ui.py` | 3394 | `sha256:30617492462d07266a7fb5762f3803920115c34beab38909bdff90b800150461` |
 | `tests/integration/test_pilot_operations_api.py` | 1845 | `sha256:7c78d756701199e5ed615ea650d5a454fade1e8887dd5f434f7ca95e23766f48` |
-| `tests/integration/test_platform_browser_api.py` | 7641 | `sha256:776cd129f130f7f02a0c712c50922b6aee7bd420b4ead364d907dfef18d68507` |
+| `tests/integration/test_platform_browser_api.py` | 13813 | `sha256:1b3bc85700fbe9db75aae2c3d9d37f8c05515892eb74fab5c15192293523c179` |
 | `tests/integration/test_provenance.py` | 2026 | `sha256:db7aa1930fcb3748bb92d7aa8d61cbffa87d13e2457fe802a2a6dfdae0cc01bd` |
+| `tests/integration/test_publishing_experiments_api.py` | 8096 | `sha256:5baf12a76639655c2bd1778e7f6bfdfe3fed864426daf73034310013f09a145b` |
+| `tests/integration/test_publishing_experiments_ui.py` | 5393 | `sha256:07ac494b7750658c1d8cb8fd351028d363112ebc2bf28ded4be09664337b9f9b` |
 | `tests/integration/test_rights_api.py` | 2407 | `sha256:be0571c8aa05f479b0ed194ce7e50fbef7239750315ffd54685410cb3013341e` |
 | `tests/integration/test_rights_guard_api.py` | 2323 | `sha256:2c296283aff863411ea4077aa4bc7c9f20b7a0775969184e2c53695a8ed61320` |
+| `tests/integration/test_s3_storage_protocol.py` | 12982 | `sha256:bb8cb7c13ecdaed0ed90da2e45e6b688ba87b825ed20694266ec60419be29408` |
+| `tests/integration/test_shot_library_editor_ui.py` | 15894 | `sha256:6da845b3b3ffa3a34c475e29751a0fd87f1bb5183752cb1033792e555bac6587` |
 | `tests/integration/test_site_001.py` | 4254 | `sha256:9f87611aed2060ec2cace1dd97b66cbf439f018caa25d923bdd33b6f9bef1099` |
 | `tests/integration/test_site_002.py` | 5055 | `sha256:6130607e6d95891c95d3bf14dcabca06892a47dde084a4f751da313ec04bebb7` |
 | `tests/integration/test_site_003.py` | 1217 | `sha256:c230593e7fc0b90c29164ef5fe352d4d5757ea84c9fc3a9aa43badc199a0eb8d` |
 | `tests/integration/test_site_004_migration.py` | 5758 | `sha256:15b0e347fc25e518d77fb0de0ba05e2c7d0a06f1977c097d45e3c9e9437e885d` |
 | `tests/integration/test_site_004_quality.py` | 3008 | `sha256:423f149ae8a7dc658dc3bb6e7a1f01b1cddf7782b98c425f4fc3f1b55dc58b18` |
+| `tests/integration/test_source_collection_api.py` | 5878 | `sha256:e8f64987e15b5b9f24ae43e0363662be1a266a59362130992deae57832a4a687` |
+| `tests/integration/test_source_library_api.py` | 14078 | `sha256:6f2d5e20adce15ec9bdc011775dc7e793e1770d9032f29d377552e51790f5af2` |
+| `tests/integration/test_source_library_ui.py` | 22398 | `sha256:f2a2cefeadcb725f9b26b3bd5a8eae37f211ce3fad7da6d665fbd6798764e8bb` |
+| `tests/integration/test_studio_contributions.py` | 11031 | `sha256:22be2bd7625c78c7bf754c201e409258bd6b2907145c4a3ef4a7cb3698f0619c` |
+| `tests/integration/test_studio_contributions_ui.py` | 10474 | `sha256:f642b723c814e7adb349395ccfcc740acda1ac0fae6d2e3d2581fde1d7f60936` |
+| `tests/integration/test_studio_experiments.py` | 7336 | `sha256:a6879a2757f614a17668d6e2f8d568b96ccaa6a1e5f8f0f1141d76c3910b6489` |
+| `tests/integration/test_studio_experiments_ui.py` | 9144 | `sha256:8da96f62c6abf43251673f08f28db387f5180e0ff94565848ee16303421988f8` |
+| `tests/integration/test_studio_series.py` | 6633 | `sha256:e8c626c0f9a34fce0fd78aa8d2e4b27d68ace9182bb1f054c6d1e142c8e1f67b` |
+| `tests/integration/test_studio_series_ui.py` | 15201 | `sha256:25b24edb2a8e4aac190bbf4dbccc833758683d26a5fb30869f59c4d8577f3c5d` |
 | `tests/integration/test_sup_001_migration.py` | 767 | `sha256:b661169ed1d211497899b47ca8509228692728f6622aec9124f5a67bc310f29f` |
 | `tests/integration/test_sup_002_migration.py` | 905 | `sha256:cc9d517d384a26ce4e3e234654b866c679fe1938ace2ce7b0a3216ff16bdf435` |
-| `tests/integration/test_support_account_context.py` | 3202 | `sha256:ea6e9f136b55dd20bd6f3b8e676de2a210b7c7e913c1e0c90735e6f46612f1c5` |
-| `tests/integration/test_support_reply_quality.py` | 3658 | `sha256:a130f2799602f006d13476c0441f5655415ff77ecb7b5bcb1559e309f31d2483` |
+| `tests/integration/test_support_account_context.py` | 3246 | `sha256:4a64c53adf6c6a87469e7ae3dc304780e7ec5acd13e6ca95768c8f25d09b4cfc` |
+| `tests/integration/test_support_handoff_api.py` | 8691 | `sha256:10839393cef7a38ed14733862183e917e2b6609fc34fd18deb3457aac0786e23` |
+| `tests/integration/test_support_handoff_ui.py` | 19735 | `sha256:33b71a35f4debeb4f399323b74d90cc8a5b3a8102c4130454c3336d6fea6c62c` |
+| `tests/integration/test_support_knowledge_evidence.py` | 21018 | `sha256:8e5622838d0df4f623ebd45f83ca899b1d27ce53b5e0c884d1f88ecb8f3a930a` |
+| `tests/integration/test_support_knowledge_ui.py` | 15480 | `sha256:b95769992ad6890c9c76b5c4ba2d599aa0d1bca3eb17634bfc749e4dba6fb985` |
+| `tests/integration/test_support_reply_quality.py` | 5432 | `sha256:65e833351edf0c81fb09a41d8145293d83703feaf7bac72a0817dd16be7b5411` |
+| `tests/integration/test_support_thread_api.py` | 6466 | `sha256:cfea557b8a652a50b6fe87da2d023da89bb3d5b4df30f4b19c60a9a3d849b295` |
+| `tests/integration/test_support_thread_ui.py` | 20181 | `sha256:7f040daf526591e606c280c4b171bf0409fa28b2b4917c07b727b087384a15bb` |
+| `tests/integration/test_terminology_api.py` | 4210 | `sha256:c6f25bea3677fe143b5ba5dca4ab984be3f324d6e6ab0290fc21b7f0b9bd58ae` |
+| `tests/integration/test_terminology_ui.py` | 6604 | `sha256:15744d7efde821f80b0246ee95fc3e7b527d648b79702a1d76702f60fbc59f89` |
 | `tests/integration/test_topic_brief.py` | 6631 | `sha256:25aed5aaaa66fd4379baf0dc5904ee3ecc40ab8f18bcfb19ce27f69dff2df48c` |
 | `tests/integration/test_topic_calendar.py` | 3646 | `sha256:2686a434e0ca4e0ba836b578f62862f89fac13be4b8c0b0ef32af2ec1d45f76b` |
+| `tests/integration/test_topic_evaluation_api.py` | 8083 | `sha256:92b682ab8ef0dd2e492f2d324a7ce04d2dd0a22c98e074d2ea6efb5e0aef7a00` |
+| `tests/integration/test_topic_evaluation_ui.py` | 11007 | `sha256:0c3c0e0a2fbbb5d103d37442eed474c987fb3f50548941c7fcc561c02234fef5` |
+| `tests/integration/test_topic_grounding_api.py` | 7559 | `sha256:634535efec3ce93b7b8e352b11b41c457102c1fe21bfe6e2c06ed49c483be681` |
+| `tests/integration/test_topic_grounding_ui.py` | 10698 | `sha256:fb5737237fc55fd4e0169d834feb5c0b96be901b27baeb320b8022b87c25867a` |
 | `tests/integration/test_topic_opportunity.py` | 6862 | `sha256:fd202749b10b3032f3915a0ca9da7ef8c36bd07f7fab3452b2e6ee80c42762a3` |
+| `tests/integration/test_topic_pool_api.py` | 5623 | `sha256:2ab261a3d71707f53e4378a99524822403c7e9734db94f814b4b34ff89aab3e9` |
+| `tests/integration/test_topic_pool_ui.py` | 9796 | `sha256:56d7c3e64e5fd0138954fb71342d4e8c203791e84b798f844ac21af500f8944c` |
 | `tests/integration/test_topic_signal_import.py` | 4840 | `sha256:36ae3ea7653ef5bc8e5b50ecd4bf55ccdb9a6047224820c3c2d76ae542b86c75` |
 | `tests/integration/test_topic_state_machine.py` | 2371 | `sha256:0e797f21c994b5e3178773728d72234f2ce5af5c00e62119e21ba58dc3a96659` |
 | `tests/integration/test_topic_taxonomy_persistence.py` | 1534 | `sha256:41c7d10f5bc698700ab003b79f744b19527536f7a92be6da4b418bce9d4b14b5` |
 | `tests/integration/test_variant_draft.py` | 2154 | `sha256:6e89890639ca7dfbc402bbd58311ab2fa016f14ed9ae549cfaf9cd01fcf8e42b` |
 | `tests/integration/test_variant_store.py` | 9112 | `sha256:eb2b51d6803ccae72681ffe4a7ed713ae2b325aba6e39bb79d6166f2c5d635ea` |
 | `tests/integration/test_workflow_core_002_api.py` | 3084 | `sha256:685caa20237ee7b0becaa99c8189ec0f30ba2b1188cda9f54687ed32e903334b` |
+| `tests/integration/test_workflow_launcher.py` | 7284 | `sha256:55e4edf7970d9bc69c36d05a8f48bb1e8d5908e409b475653e46da092a246ff2` |
+| `tests/integration/test_workflow_runtime.py` | 8348 | `sha256:00525c8e1ce2dae8d7c5affd02011a328457b540f8bd13b434f3cb1a4f03c149` |
+| `tests/integration/test_workspace_accessibility_ui.py` | 12385 | `sha256:97f6dbaa7037092fe983fc5b7a4020deff479fb65ef0c7f83317bbc5b9f4c7dc` |
+| `tests/integration/test_workspace_navigation_ui.py` | 14194 | `sha256:b0231843f74aae49512839c1b2da8dc3713c840dd0f6812f5e183426eb41f959` |
+| `tests/integration/test_workspace_recent_ui.py` | 20541 | `sha256:fca249b501c185a56d16e9c61d6825a506adceb20353a3856ce145bd31825400` |
+| `tests/integration/test_workspace_state_ui.py` | 29219 | `sha256:2cf5374d121643df167294e66efe73d11109d78e5c54f9887b955dde3e2d7f44` |
+| `tests/integration/test_workspace_ui_acceptance.py` | 31377 | `sha256:95cc0b2ab556d136c5d28ce5588f16237c0aea174f6dd3c08c565a78c9562a84` |
+| `tests/integration/test_workspace_visuals_ui.py` | 5441 | `sha256:5526b1cbbcac2e64bf8749b7a932aff4008c770b68ba12edaa5f154c213d07e9` |
 | `tests/integration/test_xhs_browser_preparation.py` | 4071 | `sha256:91a2fd4ad9e72e4ede6b0961351d9c3a0f1a0094cdd709ef71bef958b75f81a2` |
-| `tests/integration/test_xhs_inbox_navigation.py` | 7410 | `sha256:df4b18f8ac9d5f4b5f03324e48a078c023b83b8714cf53c4d4493fc740513337` |
-| `tests/integration/test_xhs_inbox_operator.py` | 3738 | `sha256:31dab1f21343cdd6e7c52d708f9c979a080babb175d0e2654eb78bb6f7c401e5` |
+| `tests/integration/test_xhs_inbox_import_ui.py` | 5782 | `sha256:072cc0b45042ebe569ec2715980cf17ca8217366fee2652f6943377bb2ddf126` |
+| `tests/integration/test_xhs_inbox_navigation.py` | 7779 | `sha256:c735daf117174aad1f5d587c704a51e37b84c6342f02cd3ef41ae2b59c47a230` |
+| `tests/integration/test_xhs_inbox_operator.py` | 6829 | `sha256:bbe124f2c3c51892568d0fc4364a9d256c441a2f7d613771873804148c7cf4b5` |
 | `tests/integration/test_xhs_launch_status.py` | 7832 | `sha256:a951b987bb20f39b17aaf670f8f1290abec5002bf3d45496f6f197afd2cb606b` |
-| `tests/integration/test_youtube_browser_wizard.py` | 4243 | `sha256:334e703657e197fd06a6c8da50d168cc8b5da4678f4281780bbd05b90bc44cb2` |
+| `tests/integration/test_xhs_reply_authorization.py` | 8737 | `sha256:75fd317596d83917d925b510e8e4678156efca90cd7a27081f62b77d3a168af3` |
+| `tests/integration/test_xhs_reply_ui.py` | 12964 | `sha256:4377054f8950bca21369519c5c3817caded27e641980858e47b3776926b0cc9c` |
+| `tests/integration/test_xhs_reply_worker.py` | 6878 | `sha256:e8c8dad78aac880bdfc06fcdfcbdc35db6fd9a39618024c83898636a7713b0cf` |
+| `tests/integration/test_youtube_browser_wizard.py` | 7993 | `sha256:0e71927b71705a4adda00ebe56cc45705c53317fb170ddcfa6e531b1defdc457` |
 | `tests/integration/test_zpproxy_responses.py` | 3995 | `sha256:9e663d08998287ee185ae2e9d35badce22d5e87d2bb9cf50a472cdac3f6fe766` |
+| `tests/postgres/conftest.py` | 2159 | `sha256:c7c67b456fac9dbe40d6739484759657e787e00b9997273b9542408c2ba21176` |
+| `tests/postgres/test_foundation_workers.py` | 12974 | `sha256:62cd502e8c8b0e424f58c302fea49af670837129fce93f76016b36de3ecb2c61` |
+| `tests/postgres/test_graph_workers.py` | 11624 | `sha256:26eaa05f1667cc89a90d2d44a57571bbf03b30b52d601301d726eb5e0fd0b91b` |
+| `tests/postgres/worker_probe.py` | 2803 | `sha256:659bbc6a7f301417000d241e0a779c15963cbf108fcf818ee6f9d19d1b4a7a9a` |
 | `tests/replay/README.md` | 265 | `sha256:9fee8beefbef9dfa662759a30f00e82177fe2ff53de5b737fb74c64ec7e4bcd3` |
 | `tests/security/README.md` | 233 | `sha256:885531c96c32b9f721256f9aec8f4c4ca0f0b21d257ac46cd4f5bc7c59902fb8` |
 | `tests/unit/README.md` | 279 | `sha256:e415d88e64126c5e05e8dd3b28a3651122bd997c918aafd208d099779e511bd0` |
 | `tests/unit/agent/__init__.py` | 0 | `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
-| `tests/unit/agent/test_ledger.py` | 1162 | `sha256:19a8cb04cee5039e2bcf13ac80400e3fd9fdb3a447a722a9e866e4ac3409719f` |
+| `tests/unit/agent/test_ledger.py` | 2245 | `sha256:d413f7f018846701187602d02fbc40bc76658bde6971554e9010c8c77a028be5` |
 | `tests/unit/agent/test_planner.py` | 5060 | `sha256:47f4255316bc7afab31e5087fd311e36b6e441d04c2816f638747479522e7148` |
 | `tests/unit/agent/test_qa.py` | 6104 | `sha256:eadd03ae6182eac85a50cc75217c51ee0dfdb4be156a7a8b639102109ea2fd05` |
-| `tests/unit/agent/test_registry.py` | 2344 | `sha256:92ada28f750df2d8682753243658f559018d6675dfb6d7dfdb4cc2becc5d405f` |
+| `tests/unit/agent/test_registry.py` | 6134 | `sha256:ed5defcdbcaf05eb0dff446478c5d507b14c8474731662caac0b3f3ade37afe3` |
 | `tests/unit/agent/test_research.py` | 6026 | `sha256:35b7844ad6ad2415d0a5f6ae2f07d045295ebc8afc8c3bc4392ee3e861a8ba79` |
 | `tests/unit/agent/test_rights_provenance.py` | 8379 | `sha256:74da859874a000967e9a9d78459ae2730ed12e5397cefeda9612bb4db8d13ddc` |
-| `tests/unit/agent/test_runner.py` | 2272 | `sha256:1aee05da4f32e09f6a58341d7d9f300640c22c8457e680360632c85e22a8f327` |
-| `tests/unit/agent/test_tools.py` | 1261 | `sha256:fcf4aa190f42b7c87d26423cb7199de75d62f6316c56567856b894da37f9cc83` |
+| `tests/unit/agent/test_runner.py` | 9507 | `sha256:b3b037f001d0698e461ab0e9b804155a999180d1fbdaf1a7535cae89935df3c9` |
+| `tests/unit/agent/test_tools.py` | 3061 | `sha256:34b106cf259238d9c01e6582e92d274a4c7257ad653c217defaa2e32d0970f12` |
 | `tests/unit/agent/test_transform.py` | 6970 | `sha256:d635aefb1db13bad814d72e93e45e7a585510cc7b5e9210a0e4acf6c2769dca7` |
 | `tests/unit/analytics/test_geo_quality_service.py` | 3769 | `sha256:512797456e244b8315308da7dd19ab84b36fdfa80328bad9f76d12ad4bb18b0a` |
 | `tests/unit/analytics/test_kpi_service.py` | 4711 | `sha256:774c61c7b4966084008576f3a5cee8651265a6133e833a9c4acbe04e8f8a6831` |
@@ -2615,14 +3744,23 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/unit/canonical_content/test_service.py` | 11957 | `sha256:abbc3c39c086159a4a8abb8e998bc011c9d1ceac6009356e542024ffa3d7912a` |
 | `tests/unit/content_studio/__init__.py` | 1 | `sha256:01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b` |
 | `tests/unit/content_studio/test_audio.py` | 2068 | `sha256:0d603f102dfa407c92317c9f1faee94f1b8f012ab9d7ea78409c95deeff41104` |
+| `tests/unit/content_studio/test_contributions.py` | 4910 | `sha256:3209fff173debafecc2b0b05fe8c55000468b016c2e9d2d657002396718d5ee1` |
+| `tests/unit/content_studio/test_draft_revisions.py` | 3698 | `sha256:7850123640fbaf810c3e23132fa3318e9fd34158fce0d583928dc835367b0b68` |
 | `tests/unit/content_studio/test_editorial.py` | 2242 | `sha256:f661ae1b7b6bb3b77bf8d5cce3680103ed2840316611dcb78303442fc4e94efc` |
+| `tests/unit/content_studio/test_experiments.py` | 7659 | `sha256:385f63ce59b201637d126088b1674132638fa29e01bdcbe551273499ed887b65` |
+| `tests/unit/content_studio/test_impact_tracking.py` | 10615 | `sha256:93bcc8adeb52415104382d9e49e7bf0083b10fcd101500658fde432708bd6caa` |
 | `tests/unit/content_studio/test_jobs.py` | 2309 | `sha256:92bfbd13c5cc8227c3e0faa85463d4092c2775a00c2c980c297345d7a4f36caa` |
-| `tests/unit/content_studio/test_motion.py` | 3287 | `sha256:b813e43198f250910e04b1bc188e44fd82dcc5ac5b500e8956357e3818012900` |
-| `tests/unit/content_studio/test_performance.py` | 1591 | `sha256:8935058e7efb08d2f72a7c3943da1d6a055b0a23849a441814254d1f48625557` |
+| `tests/unit/content_studio/test_motion.py` | 7910 | `sha256:c80bec6b6490eeb744c0a5c5ec93081e05dcce5d5109fc8fd408445d03d64182` |
+| `tests/unit/content_studio/test_performance.py` | 6603 | `sha256:2a37bc9527eb0909f3e90e48a7f4729705171b0385f9f929819aa8bc9dea0989` |
 | `tests/unit/content_studio/test_recording.py` | 1073 | `sha256:6bf9553bf93002f078267efd73ba73de8e85106d47cdaaab5cff9f0d113e07e4` |
-| `tests/unit/content_studio/test_service.py` | 8258 | `sha256:bef2eda9968c924160852ae743bd1b1a842251daeff84c83c869c61249efb59f` |
+| `tests/unit/content_studio/test_series.py` | 9569 | `sha256:6a9cb7177ecb1620173b7bd7b1916803a593fbb404299c54f4bc659bd5325d47` |
+| `tests/unit/content_studio/test_service.py` | 8549 | `sha256:2b84515f1743dea6ee12bac6b5a3dcbf1eb6d7f3f887bc6f10c81bee598e27fd` |
+| `tests/unit/content_studio/test_shot_library.py` | 3039 | `sha256:5edc376ec31f689b9f082ea2bd8c9c6f0381cca95be7be2949610897814a7d6c` |
+| `tests/unit/content_studio/test_source_collection.py` | 19899 | `sha256:ceba4c23a3dea07a06129ff93a072f28447997efcaf67cba8b59d7683b42dcb5` |
 | `tests/unit/content_studio/test_source_import.py` | 2935 | `sha256:0682e9ffe21f8ceb6cb07a97b6c2c79b2935bc6e2e8d8c55b6f6bd1aaecebcd2` |
-| `tests/unit/content_studio/test_video.py` | 2792 | `sha256:a21a22fce905147280b01e80c0646692a10c1502ca2a1e78fe4f6c889e96edd1` |
+| `tests/unit/content_studio/test_source_library.py` | 23579 | `sha256:dbc506ca1c431c89cf40e1609876dfe4bba04cdcf8d0d3a92f42c6c42d520c0c` |
+| `tests/unit/content_studio/test_video.py` | 4724 | `sha256:6a6a270c86473fcc24c93ee7da411944975c2c631b499c83d6eed507285b6306` |
+| `tests/unit/content_studio/test_video_qa.py` | 6171 | `sha256:7cecba0b1b00a26f306c369245c58c1efdb6329db4fb64b0b61a57c43d49d829` |
 | `tests/unit/distribution/__init__.py` | 0 | `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 | `tests/unit/distribution/test_deadletter.py` | 7146 | `sha256:78fb94a1d751506faeb31c97025146fc8723fa82cfc762cf063a2ad487bb7f47` |
 | `tests/unit/distribution/test_fake.py` | 4935 | `sha256:3c7844f857957a6c427a6c2e61466ec3563f1bdb31e0dfe2aa62d502727f153c` |
@@ -2663,6 +3801,8 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/unit/geo_region/test_region_service.py` | 7672 | `sha256:7116042513909a930f6e433fc5022c85faa9bb8f998172cae167c7116ffe4c62` |
 | `tests/unit/geo_region/test_service.py` | 2041 | `sha256:344fe49b22e6b678243aa5d872a88219302348be10462d8a816f28bd4ccff8a0` |
 | `tests/unit/iam/__init__.py` | 0 | `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `tests/unit/iam/test_console_auth.py` | 5985 | `sha256:4cf4ddcc6e329feb6375433ecc67e142a9a6730d3ffc818e94fb88f0d0bdc3bb` |
+| `tests/unit/iam/test_console_permissions.py` | 13321 | `sha256:8a84223af039c3b71aaadceee3cc0358515518762b84dc2411955734b4b23ce2` |
 | `tests/unit/iam/test_security.py` | 6076 | `sha256:cd6bc1d38aa07bd577dee1472b7f5ecee6541db12b3d4cb2ff9eb860b4b8955a` |
 | `tests/unit/iam/test_service.py` | 2409 | `sha256:5579edad6fce25f18c5e4e28a5e577c32a8dab9d42c0ebee05ec0c0d267f5d0c` |
 | `tests/unit/knowledge/test_core_service.py` | 7449 | `sha256:754eadf9335c2756aef23f6d9348a57ea304ea6b1a2e98ae2f4057ef327af255` |
@@ -2673,8 +3813,13 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/unit/knowledge_site/test_site_structured_data.py` | 7296 | `sha256:8f1f17a9f896b708b0c0a6b6cb9a9f95fc51ff6a9f9b09651ae5e0de32770b13` |
 | `tests/unit/langchain/test_compatibility.py` | 442 | `sha256:3a95861167aec72cd390952b74c974b35dec957ecbfd7f6f1161e0acd8f45d34` |
 | `tests/unit/langchain/test_ports.py` | 2486 | `sha256:b57de9da80ad98c5b951924734fcdc245e8a03e9afe874b785f2df4e1a159c71` |
+| `tests/unit/media/test_catalog.py` | 15843 | `sha256:01b0ae9285a2e4fff048ad0c4c426896c12723d3b6bf064ddd818003d6112418` |
+| `tests/unit/media/test_download_ticket.py` | 1153 | `sha256:b34bc006cdefcda661c4cb47518ba4c5ec9b9852500ac736371e06b40d71a934` |
+| `tests/unit/media/test_image_manifest.py` | 3581 | `sha256:c0823d5d8eda2b4e30db376e39a5cc0997cfe968eeb824d8e840a4efbc7783a6` |
+| `tests/unit/media/test_lifecycle.py` | 14762 | `sha256:334f43c1bd6d541a1348eb029aa950c8ce39e05d5f486c9f81a1220e1e60a7e9` |
 | `tests/unit/media/test_media_asset_lineage_service.py` | 6276 | `sha256:118a6060bd8c54cc5ed92441879100876d676779f7ace7a2c56db285aa454bec` |
 | `tests/unit/media/test_media_content_qa_service.py` | 4361 | `sha256:ae8ddeea938b2130023b72449ec2381cdc2d93b416707cf026117bf83884150a` |
+| `tests/unit/media/test_media_coordination.py` | 12989 | `sha256:bbd753d2208663cca1dfa43e1c8a8f65d62dace32bc9c688b5c0f81b37456479` |
 | `tests/unit/media/test_media_output_spec_service.py` | 4006 | `sha256:5b2d32ab01833a035a27fe7e59dff3f58032bcf0dd8d6f64202759ccf2284f75` |
 | `tests/unit/media/test_media_qa_service.py` | 6031 | `sha256:b867b29588194ab76956b1b110c301a59466d6447921f3c0273519db2b033940` |
 | `tests/unit/media/test_media_render_retry_service.py` | 8468 | `sha256:be390ea544ca3969a6b685abab7e19e28b49c64642c88c806d1864f2333ad30d` |
@@ -2683,24 +3828,38 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/unit/media/test_media_storyboard_service.py` | 12387 | `sha256:9719332380bd3f6654f93a92c37b385a5371f651848ddc04ea9386d0c627bb45` |
 | `tests/unit/media/test_media_subtitle_service.py` | 8694 | `sha256:1252ddb20a29841985bab23eeb8b5bad28fc450eea2c8a1c54c968c88f839dd6` |
 | `tests/unit/media/test_media_visual_asset_service.py` | 9457 | `sha256:7fedcce2de13c154051e0acd5c20dc1c00048494ac55c08587db93a5a12565bd` |
+| `tests/unit/media/test_workspace_references.py` | 12310 | `sha256:4150b13856097793dc3bd58c3d4ddec9e4e32039ac4e6f255110d6a08c37f5aa` |
 | `tests/unit/model_gateway/__init__.py` | 0 | `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 | `tests/unit/model_gateway/test_approved_provider.py` | 7170 | `sha256:f7dfc381a28a7e731dc1770a5c86509acb4121c2319b6ee686361deb4724f452` |
 | `tests/unit/model_gateway/test_budget.py` | 7668 | `sha256:15d95f18f9eaaa2e96431cdd1388fb325397c2015d6ea2dda20e88d2579b7402` |
 | `tests/unit/model_gateway/test_gateway.py` | 1824 | `sha256:342241ba3e87acebc0eb333ee8d767dfc97fffd7291af75f8cf6e4cd9b6714c5` |
 | `tests/unit/model_gateway/test_service.py` | 1961 | `sha256:4bd2bfbb43e7e20b0a43645b207ada2d060214d673521b3bac19f04df9f697f7` |
-| `tests/unit/operations/test_content_queue.py` | 2214 | `sha256:caf4f248ad5737d80f92bc19781692f9b7725a3705dd99fbfd50120bc72f4157` |
+| `tests/unit/operations/test_account_health.py` | 10182 | `sha256:9aa868f85223b25f89d05d6ebd9f76df264e0db0c5159bb025d7b68d647dcc33` |
+| `tests/unit/operations/test_browser_recovery.py` | 2826 | `sha256:85ab51197baa34c973ef5856bcb0274ee0d04a342888208c474ffa14566b47ad` |
+| `tests/unit/operations/test_browser_scheduler.py` | 13790 | `sha256:b8a7517e88d627883243799e0be4e3abc13c4eadacec0f06b317a6da8e4dfbb9` |
+| `tests/unit/operations/test_business_backup.py` | 3749 | `sha256:cc3ca4db23ab52aa693a0061abf11241cc66d82f1f813326d4b62c9da6dd6384` |
+| `tests/unit/operations/test_content_queue.py` | 2517 | `sha256:4a6783075ff54fa45b73f27a19a64e7cb080a8e67ed2e3763073a81d62b37fcf` |
+| `tests/unit/operations/test_offline_backup.py` | 27138 | `sha256:330f6f34f6eda5544049d490b50634fc937b318f767848f42e3a44fdf00ddd85` |
 | `tests/unit/operations/test_pilot.py` | 2443 | `sha256:b91d175655c51915ea440a45edf9b5495021ecb5d2841fd2843d6673f101d3e3` |
-| `tests/unit/operations/test_policy.py` | 8053 | `sha256:e50354f16e80e8eca1fe1feadbef6b7bdaf2d933232f6f5adc866dd5ad0f3261` |
+| `tests/unit/operations/test_policy.py` | 8241 | `sha256:e705f0e998392756f9e67ebf8d9be597f902b7a71f96b06d0f7a853b704d300d` |
+| `tests/unit/operations/test_runtime.py` | 2729 | `sha256:5e84acc68e25c14e19cbdc2efc8582a2e2aa56d9969958dda6f237340b12fb5a` |
 | `tests/unit/orchestration/test_content_graph.py` | 920 | `sha256:f84be70bde8f798bced4fc074f847a3a0128e31250adad9ed4bc3f8c1ab7cc4f` |
+| `tests/unit/orchestration/test_human_tasks.py` | 4559 | `sha256:b3d7345bce0d046304ff19663e3ad03457be1d0be89446183925cf1abd1e674c` |
 | `tests/unit/orchestration/test_langgraph_adapter.py` | 858 | `sha256:4cd056ada9b9f2bda430421ad0e03f11564dcf7cd10e5873fd8f965b244102b8` |
 | `tests/unit/orchestration/test_ports_and_replay.py` | 2314 | `sha256:e2ec048b8a1b839b9687ae7bb9d8fdeb77fdab04a5c54c16e7821929b97641d8` |
+| `tests/unit/orchestration/test_postgres_human_tasks.py` | 4384 | `sha256:83a097252a2d7884af104d1bd7c058d1e9b015dda7f5cfbe1cfc57d2a286874d` |
+| `tests/unit/orchestration/test_postgres_persistence.py` | 10879 | `sha256:3e07f5aa8f0e79a472bc12cb62ee179ea8bd161f7dce761d0d6f2b597ee35d50` |
 | `tests/unit/orchestration/test_production_boundaries.py` | 4259 | `sha256:af13aeaf8b870894a29a0c76762d4534209766c926715d216a4783516fd697ab` |
-| `tests/unit/orchestration/test_runtime.py` | 5336 | `sha256:749f3ac9ae795cd4448738ab9bf243221180bf91d5c78c408c6b4ae2fc77a259` |
+| `tests/unit/orchestration/test_runtime.py` | 5427 | `sha256:c1c5d75b6a817c5134297e1a2946d6130a003654b6d0514a00edf4776c7d81fd` |
 | `tests/unit/orchestration/test_state_lint.py` | 487 | `sha256:80d762651397987041ddead0a0b8f707d498151e180601bd6407e3069e26436a` |
 | `tests/unit/orchestration/test_task_feedback_topology.py` | 1844 | `sha256:8e8a5f60b24c9d19ef6e4a176c39b24e4ff629fccd5e129d59e3601d2482c5f9` |
 | `tests/unit/platform_adapter/__init__.py` | 0 | `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
-| `tests/unit/platform_adapter/test_browser_operator.py` | 12427 | `sha256:b60b93b49fc3b0689051a8712e6cf89eda535a07f2053e96a753d2f27a287e4a` |
-| `tests/unit/platform_adapter/test_browser_reservations.py` | 2628 | `sha256:a070de87c3c63467f6afa6eaae6576e47ce270191e84408eb2adb23f794d8eb7` |
+| `tests/unit/platform_adapter/test_browser_identity.py` | 5625 | `sha256:55796f1f27bfb9eddd45dae3c5599ea270e0d5f7c48a1284942e25810818278a` |
+| `tests/unit/platform_adapter/test_browser_launch_handoff.py` | 2118 | `sha256:d150936e0b2106fb10a7065a5959ee8f8d1fed6fa78884645b6138252566e104` |
+| `tests/unit/platform_adapter/test_browser_operator.py` | 13614 | `sha256:937b3e2d6486d6263135a9b396ffdc052d821c66c9d0fb67940d9830dc9d2ca2` |
+| `tests/unit/platform_adapter/test_browser_recovery.py` | 6051 | `sha256:844594c9a43205068db50b58e412e78c1b72883122e0c69bbdd28194547cd446` |
+| `tests/unit/platform_adapter/test_browser_reservations.py` | 10654 | `sha256:2c23e1396c6d70a7ef87c95ce3c81a1407bf95910322810d974924e11ec00cd1` |
+| `tests/unit/platform_adapter/test_browser_visibility.py` | 3269 | `sha256:93ee68ce4800571596bd8149200c3b01c83c6bfec474607f8a41884798fb6256` |
 | `tests/unit/platform_adapter/test_delivery_bridge.py` | 23781 | `sha256:591958d266bd3db3e0131707becd8ebb11f4da3493e611ff4a03654f29dc3f65` |
 | `tests/unit/platform_adapter/test_fake_official_server.py` | 6230 | `sha256:71e3ec9b6bb8eaf9ce1170635468a121b7577a6f1cfb0e23ea56fcade58bf8f2` |
 | `tests/unit/platform_adapter/test_publish_receipts.py` | 3743 | `sha256:614da218aed5a202ec55c3eaaebb9ff67459ee9eedd9e9f78cf5b675ec4046e6` |
@@ -2709,34 +3868,70 @@ Formal runtime source was detected under apps/modules/services/src:
 | `tests/unit/policy/test_gate.py` | 4861 | `sha256:01c49e6d8c21730ac0e34d796bfeee27edbed25e412da9280f6ab111314eb03a` |
 | `tests/unit/production/__init__.py` | 0 | `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 | `tests/unit/production/test_region_rules.py` | 5890 | `sha256:4be3dfad092dd1d73caffa7aac72c75987a9309e70b0c6554c635d13cd1c4503` |
-| `tests/unit/production/test_terminology.py` | 6183 | `sha256:36d48e95d9c1ec988829d3c0ea1ba97fe2f15f97abfd5413a613680bc584c05a` |
+| `tests/unit/production/test_terminology.py` | 6424 | `sha256:679fa3f9d88821300b68bff80ebe5d079e84bf8e7dcc362943877b67c4674f61` |
 | `tests/unit/production/test_variant_draft.py` | 4576 | `sha256:b5955662b94bece900ec75a9ea667acec24b2dd7fe22e493ea98d3f8f0596f2e` |
 | `tests/unit/provenance/test_rights.py` | 9016 | `sha256:7eefc3b18582b0d0080a1242189e7d3fdf80ab8dc9cc2c5dad84b1643dfbbfb8` |
 | `tests/unit/provenance/test_rights_guard.py` | 7698 | `sha256:7ac966ceb7e304b2373c4a2958532101c467b1faf68631d27e29dff91d6a4463` |
 | `tests/unit/provenance/test_source.py` | 7354 | `sha256:104c06219bd0d7852e0d2f2cfe0af70234acd0c32e38d0c60f3bdcbb4a33e37b` |
 | `tests/unit/qa/__init__.py` | 0 | `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 | `tests/unit/qa/test_advanced.py` | 4414 | `sha256:659e018deae2b936c1cb786d9aca0575a7888644ba1c827199de9a50946a5ffb` |
+| `tests/unit/qa/test_container_runner.py` | 3634 | `sha256:11774cad0187f89d2d93063ac40d128a888ea0eee8502085c34f2a6cf19dab2a` |
+| `tests/unit/qa/test_cross_locale.py` | 5762 | `sha256:0b937567a39ca66ac380e753e0b5097de896fe37b071857103a7aa66ad3799e6` |
 | `tests/unit/qa/test_sandbox.py` | 4606 | `sha256:0a58ac0d2a4b06e06946a41bb9d028874fd9f3950ad7d1fa449c676bb31b0819` |
 | `tests/unit/qa/test_service.py` | 6319 | `sha256:bd37e96f227fd03f734f910cb21c2a3fe231d9711ebc4e69a1b4e87adf1c97d6` |
 | `tests/unit/scheduler/__init__.py` | 0 | `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 | `tests/unit/scheduler/test_service.py` | 3840 | `sha256:1cfcc5c3fdc202848def24af74105cefb4cae6277f456922df3d1953355a8542` |
+| `tests/unit/support/test_automatic_reply_store.py` | 4318 | `sha256:a350e67da8a628ea68c60f5b0311ac8e0b6b4462c16bf99988c18511dc3203f5` |
+| `tests/unit/support/test_handoff.py` | 8760 | `sha256:4443c276eb153a31317dd60612b98cff18245ea1e1b7015059dfe191b7670d93` |
 | `tests/unit/support/test_inbox_service.py` | 2359 | `sha256:3567220ba5fdd78fb9d42acca784026dc53d8a9f3f787712d33ade466d65cae7` |
+| `tests/unit/support/test_thread_context.py` | 5604 | `sha256:f35e30ba2825ab8a852db317d11812763fde9a68f40b8aa0af19ebcc5ad52358` |
+| `tests/unit/support/test_xhs_inbox_import.py` | 2849 | `sha256:260e37499e407faf4cd51dabe6a33085a178026603a33941eda9835951b7cbce` |
+| `tests/unit/test_browser_capabilities.py` | 6531 | `sha256:d17d0b08b0e71eda01d8735e53be72f6a9db3378a53dd6d869e29cd3c5f168e8` |
 | `tests/unit/test_browser_reply_store.py` | 2071 | `sha256:62819e16a59811a9c5a4a94dabb64f5af9a34bbcb217647c5ccbc644d0110c05` |
 | `tests/unit/test_comment_worker_diagnostics.py` | 797 | `sha256:633bbf3995310edb749026392f75db63002681c7dca283d91b15058c6ba83b45` |
-| `tests/unit/test_console_provider.py` | 2207 | `sha256:a0e3003252cbbc806873ef80bb3070b9926edf64af7473b2dfc33d577bfb2f1a` |
+| `tests/unit/test_console_provider.py` | 3023 | `sha256:98f43a14ad89eef8a37ca738fa4437e5f3c9c4ff1e54775b2cc48034b17a9c5c` |
 | `tests/unit/test_douyin_comments.py` | 2267 | `sha256:9c709cfa811f68ba928589760a50b5cfade1367ce5ef20ea6c4a0da5a01b88f1` |
 | `tests/unit/test_found_009_testkit.py` | 1859 | `sha256:08a9817d07d43037398fe447717a51a7956004dbb77ede3d86c53ab75a9cf717` |
 | `tests/unit/test_found_010_platform_registry.py` | 1433 | `sha256:aa39396db54dbf2327f768a738d9c484cfe3a9f06275c23df0d769d62504cb5a` |
 | `tests/unit/test_local_demo_generator.py` | 452 | `sha256:03399cd990e1304cef74c04d173f60d7c27295fe60a1d16fc5751d4bb79e467d` |
-| `tests/unit/test_local_reply_generator.py` | 1864 | `sha256:99d79da75439c2f46691a621ba5fd22fa8706a59591bb474584c900cb4fe542f` |
+| `tests/unit/test_local_reply_generator.py` | 1935 | `sha256:e80df42108f6d699905b400a258a0ff2d5e9d455b4ef500d5923adcc5e1950d9` |
+| `tests/unit/test_local_storage.py` | 14790 | `sha256:f729a677639a4573752398bdf905518a5cfdefb63023c87c0b2710ee20dcac8d` |
 | `tests/unit/test_platform_routing.py` | 2413 | `sha256:c420ba1764c23d4d52742cb0117e5896964609e47b60677721e000e9a4145f3a` |
 | `tests/unit/topic/__init__.py` | 0 | `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 | `tests/unit/topic/test_brief.py` | 11826 | `sha256:34f0f2db830db78af6618a36e5685c8926a685d56251e870c8c479257f18539b` |
 | `tests/unit/topic/test_calendar.py` | 5723 | `sha256:2dc90de7a09aa2a8dec861998f3b6edeffe6a7cd8794f9a64d9e2e8e14b15abf` |
+| `tests/unit/topic/test_evaluation.py` | 9623 | `sha256:677c90fcda999456e5758014c987cf8abeabe18ba71b00158e1da39044e20186` |
+| `tests/unit/topic/test_grounding.py` | 16481 | `sha256:0c125bcb5e8eb8975633b5b3376a73450a67d28a778e53bf675c38bedf94ac74` |
 | `tests/unit/topic/test_opportunity.py` | 10125 | `sha256:ef51933c97b4d53e70c206811cf3979f44ab4053298a41539944bfa407fe2806` |
+| `tests/unit/topic/test_pool.py` | 11600 | `sha256:0906ca67d92bfffcbd8e68ee155b280996ff0055848d97eb60255a8fcf8f73f5` |
 | `tests/unit/topic/test_service.py` | 3947 | `sha256:0c08b5c7977eda3f095b76cc126391f3a99c84410e76d4b4d2cd828b33a46ad5` |
 | `tests/unit/topic/test_signal_import.py` | 5444 | `sha256:297f8e9598a3fcf986a74e97fdbfc4541c6e3e5291e775c011212e12c3cbd8b8` |
 | `tests/unit/topic/test_state_machine.py` | 5023 | `sha256:83bfcebf4c3e037dfe5c1b6d318a6a1f3917817693864e0b197ff736d7c3eca1` |
 | `tests/unit/workflow/__init__.py` | 0 | `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 | `tests/unit/workflow/test_dispatcher.py` | 3542 | `sha256:f10fc6502fadb993cfcaa374e149d1290c8a5be8af824653b0d0ed606195b7c9` |
 | `tests/unit/workflow/test_service.py` | 4549 | `sha256:1dc3b3af3ceff98c5abaaa66856ba43a3c87a82a0a4e7001001e8d93abb55015` |
+| `tests/visual/workspace-baselines/desktop-accounts.png` | 93225 | `sha256:c87db668084d083adbeb26616bc4aba60398324eee1d514082bb7394ef3f0400` |
+| `tests/visual/workspace-baselines/desktop-conflict.png` | 152352 | `sha256:ff1a5157beaa7edf53bd1b9814a5375766310cd5a2931f5120c80cf782eeb752` |
+| `tests/visual/workspace-baselines/desktop-content.png` | 147112 | `sha256:f84fe853b45727ab45e3492621fe39549642d98fec71e4f2247bc618898cb2ee` |
+| `tests/visual/workspace-baselines/desktop-editor.png` | 61433 | `sha256:290a5a04713047dc1c2448c4f1b1c4532d7522caf1eec4c4aafb6d8cd96d4e23` |
+| `tests/visual/workspace-baselines/desktop-generator.png` | 140943 | `sha256:cafa2ca8dce3f8e1f1376917743460aad4c9bb5a7a9d33b5beb17d1607476c19` |
+| `tests/visual/workspace-baselines/desktop-inbox.png` | 69300 | `sha256:c46ef919bfc621e9c0a82e3e1851f773525c5bc10534193f219fd035e4f4d953` |
+| `tests/visual/workspace-baselines/desktop-load-error.png` | 51913 | `sha256:fc3f416b4a1e1b49feb9476752eb7c2f88f391674f50c5dc6f4dc3f7748e6366` |
+| `tests/visual/workspace-baselines/desktop-overview.png` | 79353 | `sha256:94956d0cea947a3e5f060df695500658748136d2b32fcb2228c5b5a3ea438041` |
+| `tests/visual/workspace-baselines/desktop-publishing.png` | 83540 | `sha256:d5f8be7b4eca7df434e2f08e77616171f844aaf6f5f1b7c5d0a548f32fdaa115` |
+| `tests/visual/workspace-baselines/desktop-review.png` | 103262 | `sha256:ae0aa0a7417f6537385b099ebeeab72d744ac0589c8df3fb1894064c60b212c8` |
+| `tests/visual/workspace-baselines/desktop-settings.png` | 91821 | `sha256:f2e14833df495c435030587a5368881cf7b62aa68130acd927f41fc605a41fa6` |
+| `tests/visual/workspace-baselines/desktop-tasks.png` | 48184 | `sha256:e8dfb0214f889dfa93c52da6ed6f17713b5c666bfb99c44c7cb168996855845b` |
+| `tests/visual/workspace-baselines/manifest.json` | 4499 | `sha256:8b789a90eabc8d807e0ea9093b0933a9af916ba977fe81d24866fd596ca411a2` |
+| `tests/visual/workspace-baselines/mobile-accounts.png` | 35521 | `sha256:a2735bbc3addc1fa44a622bb5c8be81ea1ac94f58773e449136cf103ae204859` |
+| `tests/visual/workspace-baselines/mobile-conflict.png` | 56838 | `sha256:3a9e60d43da368d6637a88080cdb019495c27d60c7776c257cbae639014bdf7f` |
+| `tests/visual/workspace-baselines/mobile-content.png` | 55327 | `sha256:c8a0da28be72631c5ef973ce6f7cdb7e4eb13b445c2bbf7687d9ded115155304` |
+| `tests/visual/workspace-baselines/mobile-editor.png` | 28687 | `sha256:3d8c8d2f8c60624df59050e78ae31f1c70422ff0ce81dac4dc727ea5ce00fe89` |
+| `tests/visual/workspace-baselines/mobile-generator.png` | 39093 | `sha256:9b86db4bd4ff9544eb9040148bd564ee42e36f53af7aa683feb5918f82ca34f1` |
+| `tests/visual/workspace-baselines/mobile-inbox.png` | 34734 | `sha256:c6293c992877949593b61aa3f064e3edaf3bd475e93ed8cb2344beebe0c37adb` |
+| `tests/visual/workspace-baselines/mobile-load-error.png` | 35519 | `sha256:cbcbaed2174bdc093dfd3109e53b6bbad77d32d062f66e2e568ce483828c5f1d` |
+| `tests/visual/workspace-baselines/mobile-overview.png` | 40335 | `sha256:8ff6ef91e5a19265c0f821546739583934545078b747d8e45a7dd875213a39fd` |
+| `tests/visual/workspace-baselines/mobile-publishing.png` | 44675 | `sha256:e388603fd2256479993927bb12f08ec0359a95b6dda260c55cf2d788ef7be4b1` |
+| `tests/visual/workspace-baselines/mobile-review.png` | 26701 | `sha256:689777c1b3f150ebf670d6ea6c03325270bf23685848dc5b8ab7732f0142194b` |
+| `tests/visual/workspace-baselines/mobile-settings.png` | 31564 | `sha256:0d1f7f3168c2626ffbf49762121e0b630ba938bf495a498028085af944d5b9d4` |
+| `tests/visual/workspace-baselines/mobile-tasks.png` | 27794 | `sha256:7714c3cf8cd5cfc9f15665f5d13b23ed9a03fc5d889a855534f41a66e35e5644` |

@@ -44,7 +44,9 @@ def upgrade() -> None:
         sa.Column("payload", sa.Text, nullable=False),
         sa.UniqueConstraint("org_id", "id", name="uq_knowledge_cores_org_id"),
         sa.CheckConstraint("status IN ('draft', 'validated', 'stale', 'archived')", name="ck_knowledge_cores_status"),
-        sa.CheckConstraint("needs_review IN (0, 1)", name="ck_knowledge_cores_needs_review"),
+        # SQL booleans compile on both PostgreSQL and SQLite. Integer literals
+        # cannot be compared with PostgreSQL's native BOOLEAN column.
+        sa.CheckConstraint("needs_review IN (FALSE, TRUE)", name="ck_knowledge_cores_needs_review"),
     )
     op.create_index("ix_knowledge_cores_org_status", "knowledge_cores", ["org_id", "status", "updated_at"])
 

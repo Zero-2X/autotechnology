@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.ai-content-workflow.local/topic-grounding.schema.json",
+  "title": "Topic grounding command",
+  "type": "object",
+  "properties": {
+    "expected_version_no": {"type": "integer", "minimum": 1},
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "properties": {
+          "claim_key": {"type": "string", "minLength": 1, "maxLength": 128},
+          "plan_key": {"type": "string", "minLength": 1, "maxLength": 128},
+          "source_snapshot_id": {"type": "string", "format": "uuid"},
+          "quote": {"type": "string", "minLength": 1, "maxLength": 16384},
+          "occurrence": {"type": "integer", "minimum": 0}
+        },
+        "required": ["claim_key", "plan_key", "source_snapshot_id", "quote", "occurrence"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["expected_version_no", "evidence"],
+  "additionalProperties": false
+}

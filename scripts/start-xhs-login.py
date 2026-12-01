@@ -25,8 +25,8 @@ def _installed_chromium() -> str | None:
 async def main(account_key: str) -> None:
     if not account_key or any(ch in account_key for ch in '\\/:*?"<>|'):
         raise SystemExit('account_key must be a simple local identifier')
-    state_dir = Path(__file__).resolve().parents[1] / '.local' / 'browser-accounts' / account_key
-    state_dir.mkdir(parents=True, exist_ok=True)
+    from adapters.xiaohongshu.session import claim_session_dir
+    state_dir = claim_session_dir(account_key)
     async with async_playwright() as playwright:
         launch_kwargs = {'headless': False, 'viewport': {'width': 1440, 'height': 900}}
         executable = _installed_chromium()

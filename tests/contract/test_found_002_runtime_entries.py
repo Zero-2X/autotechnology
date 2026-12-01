@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ast
+
 import json
 from pathlib import Path
 import shutil
@@ -144,7 +146,13 @@ def test_runtime_entry_migration_is_idempotent_and_version_locked() -> None:
 
 
 def test_entrypoints_do_not_import_forbidden_implementation_layers() -> None:
-    forbidden = ("sqlalchemy", "langgraph", "langchain", "boto3", "requests")
+    forbidden = {"sqlalchemy", "langgraph", "langchain", "boto3", "requests"}
     for path in (ROOT / "apps/api/main.py", ROOT / "apps/worker/main.py", ROOT / "apps/scheduler/main.py"):
-        text = path.read_text(encoding="utf-8").lower()
-        assert not any(name in text for name in forbidden), path
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        imports = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imports.update(alias.name.split(".")[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imports.add(node.module.split(".")[0])
+        assert not imports & forbidden, (path, imports & forbidden)

@@ -17,12 +17,7 @@ from .rights import RightsError, RightsService
 from .source import SourceError, _hash, _text as _source_text, _uuid as _source_uuid, _utc as _source_utc
 
 
-class RightsGuardError(ValueError):
-    """Stable error code for authorization, reminder, and lineage operations."""
-
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
+from packages.contracts.rights_errors import RightsGuardError as RightsGuardError
 
 
 def _uuid(value: UUID | str, name: str) -> str:

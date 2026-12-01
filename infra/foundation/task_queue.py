@@ -211,9 +211,19 @@ class TaskJobQueue:
         self,
         connection: DBAPIConnection,
         settings: PollingSettings | None = None,
+        *,
+        dialect: str = "sqlite",
     ) -> None:
+        if dialect not in {"sqlite", "postgresql"}:
+            raise ValueError("dialect must be sqlite or postgresql")
         self.connection = connection
         self.settings = settings or PollingSettings()
+        self.dialect = dialect
+
+    def _execute(self, sql: str, parameters: tuple[object, ...] = ()) -> DBAPICursor:
+        if self.dialect == "postgresql":
+            sql = sql.replace("?", "%s")
+        return self.connection.execute(sql, parameters)
 
     def enqueue(
         self,
@@ -295,10 +305,16 @@ class TaskJobQueue:
             updated_at=timestamp,
         )
         placeholders = ", ".join("?" for _ in _JOB_COLUMNS)
-        self.connection.execute(
-            f"INSERT INTO task_jobs ({_JOB_COLUMN_SQL}) VALUES ({placeholders})",
+        inserted = self._execute(
+            f"INSERT INTO task_jobs ({_JOB_COLUMN_SQL}) VALUES ({placeholders}) "
+            "ON CONFLICT(org_id,job_type,idempotency_key) DO NOTHING",
             tuple(getattr(job, name) for name in _JOB_COLUMNS),
         )
+        if getattr(inserted, "rowcount", None) == 0:
+            existing = self._find_idempotent(tenant, job_kind, idem_key)
+            if existing is None or existing.payload_hash != payload_hash:
+                raise TaskQueueConflictError("idempotency key reused with a different task command")
+            return existing
         return job
 
     def _find_idempotent(
@@ -307,7 +323,7 @@ class TaskJobQueue:
         job_type: str,
         idempotency_key: str,
     ) -> TaskJob | None:
-        cursor = self.connection.execute(
+        cursor = self._execute(
             f"SELECT {_JOB_COLUMN_SQL} FROM task_jobs "
             "WHERE org_id = ? AND job_type = ? AND idempotency_key = ?",
             (org_id, job_type, idempotency_key),
@@ -328,7 +344,7 @@ class TaskJobQueue:
         requested_limit = self.settings.batch_size if limit is None else limit
         if requested_limit <= 0:
             raise TaskQueueValidationError("limit must be greater than zero")
-        cursor = self.connection.execute(
+        cursor = self._execute(
             f"SELECT {_JOB_COLUMN_SQL} FROM task_jobs "
             "WHERE org_id = ? AND queue_name = ? AND status IN ('queued', 'retry_scheduled') "
             "AND available_at <= ? "
@@ -349,47 +365,47 @@ class TaskJobQueue:
         """Delegate claim lifecycle operations to the FOUND-004C store."""
         from .task_claim import TaskClaimStore
 
-        return TaskClaimStore(self.connection, queue_name=self.settings.queue_name).claim(**kwargs)
+        return TaskClaimStore(self.connection, queue_name=self.settings.queue_name, dialect=self.dialect).claim(**kwargs)
 
     def heartbeat(self, **kwargs: Any):
         from .task_claim import TaskClaimStore
 
-        return TaskClaimStore(self.connection, queue_name=self.settings.queue_name).heartbeat(**kwargs)
+        return TaskClaimStore(self.connection, queue_name=self.settings.queue_name, dialect=self.dialect).heartbeat(**kwargs)
 
     def start(self, **kwargs: Any):
         from .task_claim import TaskClaimStore
 
-        return TaskClaimStore(self.connection, queue_name=self.settings.queue_name).start(**kwargs)
+        return TaskClaimStore(self.connection, queue_name=self.settings.queue_name, dialect=self.dialect).start(**kwargs)
 
     def complete(self, **kwargs: Any):
         from .task_claim import TaskClaimStore
 
-        return TaskClaimStore(self.connection, queue_name=self.settings.queue_name).complete(**kwargs)
+        return TaskClaimStore(self.connection, queue_name=self.settings.queue_name, dialect=self.dialect).complete(**kwargs)
 
     def fail(self, **kwargs: Any):
         from .task_claim import TaskClaimStore
 
-        return TaskClaimStore(self.connection, queue_name=self.settings.queue_name).fail(**kwargs)
+        return TaskClaimStore(self.connection, queue_name=self.settings.queue_name, dialect=self.dialect).fail(**kwargs)
 
     def record_failure(self, **kwargs: Any):
         from .task_failure import TaskFailureStore
 
-        return TaskFailureStore(self.connection).record_failure(**kwargs)
+        return TaskFailureStore(self.connection, dialect=self.dialect).record_failure(**kwargs)
 
     def retry(self, **kwargs: Any):
         from .task_failure import TaskFailureStore
 
-        return TaskFailureStore(self.connection).retry(**kwargs)
+        return TaskFailureStore(self.connection, dialect=self.dialect).retry(**kwargs)
 
     def requeue_dead(self, **kwargs: Any):
         from .task_failure import TaskFailureStore
 
-        return TaskFailureStore(self.connection).requeue_dead(**kwargs)
+        return TaskFailureStore(self.connection, dialect=self.dialect).requeue_dead(**kwargs)
 
     def replay(self, **kwargs: Any):
         from .task_replay import TaskReplayStore
 
-        return TaskReplayStore(self.connection).replay(**kwargs)
+        return TaskReplayStore(self.connection, dialect=self.dialect).replay(**kwargs)
 
 
 task_job_queue = TaskJobQueue

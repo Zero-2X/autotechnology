@@ -1,0 +1,251 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.ai-content-workflow.local/browser-capability-report.schema.json",
+  "title": "Browser capability evidence report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "reviewed_on",
+    "transport",
+    "live_probe_performed",
+    "platforms"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "reviewed_on": {
+      "type": "string",
+      "format": "date"
+    },
+    "transport": {
+      "const": "browser"
+    },
+    "live_probe_performed": {
+      "const": false
+    },
+    "platforms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "platform",
+          "notes",
+          "capabilities"
+        ],
+        "properties": {
+          "platform": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "action",
+                "label",
+                "implementation",
+                "implementation_refs",
+                "test_refs",
+                "test_sources",
+                "local_verification",
+                "platform_verification",
+                "evidence"
+              ],
+              "properties": {
+                "action": {
+                  "enum": [
+                    "login",
+                    "publish",
+                    "comment_read",
+                    "comment_reply",
+                    "message_reply"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                },
+                "implementation": {
+                  "enum": [
+                    "present",
+                    "missing",
+                    "not_implemented"
+                  ]
+                },
+                "implementation_refs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "path",
+                      "exists"
+                    ],
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "exists": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                },
+                "test_refs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "path",
+                      "exists"
+                    ],
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "exists": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                },
+                "test_sources": {
+                  "enum": [
+                    "present",
+                    "missing",
+                    "not_recorded"
+                  ]
+                },
+                "local_verification": {
+                  "enum": [
+                    "recorded",
+                    "not_recorded"
+                  ]
+                },
+                "platform_verification": {
+                  "enum": [
+                    "historical_record",
+                    "not_recorded"
+                  ]
+                },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "kind",
+                      "date",
+                      "scope",
+                      "reference"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "local_test",
+                          "historical_platform"
+                        ]
+                      },
+                      "date": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "scope": {
+                        "type": "string"
+                      },
+                      "reference": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "path",
+                          "exists"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "exists": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "operation": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "mode",
+                    "reasons",
+                    "requirements",
+                    "account_evaluated",
+                    "grants_permission"
+                  ],
+                  "properties": {
+                    "mode": {
+                      "enum": [
+                        "not_implemented",
+                        "evidence_missing",
+                        "interactive_login",
+                        "not_evaluated",
+                        "policy_blocked",
+                        "conditional",
+                        "manual_confirmation"
+                      ]
+                    },
+                    "reasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "requirements": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "account_evaluated": {
+                      "const": false
+                    },
+                    "grants_permission": {
+                      "const": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "formats": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "limitations": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "manual_fallback": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

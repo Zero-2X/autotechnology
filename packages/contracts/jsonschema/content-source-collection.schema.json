@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.ai-content-workflow.local/content-source-collection.schema.json",
+  "title": "Reviewed public source subscriptions and collection runs",
+  "$defs": {
+    "subscription": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subscription_id", "org_id", "url", "type", "language", "collection_basis", "collection_note", "terms_url", "terms_excerpt", "interval_seconds", "status", "revision", "next_poll_at", "last_poll_at", "last_status", "last_error_code", "created_by", "updated_by", "created_at", "updated_at", "latest_run"],
+      "properties": {
+        "subscription_id": {"type": "string", "format": "uuid"},
+        "org_id": {"type": "string", "format": "uuid"},
+        "url": {"type": "string", "format": "uri", "maxLength": 4096},
+        "type": {"enum": ["rss_atom", "page_watch"]},
+        "language": {"type": "string", "pattern": "^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$"},
+        "collection_basis": {"enum": ["owned", "permission", "open_license", "public_reference"]},
+        "collection_note": {"type": "string", "minLength": 1, "maxLength": 2048},
+        "terms_url": {"type": ["string", "null"], "maxLength": 4096},
+        "terms_excerpt": {"type": "string", "maxLength": 16000},
+        "interval_seconds": {"type": "integer", "minimum": 3600, "maximum": 604800},
+        "status": {"enum": ["draft", "enabled", "paused"]},
+        "revision": {"type": "integer", "minimum": 1},
+        "next_poll_at": {"type": "string", "format": "date-time"},
+        "last_poll_at": {"type": ["string", "null"], "format": "date-time"},
+        "last_status": {"type": ["string", "null"], "enum": ["completed", "partial", "failed", "interrupted", null]},
+        "last_error_code": {"type": ["string", "null"]},
+        "created_by": {"type": "string", "format": "uuid"},
+        "updated_by": {"type": "string", "format": "uuid"},
+        "created_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"},
+        "review_reason": {"type": "string", "maxLength": 2048},
+        "latest_run": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/run"}]}
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "item_key_hash", "status", "exact_hash", "related_snapshot_id", "snapshot_id", "source_url", "title", "reason_code"],
+      "properties": {
+        "run_id": {"type": "string", "format": "uuid"},
+        "item_key_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "status": {"enum": ["new", "updated", "exact_duplicate", "near_duplicate", "changed_near_duplicate", "rejected"]},
+        "exact_hash": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+        "related_snapshot_id": {"type": ["string", "null"], "format": "uuid"},
+        "snapshot_id": {"type": ["string", "null"], "format": "uuid"},
+        "source_url": {"type": ["string", "null"], "format": "uri", "maxLength": 4096},
+        "title": {"type": "string", "maxLength": 300},
+        "reason_code": {"type": ["string", "null"]},
+        "input_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "subscription_id", "status", "started_at", "finished_at", "item_count", "new", "updated", "exact_duplicate", "near_duplicate", "changed_near_duplicate", "rejected", "error_code", "response_hash", "next_poll_at"],
+      "properties": {
+        "run_id": {"type": "string", "format": "uuid"},
+        "subscription_id": {"type": "string", "format": "uuid"},
+        "status": {"enum": ["running", "completed", "partial", "failed", "interrupted", "skipped"]},
+        "started_at": {"type": "string", "format": "date-time"},
+        "finished_at": {"type": ["string", "null"], "format": "date-time"},
+        "item_count": {"type": "integer", "minimum": 0},
+        "new": {"type": "integer", "minimum": 0},
+        "updated": {"type": "integer", "minimum": 0},
+        "exact_duplicate": {"type": "integer", "minimum": 0},
+        "near_duplicate": {"type": "integer", "minimum": 0},
+        "changed_near_duplicate": {"type": "integer", "minimum": 0},
+        "rejected": {"type": "integer", "minimum": 0},
+        "error_code": {"type": ["string", "null"]},
+        "response_hash": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+        "next_poll_at": {"type": ["string", "null"], "format": "date-time"},
+        "decisions": {"type": "array", "items": {"$ref": "#/$defs/decision"}}
+      }
+    },
+    "subscription_list": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "total"],
+      "properties": {"items": {"type": "array", "items": {"$ref": "#/$defs/subscription"}}, "total": {"type": "integer", "minimum": 0}}
+    },
+    "run_list": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {"items": {"type": "array", "items": {"$ref": "#/$defs/run"}}}
+    }
+  },
+  "$ref": "#/$defs/subscription_list"
+}

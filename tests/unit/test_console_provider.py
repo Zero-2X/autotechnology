@@ -1,9 +1,12 @@
 import json
 
 import httpx
+import pytest
 
 from modules.model_gateway.console_provider import generate_structured, model_config
 import modules.model_gateway.console_provider as console_provider
+from integrations.langchain.responses import ResponsesProvider
+from packages.contracts.model_calls import ModelError
 
 
 def test_model_config_is_redacted(monkeypatch):
@@ -51,4 +54,16 @@ def test_generate_structured_uses_configured_responses(monkeypatch):
     )
     assert result["reply"] == "好的"
     assert result["model_used"] is True
+    assert result['reported_usage'] == {'input_tokens': 3, 'output_tokens': 2}
     assert captured["timeout"] == 60
+
+
+def test_rejected_model_output_retains_only_reported_token_counts():
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json={
+        'status': 'incomplete', 'usage': {'input_tokens': 37, 'output_tokens': None},
+    }))
+    provider = ResponsesProvider(base_url='https://example.test/v1', api_key='synthetic', transport=transport)
+    with pytest.raises(ModelError) as caught:
+        provider(messages=[{'role': 'user', 'content': 'fixture'}], model='fixture')
+    assert caught.value.code == 'MODEL_RESPONSE_INVALID'
+    assert caught.value.reported_usage == {'input_tokens': 37}

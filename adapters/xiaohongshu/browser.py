@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
+from modules.operations.account_health import OperationBlocked
 from urllib.parse import urlsplit
 import json
 import asyncio
@@ -147,7 +148,7 @@ class XiaohongshuDraftPreparer:
                 'published': False, 'images_require_visual_check': True,
                 'account_identity_requires_visual_check': True}
 
-    async def _click_shadow_publish_button(self, *, page: Any) -> bool:
+    async def _click_shadow_publish_button(self, *, page: Any, before_click=None) -> bool:
         """Click a visible publish button exposed only through a shadow root."""
         try:
             client = await page.context.new_cdp_session(page)
@@ -196,24 +197,26 @@ class XiaohongshuDraftPreparer:
                         xs, ys = quad[0::2], quad[1::2]
                         if max(xs) <= min(xs) or max(ys) <= min(ys):
                             continue
+                        if before_click:
+                            before_click()
                         try:
                             await page.mouse.click((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
                         except Exception as exc:
                             raise PublishSubmissionUnknown("PUBLISH_CLICK_OUTCOME_UNKNOWN") from exc
                         return True
-                    except PublishSubmissionUnknown:
+                    except (PublishSubmissionUnknown, OperationBlocked):
                         raise
                     except Exception:
                         continue
             finally:
                 await client.detach()
-        except PublishSubmissionUnknown:
+        except (PublishSubmissionUnknown, OperationBlocked):
             raise
         except Exception:
             return False
         return False
 
-    async def submit_publish(self, *, page: Any) -> dict[str, Any]:
+    async def submit_publish(self, *, page: Any, before_click=None) -> dict[str, Any]:
         """Click the explicit platform publish button and leave result for recheck."""
         url = urlsplit(page.url)
         if url.hostname != 'creator.xiaohongshu.com' or url.scheme != 'https' or 'publish' not in url.path:
@@ -241,6 +244,8 @@ class XiaohongshuDraftPreparer:
                     diagnostics.append((count, index, visible, enabled, text[:80]))
                     if not visible or not enabled or text != '发布':
                         continue
+                    if before_click:
+                        before_click()
                     try:
                         await current.click()
                     except Exception as exc:
@@ -253,7 +258,7 @@ class XiaohongshuDraftPreparer:
                 break
             await asyncio.sleep(1)
         if not clicked:
-            clicked = await self._click_shadow_publish_button(page=page)
+            clicked = await self._click_shadow_publish_button(page=page,before_click=before_click)
         if not clicked:
             raise BrowserPreparationError(f'PUBLISH_BUTTON_AMBIGUOUS: {diagnostics[:20]!r}')
         try:

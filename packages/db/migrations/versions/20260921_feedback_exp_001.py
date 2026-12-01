@@ -11,7 +11,10 @@ TABLES = ("feedback_experiments", "feedback_experiment_samples", "feedback_exper
 
 def upgrade():
     op.create_table(TABLES[0], sa.Column("org_id", sa.String(36), nullable=False), sa.Column("id", sa.String(36), nullable=False), sa.Column("version_no", sa.Integer, nullable=False), sa.Column("experiment_json", sa.Text, nullable=False), sa.Column("snapshot_hash", sa.String(64), nullable=False), sa.PrimaryKeyConstraint("org_id", "id", "version_no"), sa.CheckConstraint("version_no >= 1", name="ck_feedback_exp_version"), sa.CheckConstraint("length(snapshot_hash)=64", name="ck_feedback_exp_hash"))
-    op.create_table(TABLES[1], sa.Column("org_id", sa.String(36), nullable=False), sa.Column("id", sa.String(36), nullable=False), sa.Column("experiment_id", sa.String(36), nullable=False), sa.Column("sample_json", sa.Text, nullable=False), sa.Column("sample_hash", sa.String(64), nullable=False), sa.PrimaryKeyConstraint("org_id", "id"), sa.ForeignKeyConstraint(["org_id", "experiment_id"], [f"{TABLES[0]}.org_id", f"{TABLES[0]}.id"]), sa.CheckConstraint("length(sample_hash)=64", name="ck_feedback_exp_sample_hash"))
+    # Experiments have multiple versions: (org_id,id) is not unique.
+    # The existing tenant guard below validates any version; immutable facts
+    # prevent the referenced experiment from subsequently being removed.
+    op.create_table(TABLES[1], sa.Column("org_id", sa.String(36), nullable=False), sa.Column("id", sa.String(36), nullable=False), sa.Column("experiment_id", sa.String(36), nullable=False), sa.Column("sample_json", sa.Text, nullable=False), sa.Column("sample_hash", sa.String(64), nullable=False), sa.PrimaryKeyConstraint("org_id", "id"), sa.CheckConstraint("length(sample_hash)=64", name="ck_feedback_exp_sample_hash"))
     op.create_table(TABLES[2], sa.Column("org_id", sa.String(36), nullable=False), sa.Column("idempotency_key", sa.String(200), nullable=False), sa.Column("request_hash", sa.String(64), nullable=False), sa.Column("aggregate_id", sa.String(36), nullable=False), sa.Column("aggregate_version", sa.Integer, nullable=False), sa.PrimaryKeyConstraint("org_id", "idempotency_key"), sa.CheckConstraint("length(request_hash)=64", name="ck_feedback_exp_command_hash"))
     dialect = op.get_bind().dialect.name
     if dialect == "sqlite":

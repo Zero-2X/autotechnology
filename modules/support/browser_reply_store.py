@@ -47,6 +47,12 @@ class BrowserReplyStore:
             rows = db.execute('SELECT * FROM comments WHERE account_id=? ORDER BY updated_at DESC LIMIT 300', (account_id,)) if account_id else db.execute('SELECT * FROM comments ORDER BY updated_at DESC LIMIT 500')
             return [dict(row) for row in rows]
 
+    def latest_verified_reply(self):
+        with closing(self._connect()) as db:
+            row = db.execute("""SELECT * FROM comments WHERE status='verified'
+                                ORDER BY attempted_at DESC, rowid DESC LIMIT 1""").fetchone()
+            return dict(row) if row else None
+
     def update(self, account_id, comment_id, status, **fields):
         allowed = {'reply', 'reply_id', 'reason'}
         if fields.keys() - allowed:
@@ -71,6 +77,12 @@ class BrowserReplyStore:
                 return False, 'reply_interval'
             db.execute("UPDATE comments SET status='dispatching',reply=?,attempted_at=?,updated_at=? WHERE account_id=? AND comment_id=?", (reply, now.isoformat(), now.isoformat(), account_id, comment_id))
         return True, None
+
+    def release_unattempted(self,account_id,comment_id):
+        """Only the pre-click policy gate may release a claim proven not sent."""
+        with closing(self._connect()) as db, db:
+            return db.execute("UPDATE comments SET status='deferred',attempted_at=NULL,reason=?,updated_at=? WHERE account_id=? AND comment_id=? AND status='dispatching' AND reply_id IS NULL",
+                ('点击前被运营规则拦截，未尝试发送',self.now(),account_id,comment_id)).rowcount==1
 
     def start_job(self, job_id, account_id):
         self.recover_interrupted_jobs()

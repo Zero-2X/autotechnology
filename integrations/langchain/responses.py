@@ -57,8 +57,13 @@ class ResponsesProvider:
         if response.status_code != 200:
             raise ModelError('MODEL_HTTP_ERROR', f'Model endpoint returned HTTP {response.status_code}',
                              retryable=response.status_code == 429 or response.status_code >= 500)
+        reported_usage = {}
         try:
             data = response.json()
+            usage = data.get('usage')
+            usage = usage if isinstance(usage, dict) else {}
+            reported_usage = {key: usage[key] for key in ('input_tokens', 'output_tokens')
+                              if type(usage.get(key)) is int and usage[key] >= 0}
             if data.get('status') != 'completed':
                 raise ValueError('incomplete response')
             texts = []
@@ -77,11 +82,12 @@ class ResponsesProvider:
                 output = json.loads(output)
                 if not Draft202012Validator(response_schema).is_valid(output):
                     raise ValueError('schema mismatch')
-            usage = data.get('usage') or {}
             return {'output': output, 'input_tokens': int(usage.get('input_tokens', 0)),
-                    'output_tokens': int(usage.get('output_tokens', 0))}
+                    'output_tokens': int(usage.get('output_tokens', 0)), 'reported_usage': reported_usage}
         except (ValueError, TypeError, KeyError, AttributeError):
-            raise ModelError('MODEL_RESPONSE_INVALID', 'Model response is incomplete or invalid') from None
+            error = ModelError('MODEL_RESPONSE_INVALID', 'Model response is incomplete or invalid')
+            error.reported_usage = reported_usage
+            raise error from None
 
 
 def zpproxy_adapter(*, transport: httpx.BaseTransport | None = None, base_url: str | None = None) -> ChatModelAdapter:

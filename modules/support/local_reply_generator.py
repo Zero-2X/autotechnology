@@ -34,7 +34,7 @@ def generate_local_reply(message: str, *, intent: str = "question", risk: str = 
     elif intent == "feedback":
         reply = "谢谢建议。"
     else:
-        # Verified Q/A entries can be answered without an external model.
+        # Operator-entered Q/A entries are drafts, not independently verified evidence.
         normalized = lambda value: re.sub(r'[\s？?。！!，,：:]', '', value).lower()
         answers={answer.strip() for question,answer in re.findall(r'(?:Q|问)[:：]\s*([^\n]+)\n(?:A|答)[:：]\s*([^\n]+)',knowledge)
                  if normalized(question)==normalized(text)}
@@ -43,7 +43,9 @@ def generate_local_reply(message: str, *, intent: str = "question", risk: str = 
         if answers:
             from .reply_style import reply_issues
             answer=answers.pop();issues=reply_issues(answer,text)
-            return {'reply':None if issues else answer,'requires_human':bool(issues),'source':'verified-faq',
+            return {'reply':None if issues else answer,'requires_human':True,'source':'operator-faq',
+                    'human_review_reason':'knowledge_evidence_required',
+                    'knowledge_provenance':'operator_supplied_unverified',
                     **({'quality_issues':issues} if issues else {})}
         return {"reply": None, "requires_human": True, "source": "knowledge_required"}
     return {"reply": reply, "requires_human": False, "source": "local-template"}

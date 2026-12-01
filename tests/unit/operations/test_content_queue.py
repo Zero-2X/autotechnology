@@ -36,7 +36,12 @@ def test_claim_is_durable_and_counts_without_console_write(tmp_path):
 
 
 def test_exception_review_does_not_treat_no_source_as_approved():
-    assert review_content(draft(),'X','exceptions')
+    from modules.content_studio.service import check_saved_content_quality
+    assert review_content(draft(),'X','exceptions',quality_check=check_saved_content_quality)
     content=draft();content['approval']={'reviewedAt':'today','platforms':['X'],**{k:True for k in ['facts_checked','style_checked','rights_checked','media_checked']}}
     assert review_content(content,'X','manual')==[]
     assert review_content(content,'YouTube','manual')
+
+
+def test_exception_review_without_quality_port_requires_manual_review():
+    assert review_content(draft(),'X','exceptions') == ['内容质量检查尚未配置，等待人工复核']

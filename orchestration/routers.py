@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
+from .errors import GraphError
+
 
 def route_status(state: Mapping[str, Any]) -> str:
     status = str(state.get("status", "running"))
@@ -18,7 +20,9 @@ def route_quality(state: Mapping[str, Any], *, pass_key: str = "qa_passed") -> s
         return "approved"
     if value is False:
         return "human_review"
-    return "needs_evidence"
+    if value is None:
+        return "needs_evidence"
+    raise GraphError("QUALITY_RESULT_INVALID", f"{pass_key} must be true, false, or null")
 
 
 def route_error(error: Mapping[str, Any]) -> str:

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.ai-content-workflow.local/browser-recovery.schema.json",
+  "title": "Browser recovery projection with explicit operator confirmation provenance",
+  "type": "object",
+  "required": ["records"],
+  "additionalProperties": false,
+  "properties": {"records": {"type": "array", "items": {"$ref": "#/$defs/record"}}},
+  "$defs": {
+    "confirmation": {
+      "type": ["object", "null"],
+      "properties": {"actor_id": {"type": "string"}, "confirmed_at": {"type": "string"}, "note": {"type": "string", "minLength": 5, "maxLength": 1000}},
+      "required": ["actor_id", "confirmed_at", "note"], "additionalProperties": false
+    },
+    "record": {
+      "type": "object", "additionalProperties": false,
+      "required": ["content_id", "platform", "account_id", "job_id", "status", "retryable", "recovery_action", "verification_source", "external_id", "confirmation", "requires_requery", "result"],
+      "properties": {
+        "content_id": {"type": "string"}, "platform": {"type": "string"}, "account_id": {"type": "string"}, "job_id": {"type": ["string", "null"]},
+        "status": {"type": "string"}, "retryable": {"type": "boolean"}, "requires_requery": {"type": "boolean"},
+        "recovery_action": {"enum": ["retry_pre_submit", "confirmed", "wait_existing_job", "check_previous_submission"]},
+        "verification_source": {"enum": [null, "operator_confirmation"]}, "external_id": {"type": ["string", "null"]},
+        "confirmation": {"$ref": "#/$defs/confirmation"}, "result": {"type": "object"}
+      }
+    }
+  }
+}

@@ -84,9 +84,7 @@ class PlannerAgent:
         self.model_port = model_port
         self.registry = registry or AgentRegistry()
         for ref, schema in ((INPUT_REF, INPUT_SCHEMA), (OUTPUT_REF, OUTPUT_SCHEMA)):
-            previous = self.registry.schemas.setdefault(ref, schema)
-            if previous != schema:
-                raise AgentError("AGENT_SCHEMA_CONFLICT", "planner schema reference already differs")
+            self.registry.register_schema(ref, schema)
         self.runner = runner or AgentRunner(self.registry)
         if self.runner.registry is not self.registry:
             raise AgentError("AGENT_REGISTRY_MISMATCH", "runner and planner must share a registry")
@@ -167,12 +165,10 @@ class PlannerAgent:
             }
             self.ledger.record_agent_run(org_id=tenant, agent_definition_id=definition.id,
                                          status=run.status, input_payload=values, output_payload=run.output)
-            response = captured.response
-            self.ledger.record_model_call(
+            self.ledger.record_model_attempts(
                 org_id=tenant, model_config_id=request.model_id, prompt_version=request.prompt_version,
-                request_hash=request.request_hash, input_payload=values, output_payload=run.output,
-                cost_cents=response.cost_cents, latency_ms=response.latency_ms,
-                status="succeeded", attempt_no=1,
+                request_hash=request.request_hash, input_payload=values, attempts=run.attempts,
+                successful_output=run.output,
             )
             self.audit.append({
                 "event_type": "agent.planner.completed", "org_id": str(tenant), "actor_id": str(actor),

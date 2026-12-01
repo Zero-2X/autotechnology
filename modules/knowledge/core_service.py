@@ -46,13 +46,15 @@ class KnowledgeCoreService:
         database: str | Path = ":memory:",
         *,
         connection: sqlite3.Connection | None = None,
+        transaction_lock=None,
     ) -> None:
         self._owns_connection = connection is None
         self._connection = connection or sqlite3.connect(str(database), timeout=30, check_same_thread=False)
-        self._connection.row_factory = sqlite3.Row
-        self._connection.execute("PRAGMA foreign_keys=ON")
-        initialize(self._connection)
-        self._lock = RLock()
+        self._lock = transaction_lock if transaction_lock is not None else RLock()
+        with self._lock:
+            self._connection.row_factory = sqlite3.Row
+            self._connection.execute("PRAGMA foreign_keys=ON")
+            initialize(self._connection)
 
     @property
     def connection(self) -> sqlite3.Connection:
@@ -408,27 +410,78 @@ class KnowledgeCoreService:
         claims = [self._claim(tenant, claim_id) for claim_id in version["claim_ids"]]
         evidence_ids = set(version["evidence_ids"])
         for claim in claims:
-            if claim.get("status") != "verified" or claim.get("freshness_status") != "fresh":
+            if not self._claim_is_current(claim):
                 raise KnowledgeError("KNOWLEDGE_EVIDENCE_INSUFFICIENT", "all claims must be verified and fresh")
             related = set(self._relation_evidence(tenant, claim["id"])) & evidence_ids
-            valid = False
-            for evidence_id in related:
-                evidence = self._evidence(tenant, evidence_id)
-                if evidence.get("status") != "valid" or not evidence.get("rights_record_version_id"):
-                    continue
-                if self._source_status(tenant, evidence["source_snapshot_id"]) != "usable":
-                    continue
-                rights = self._rights(tenant, evidence["rights_record_version_id"])
-                if rights["status"] != "verified" or rights["permitted_use"] not in {"research", "derivative", "commercial"}:
-                    continue
-                if rights["valid_to"]:
-                    expiry = datetime.fromisoformat(str(rights["valid_to"]).replace("Z", "+00:00"))
-                    if expiry.astimezone(timezone.utc) <= datetime.now(timezone.utc):
-                        continue
-                valid = True
-                break
-            if not valid:
+            if not any(self._evidence_is_current(tenant, self._evidence(tenant, evidence_id)) for evidence_id in related):
                 raise KnowledgeError("KNOWLEDGE_EVIDENCE_INSUFFICIENT", "each claim needs valid evidence with verified rights")
+
+    @staticmethod
+    def _within_term(record: Mapping[str, Any]) -> bool:
+        now = datetime.now(timezone.utc)
+        for field, exclusive in (("valid_from", False), ("valid_to", True), ("review_due_at", True)):
+            value = record.get(field)
+            if not value:
+                continue
+            try:
+                boundary = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            except ValueError:
+                return False
+            if boundary.tzinfo is None:
+                return False
+            boundary = boundary.astimezone(timezone.utc)
+            if field == "valid_from" and boundary > now:
+                return False
+            if exclusive and boundary <= now:
+                return False
+        return True
+
+    @staticmethod
+    def _claim_is_current(claim: Mapping[str, Any]) -> bool:
+        return claim.get("status") == "verified" and claim.get("freshness_status") == "fresh" and KnowledgeCoreService._within_term(claim)
+
+    def _evidence_is_current(self, tenant: str, evidence: Mapping[str, Any]) -> bool:
+        if evidence.get("status") != "valid" or not evidence.get("rights_record_version_id") or not self._within_term(evidence):
+            return False
+        if self._source_status(tenant, evidence["source_snapshot_id"]) != "usable":
+            return False
+        rights = self._rights(tenant, evidence["rights_record_version_id"])
+        if rights["status"] != "verified" or rights["permitted_use"] not in {"research", "derivative", "commercial"}:
+            return False
+        return self._within_term(dict(rights))
+
+    def list_verified_claim_candidates(self, *, org_id: UUID | str) -> tuple[dict[str, Any], ...]:
+        """List only current verified claims with at least one usable linked evidence."""
+        tenant = _uuid(org_id, "org_id")
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT payload FROM claims WHERE org_id = ? AND status = 'verified' AND freshness_status = 'fresh' ORDER BY created_at, id",
+                (tenant,),
+            ).fetchall()
+            candidates: list[dict[str, Any]] = []
+            for row in rows:
+                claim = json.loads(row["payload"])
+                if not self._claim_is_current(claim):
+                    continue
+                evidence = []
+                for evidence_id in self._relation_evidence(tenant, str(claim["id"])):
+                    item = self._evidence(tenant, evidence_id)
+                    if self._evidence_is_current(tenant, item):
+                        evidence.append({
+                            "id": item["id"], "source_snapshot_id": item["source_snapshot_id"],
+                            "locator": item.get("locator"),
+                        })
+                if not evidence:
+                    continue
+                candidates.append({
+                    "id": claim["id"], "statement": claim["statement"], "fact_type": claim["fact_type"],
+                    "entity_ids": claim.get("entity_ids", []),
+                    "applicable_versions": claim.get("applicable_versions", []),
+                    "applicable_regions": claim.get("applicable_regions", []),
+                    "applicable_locales": claim.get("applicable_locales", []),
+                    "evidence": evidence,
+                })
+            return tuple(candidates)
 
     def validate_core(
         self,
@@ -560,6 +613,52 @@ class KnowledgeCoreService:
     def get_version(self, *, org_id: UUID | str, version_id: UUID | str) -> dict[str, Any]:
         tenant = _uuid(org_id, "org_id")
         return self._payload(self._fetch_version(tenant, _uuid(version_id, "knowledge_core_version_id")))
+
+    def get_verified_snapshot(self, *, org_id: UUID | str, core_id: UUID | str) -> dict[str, Any]:
+        """Return the current verified core only while its facts and rights remain usable."""
+        tenant = _uuid(org_id, "org_id")
+        identity = _uuid(core_id, "knowledge_core_id")
+        with self._lock:
+            core = self._payload(self._fetch_core(tenant, identity))
+            if core.get("status") != "validated" or core.get("needs_review"):
+                raise KnowledgeError("KNOWLEDGE_CORE_NOT_VERIFIED", "knowledge core is not currently validated")
+            version_id = core.get("current_version_id")
+            if not version_id:
+                raise KnowledgeError("KNOWLEDGE_CORE_NOT_VERIFIED", "knowledge core has no current version")
+            version = self._payload(self._fetch_version(tenant, version_id))
+            if version.get("status") != "verified" or version.get("conflict_set_ids"):
+                raise KnowledgeError("KNOWLEDGE_CORE_NOT_VERIFIED", "knowledge core version is not verified")
+            current_hash = self._snapshot_hash(
+                tenant, version["entity_ids"], version["claim_ids"], version["evidence_ids"]
+            )
+            if current_hash != version.get("snapshot_hash"):
+                raise KnowledgeError("KNOWLEDGE_CORE_STALE", "knowledge core facts changed after verification")
+            self._validate_contents(tenant, version)
+
+            evidence_scope = set(version["evidence_ids"])
+            claims = []
+            for claim_id in version["claim_ids"]:
+                claim = self._claim(tenant, claim_id)
+                related = set(self._relation_evidence(tenant, claim_id)) & evidence_scope
+                evidence = []
+                for evidence_id in sorted(related):
+                    item = self._evidence(tenant, evidence_id)
+                    if not self._evidence_is_current(tenant, item):
+                        continue
+                    evidence.append({
+                        "id": item["id"], "source_snapshot_id": item["source_snapshot_id"],
+                        "locator": item.get("locator"), "quote": item["quote"],
+                    })
+                if not evidence:
+                    raise KnowledgeError("KNOWLEDGE_EVIDENCE_INSUFFICIENT", "claim has no current supporting evidence")
+                claims.append({
+                    "id": claim["id"], "statement": claim["statement"], "fact_type": claim["fact_type"],
+                    "applicable_versions": claim.get("applicable_versions", []),
+                    "applicable_regions": claim.get("applicable_regions", []),
+                    "applicable_locales": claim.get("applicable_locales", []),
+                    "evidence": evidence,
+                })
+            return {"core": core, "version": version, "claims": claims}
 
     def list_cores(self, *, org_id: UUID | str, status: str | None = None) -> tuple[dict[str, Any], ...]:
         tenant = _uuid(org_id, "org_id")

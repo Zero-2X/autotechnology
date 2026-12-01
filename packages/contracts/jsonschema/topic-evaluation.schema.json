@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://akagent.local/contracts/topic-evaluation.schema.json",
+  "title": "Human topic evaluation command and result",
+  "oneOf": [
+    {"$ref": "#/$defs/scoreFamilyCommand"},
+    {"$ref": "#/$defs/scoreFamilyResult"}
+  ],
+  "$defs": {
+    "uuid": {"type": "string", "format": "uuid"},
+    "scores": {
+      "type": "object",
+      "required": ["demand", "relevance", "evidence_availability", "differentiation", "timeliness", "cost", "risk"],
+      "properties": {
+        "demand": {"type": "number", "minimum": 0, "maximum": 100},
+        "relevance": {"type": "number", "minimum": 0, "maximum": 100},
+        "evidence_availability": {"type": "number", "minimum": 0, "maximum": 100},
+        "differentiation": {"type": "number", "minimum": 0, "maximum": 100},
+        "timeliness": {"type": "number", "minimum": 0, "maximum": 100},
+        "cost": {"type": "number", "minimum": 0, "maximum": 100},
+        "risk": {"type": "number", "minimum": 0, "maximum": 100}
+      },
+      "additionalProperties": false
+    },
+    "scoreFamilyCommand": {
+      "type": "object",
+      "required": ["family_id", "candidate_ids", "scores", "expires_at"],
+      "properties": {
+        "family_id": {"$ref": "#/$defs/uuid"},
+        "candidate_ids": {"type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true, "items": {"$ref": "#/$defs/uuid"}},
+        "scores": {"$ref": "#/$defs/scores"},
+        "expires_at": {"type": "string", "format": "date-time"}
+      },
+      "additionalProperties": false
+    },
+    "scoreFamilyResult": {
+      "type": "object",
+      "required": ["opportunity", "snapshot", "family_id", "candidate_ids"],
+      "properties": {
+        "opportunity": {"type": "object", "required": ["id", "org_id", "status", "version", "score_total", "score_snapshot_id", "score_snapshot_hash"]},
+        "snapshot": {"type": "object", "required": ["id", "org_id", "opportunity_id", "score_components", "weights", "deductions", "content_hash", "input_snapshot_hash"]},
+        "family_id": {"$ref": "#/$defs/uuid"},
+        "candidate_ids": {"type": "array", "items": {"$ref": "#/$defs/uuid"}}
+      },
+      "additionalProperties": true
+    }
+  }
+}

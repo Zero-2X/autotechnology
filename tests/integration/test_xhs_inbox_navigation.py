@@ -26,6 +26,9 @@ class Locator:
     async def click(self):
         self.page.url = self.page.click_url
 
+    async def inner_text(self):
+        return 'synthetic creator page'
+
 
 class Page:
     def __init__(self, active_selector=None, click_url="https://creator.xiaohongshu.com/interaction"):
@@ -35,6 +38,9 @@ class Page:
 
     def locator(self, selector):
         return Locator(count=1 if selector == self.active_selector else 0, page=self)
+
+    async def screenshot(self, *, path, full_page=False):
+        Path(path).write_bytes(b'synthetic screenshot fixture')
 
 
 def test_inbox_navigation_uses_visible_interaction_entry():
@@ -121,6 +127,8 @@ def test_prepared_draft_uses_dashboard_terminal_status(monkeypatch, tmp_path):
 
 
 def test_auto_publish_submits_only_after_preparation_and_waits_for_requery(monkeypatch, tmp_path):
+    monkeypatch.setenv('WORKFLOW_MODE','development')
+    monkeypatch.setenv('WORKFLOW_DEV_DIRECT_PUBLISH','1')
     image = tmp_path / "cover.png"
     image.write_bytes(b"cover")
     job_path = tmp_path / "job.json"
@@ -136,6 +144,7 @@ def test_auto_publish_submits_only_after_preparation_and_waits_for_requery(monke
             return {"status": "awaiting_operator_review", "published": False}
 
         async def submit_publish(self, **kwargs):
+            kwargs['before_click']()
             calls.append("submit")
             return {"status": "publish_submitted", "published": False, "requires_requery": True}
 
@@ -163,7 +172,7 @@ def test_auto_publish_submits_only_after_preparation_and_waits_for_requery(monke
 
 def test_queued_publish_preserves_unsaved_creator_editor(monkeypatch, tmp_path):
     job_path = tmp_path / "job.json"
-    job_path.write_text(json.dumps({"account_key": "account-1"}), encoding="utf-8")
+    job_path.write_text(json.dumps({"account_key": "account-1", "job_id": "xhs-queued"}), encoding="utf-8")
 
     class EditorPage:
         url = "https://creator.xiaohongshu.com/publish/publish"

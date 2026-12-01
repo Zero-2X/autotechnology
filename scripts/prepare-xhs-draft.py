@@ -13,6 +13,7 @@ import playwright
 from playwright.async_api import async_playwright
 
 from adapters.xiaohongshu.browser import BrowserPreparationError, ImageNote, XiaohongshuDraftPreparer
+from adapters.xiaohongshu.session import session_dir, claim_session_dir
 from modules.media.local_demo_generator import generate_demo_content
 
 
@@ -27,12 +28,13 @@ def _installed_chromium() -> str | None:
 
 async def main(account_key: str, manual_editor: bool = False) -> None:
     root = Path(__file__).resolve().parents[1]
-    profile = root / '.local' / 'browser-accounts' / account_key
+    profile = session_dir(account_key)
     cover = root / '.tmp' / 'generated-content' / 'cover.png'
     if not profile.exists():
         raise SystemExit('No saved session; run start-xhs-login.ps1 first.')
     if not cover.exists():
         raise SystemExit('Generated cover missing; run generate-demo-content.py first.')
+    profile = claim_session_dir(account_key)
     content = generate_demo_content('小红书账号矩阵的内容质量管理')
     note = ImageNote(account_key=account_key, title=content.title,
                      body=content.body + '\n\n' + ' '.join(content.hashtags), images=(cover,))

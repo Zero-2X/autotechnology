@@ -1,4 +1,5 @@
 import asyncio
+import base64
 from pathlib import Path
 import importlib.util
 import json
@@ -96,6 +97,21 @@ def test_browser_launch_skips_svg_placeholder_media(tmp_path, monkeypatch):
     assert payload["image_paths"] == []
 
 
+def test_browser_launch_keeps_each_same_format_image(tmp_path, monkeypatch):
+    monkeypatch.setattr('adapters.platform_browser.operator.subprocess.Popen', lambda *args, **kwargs: type('Process', (), {'pid': 4321})())
+    encoded = [
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jrZkAAAAASUVORK5CYII=',
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    ]
+    result = launch_platform_session('X', 'acct-x', target='publish', root=tmp_path,
+                                     content={'body': 'Synthetic draft', 'media_assets': [
+                                         {'data_uri': 'data:image/png;base64,' + value} for value in encoded]})
+    job = tmp_path / '.local/platform-browser-jobs/X' / result['job_id'] / 'job.json'
+    paths = json.loads(job.read_text(encoding='utf-8'))['image_paths']
+    assert len(set(paths)) == 2
+    assert [Path(path).read_bytes() for path in paths] == [base64.b64decode(value) for value in encoded]
+
+
 def test_browser_direct_publish_requires_development_flag(tmp_path, monkeypatch):
     monkeypatch.delenv("WORKFLOW_DEV_DIRECT_PUBLISH", raising=False)
     with pytest.raises(BrowserLaunchError) as error:
@@ -176,15 +192,16 @@ def test_image_upload_retries_after_opening_media_entry(monkeypatch):
     assert calls == {"upload": 2, "click": 1}
 
 
-def test_browser_video_urls_are_rejected_for_every_video_profile():
+def test_browser_video_urls_are_rejected_for_every_video_profile(tmp_path):
     for platform in ("抖音", "YouTube", "TikTok"):
         with pytest.raises(BrowserLaunchError) as error:
             launch_platform_session(
                 platform,
                 "acct-video",
                 target="publish",
-                content={"body": "A video test", "video_url": "https://cdn.example.test/clip.mp4"},
-                root=Path("."),
+                content={"body": "A video test", "video_url": "https://cdn.example.test/clip.mp4",
+                         **({'youtube_options': {'visibility': 'PRIVATE', 'made_for_kids': False}} if platform == 'YouTube' else {})},
+                root=tmp_path,
             )
         assert error.value.code == "BROWSER_VIDEO_LOCAL_REQUIRED"
 

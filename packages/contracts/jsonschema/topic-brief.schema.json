@@ -65,6 +65,12 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          "knowledge_claim_id": {
+            "anyOf": [
+              {"type": "string", "format": "uuid"},
+              {"type": "null"}
+            ]
           }
         },
         "required": [
@@ -79,6 +85,25 @@
     "claim_ids": {
       "type": "array",
       "items": {}
+    },
+    "grounding_package_id": {
+      "anyOf": [
+        {"type": "string", "format": "uuid"},
+        {"type": "null"}
+      ]
+    },
+    "grounding_content_hash": {
+      "anyOf": [
+        {"type": "string", "pattern": "^[A-Fa-f0-9]{64}$"},
+        {"type": "null"}
+      ]
+    },
+    "grounding_revision": {"type": "integer", "minimum": 0},
+    "grounding_snapshot": {
+      "anyOf": [
+        {"type": "object", "additionalProperties": true},
+        {"type": "null"}
+      ]
     },
     "evidence_plan": {
       "type": "array",
@@ -238,6 +263,10 @@
     "problem",
     "claim_specs",
     "claim_ids",
+    "grounding_package_id",
+    "grounding_content_hash",
+    "grounding_revision",
+    "grounding_snapshot",
     "evidence_plan",
     "original_angle",
     "locales",

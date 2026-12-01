@@ -4,6 +4,7 @@ import asyncio
 import re
 import time
 from urllib.parse import urlsplit
+from collections.abc import Mapping
 
 
 class YouTubePreparationError(RuntimeError):
@@ -11,9 +12,11 @@ class YouTubePreparationError(RuntimeError):
 
 
 def youtube_options(content):
-    options = content.get('youtube_options') or {}
+    options = content.get('youtube_options') if isinstance(content, Mapping) else None
+    if not isinstance(options, Mapping) or set(options) != {'visibility', 'made_for_kids'}:
+        raise ValueError('YouTube 发布选项必须只包含可见范围和是否面向儿童')
     visibility = options.get('visibility')
-    if visibility not in {'PRIVATE', 'UNLISTED', 'PUBLIC'} or type(options.get('made_for_kids')) is not bool:
+    if not isinstance(visibility, str) or visibility not in {'PRIVATE', 'UNLISTED', 'PUBLIC'} or type(options.get('made_for_kids')) is not bool:
         raise ValueError('YouTube 发布前请选择可见范围和是否面向儿童')
     return {'visibility': visibility, 'made_for_kids': options['made_for_kids']}
 
@@ -22,6 +25,8 @@ async def _unique_visible(scope, selectors):
     for selector in selectors:
         candidates = scope.locator(selector)
         visible = [candidates.nth(i) for i in range(await candidates.count()) if await candidates.nth(i).is_visible()]
+        if len(visible) > 1:
+            raise YouTubePreparationError('YOUTUBE_CONTROL_NOT_UNIQUE')
         if len(visible) == 1:
             return visible[0]
     return None
@@ -29,6 +34,50 @@ async def _unique_visible(scope, selectors):
 
 async def _enabled(control):
     return await control.is_enabled() and await control.get_attribute('disabled') is None and await control.get_attribute('aria-disabled') != 'true'
+
+
+async def _selected(control):
+    aria = await control.get_attribute('aria-checked')
+    if aria is not None:
+        return aria == 'true'
+    return await control.get_attribute('checked') in {'', 'true'}
+
+
+async def verify_youtube_visibility(page, content):
+    """Read the final composer state and return its unique submit control.
+
+    This does not click, change privacy, or claim post-publication visibility.
+    """
+    options = youtube_options(content)
+    parsed = urlsplit(page.url)
+    if parsed.scheme != 'https' or parsed.hostname != 'studio.youtube.com':
+        raise YouTubePreparationError('YOUTUBE_STUDIO_REQUIRED')
+    dialog = page.locator('ytcp-uploads-dialog')
+    if await dialog.count() != 1 or not await dialog.is_visible():
+        raise YouTubePreparationError('YOUTUBE_UPLOAD_DIALOG_NOT_UNIQUE')
+    text = (await dialog.inner_text()).lower()
+    if any(marker in text for marker in ('copyright claim', 'copyright strike', '版权申诉', '版权警告', 'copyright-protected content found')):
+        raise YouTubePreparationError('YOUTUBE_COPYRIGHT_ISSUE_REQUIRES_OPERATOR')
+    selected = []
+    for name in ('PRIVATE', 'UNLISTED', 'PUBLIC'):
+        controls = dialog.locator(f'tp-yt-paper-radio-button[name="{name}"]')
+        visible = [controls.nth(i) for i in range(await controls.count()) if await controls.nth(i).is_visible()]
+        if len(visible) > 1:
+            raise YouTubePreparationError('YOUTUBE_VISIBILITY_CONTROL_NOT_UNIQUE')
+        if visible and await _selected(visible[0]):
+            selected.append(name)
+    if selected != [options['visibility']]:
+        raise YouTubePreparationError('YOUTUBE_VISIBILITY_READBACK_MISMATCH')
+    controls = dialog.locator('ytcp-button#done-button,ytcp-button#publish-button,button#done-button,button#publish-button')
+    buttons = [controls.nth(i) for i in range(await controls.count()) if await controls.nth(i).is_visible()]
+    if len(buttons) != 1:
+        raise YouTubePreparationError('YOUTUBE_FINAL_BUTTON_NOT_UNIQUE')
+    button = buttons[0]
+    if (await button.inner_text()).strip().lower() not in {'save', 'publish', '保存', '发布'}:
+        raise YouTubePreparationError('YOUTUBE_UNEXPECTED_FINAL_ACTION')
+    if not await _enabled(button):
+        raise YouTubePreparationError('YOUTUBE_PROCESSING_NOT_READY')
+    return button, {'requested': options['visibility'], 'observed': selected[0], 'verified': True, 'scope': 'composer_only'}
 
 
 async def prepare_youtube_visibility(page, content, *, timeout=180):
@@ -63,8 +112,14 @@ async def prepare_youtube_visibility(page, content, *, timeout=180):
         if await radios.count() == 1 and await radios.is_visible(): audience = radios
     if audience is None:
         raise YouTubePreparationError('YOUTUBE_AUDIENCE_CONTROL_MISSING')
+    if not await _enabled(audience):
+        raise YouTubePreparationError('YOUTUBE_AUDIENCE_CONTROL_DISABLED')
     await audience.click()
-    if await audience.get_attribute('aria-checked') != 'true' and await audience.get_attribute('checked') is None:
+    if not await _selected(audience):
+        raise YouTubePreparationError('YOUTUBE_AUDIENCE_READBACK_MISMATCH')
+    other_name = 'VIDEO_MADE_FOR_KIDS_NOT_MFK' if options['made_for_kids'] else 'VIDEO_MADE_FOR_KIDS_MFK'
+    other = await _unique_visible(dialog, (f'tp-yt-paper-radio-button[name="{other_name}"]',))
+    if other is not None and await _selected(other):
         raise YouTubePreparationError('YOUTUBE_AUDIENCE_READBACK_MISMATCH')
     deadline, advances = time.monotonic() + timeout, 0
     while time.monotonic() < deadline:
@@ -73,8 +128,10 @@ async def prepare_youtube_visibility(page, content, *, timeout=180):
             raise YouTubePreparationError('YOUTUBE_COPYRIGHT_ISSUE_REQUIRES_OPERATOR')
         visibility = await _unique_visible(dialog, (f'tp-yt-paper-radio-button[name="{options["visibility"]}"]',))
         if visibility is not None:
+            if not await _enabled(visibility):
+                raise YouTubePreparationError('YOUTUBE_VISIBILITY_CONTROL_DISABLED')
             await visibility.click()
-            if await visibility.get_attribute('aria-checked') != 'true' and await visibility.get_attribute('checked') is None:
+            if not await _selected(visibility):
                 raise YouTubePreparationError('YOUTUBE_VISIBILITY_READBACK_MISMATCH')
             save = await _unique_visible(dialog, ('ytcp-button#done-button', 'ytcp-button#publish-button', 'button#done-button', 'button#publish-button'))
             if save is None:
@@ -85,6 +142,7 @@ async def prepare_youtube_visibility(page, content, *, timeout=180):
             while time.monotonic() < deadline and not await _enabled(save):
                 await asyncio.sleep(1)
             if not await _enabled(save): raise YouTubePreparationError('YOUTUBE_PROCESSING_NOT_READY')
+            await verify_youtube_visibility(page, content)
             return {'visibility': options['visibility'], 'made_for_kids': options['made_for_kids'], 'wizard_steps': advances}
         next_control = await _unique_visible(dialog, ('ytcp-button#next-button', 'button#next-button'))
         if next_control is None:

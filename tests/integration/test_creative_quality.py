@@ -13,6 +13,10 @@ def test_production_plan_keeps_scene_text_separate_from_pending_images():
     assert result['creative_brief']['audience_type'] == 'developer'
     assert result['image_requests'][-1]['status'] == 'pending'
     assert result['image_requests'][-1]['caption'] == scene['on_screen']
+    assert result['image_requests'][-1]['request_id'].startswith('imgreq-')
+    assert result['image_requests'][-1]['tool'] == 'codex_builtin_imagegen'
+    assert result['image_requests'][-1]['model_confirmed'] is False
+    assert len({request['request_id'] for request in result['image_requests']}) == len(result['image_requests'])
     assert result['media_assets'][0]['source'] == 'placeholder_svg'
     with pytest.raises(ContentStudioError):
         build_content_studio({'topic': 'Jev', 'visual_style': 'external-image-api'})
@@ -26,7 +30,9 @@ def test_template_reply_is_rewritten_once_before_returning_to_worker(monkeypatch
     monkeypatch.setattr('apps.api.main.generate_structured', generate)
     data = TestClient(create_app()).post('/internal/support/replies:generate', json={'message': 'Jev 是不是更准？', 'knowledge': 'Jev 输出类型受约束；正确性需要业务数据验证。'}).json()['data']
     assert len(calls) == 2 and calls[1]['purpose'] == 'support_reply_rewrite'
-    assert data['editorial_rewrite'] is True and data['requires_human'] is False
+    assert data['editorial_rewrite'] is True and data['requires_human'] is True
+    assert data['human_review_reason']=='knowledge_evidence_required'
+    assert data['reply']=='它主要让输出按预设选项来。选得准不准，还得拿具体任务测。'
 
 
 def test_negative_guarantee_is_answerable_but_unverified_promise_is_not(monkeypatch):
@@ -34,7 +40,8 @@ def test_negative_guarantee_is_answerable_but_unverified_promise_is_not(monkeypa
     for reply, human in [('不能保证每次判断正确。要用业务样本验证。', False), ('保证判断绝对正确。', True)]:
         monkeypatch.setattr('apps.api.main.generate_structured', lambda **kwargs: {'reply': reply, 'requires_human': False})
         data = client.post('/internal/support/replies:generate', json={'message': '每次都正确吗？', 'knowledge': '不能保证正确。'}).json()['data']
-        assert data['requires_human'] is human
+        assert data['requires_human'] is True
+        if not human: assert data['reply']==reply and data['human_review_reason']=='knowledge_evidence_required'
         if human: assert data['reply'] is None
 
 

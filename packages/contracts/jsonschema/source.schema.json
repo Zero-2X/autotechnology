@@ -24,7 +24,7 @@
     },
     "fetch_method": {
       "type": "string",
-      "enum": ["url", "file", "api", "manual", "support", "rss", "crawler", "upload"]
+      "enum": ["url", "file", "api", "manual", "support", "rss", "rss_atom", "page_watch", "crawler", "upload"]
     },
     "canonical_url": {
       "anyOf": [

@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 from uuid import uuid4
+from packages.local_state.media_coordination import write_generated_media_json
 
 
 def probe(path):
@@ -33,7 +34,7 @@ def register_recording(path):
     meta = probe(path)
     record = {**meta, 'recording_id': path.stem, 'source': 'operator_recording_import',
               'sha256': sha256(path.read_bytes()).hexdigest(), 'origin_verified': False}
-    path.with_suffix('.json').write_text(json.dumps(record, ensure_ascii=False), encoding='utf-8')
+    write_generated_media_json(path.with_suffix('.json'), record)
     return record
 
 
@@ -118,5 +119,5 @@ def assemble_recording(payload, directory):
         'recording_id':metadata['recording_id'], 'scenes':scenes, 'orientation':orientation,
         'output_path':str(output), 'mime_type':'video/mp4', 'generative_video_model':None,
         'created_at':datetime.now(timezone.utc).isoformat(), 'preview_url':'/internal/content/studio/videos/'+output.name}
-    output.with_suffix('.json').write_text(json.dumps(record,ensure_ascii=False,indent=2),encoding='utf-8')
+    write_generated_media_json(output.with_suffix('.json'), record)
     return record

@@ -5,6 +5,13 @@
 `packages/contracts/openapi/` contains the HTTP contract.
 `docs/contracts/` contains human-facing indexes and change notes.
 
+The Python declarations `browser_state`, `workspace_identity`, `workspace_persistence`,
+`content_studio`, `source_json`, and the named error contracts are shared runtime
+contracts with explicit ownership in their module docstrings. They contain no
+business-service construction, credential access or network calls. They do not
+replace JSON Schema/OpenAPI or grant publishing/cleanup authority. See
+`docs/adr/ADR-004-workspace-contracts-and-local-state.md`.
+
 The reproducible baseline is generated with:
 
 ```text

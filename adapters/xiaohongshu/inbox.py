@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import re
 from typing import Any
 from urllib.parse import urlsplit
@@ -37,14 +38,8 @@ class XiaohongshuInboxOperator:
             raise InboxAutomationError("LOGIN_REQUIRED")
 
     async def _unique_visible(self, page: Any, selectors: tuple[str, ...]) -> Any | None:
-        for selector in selectors:
-            candidate = page.locator(selector)
-            if await candidate.count() != 1:
-                continue
-            if hasattr(candidate, "is_visible") and not await candidate.is_visible():
-                continue
-            return candidate
-        return None
+        candidate=page.locator(','.join(selector+':visible' for selector in selectors))
+        return candidate if await candidate.count()==1 else None
 
     async def scan(self, *, page: Any) -> dict[str, Any]:
         self._validate_page(page)
@@ -72,7 +67,7 @@ class XiaohongshuInboxOperator:
                 "requires_operator": False}
 
     async def reply(self, *, page: Any, external_id: str, text: str,
-                    send: bool = False, risk: str = "unknown") -> dict[str, Any]:
+                    send: bool = False, risk: str = "unknown", before_send=None) -> dict[str, Any]:
         self._validate_page(page)
         if not external_id.strip() or not text.strip():
             raise ValueError("external_id and text are required")
@@ -85,11 +80,11 @@ class XiaohongshuInboxOperator:
             raise InboxAutomationError("MESSAGE_ROW_NOT_UNIQUE")
         input_box = await self._unique_visible(row, self._INPUT_SELECTORS)
         if input_box is None:
-            input_box = await self._unique_visible(page, self._INPUT_SELECTORS)
-        if input_box is None:
             raise InboxAutomationError("REPLY_INPUT_NOT_UNIQUE")
         await input_box.fill(text)
-        if hasattr(input_box, "input_value"):
+        if hasattr(input_box,'evaluate'):
+            value=await input_box.evaluate("element=>'value' in element?element.value:element.innerText")
+        elif hasattr(input_box, "input_value"):
             value = await input_box.input_value()
         else:
             value = await input_box.inner_text()
@@ -100,9 +95,15 @@ class XiaohongshuInboxOperator:
                     "reply": text, "sent": False, "requires_operator": True}
         button = await self._unique_visible(row, self._SEND_SELECTORS)
         if button is None:
-            button = await self._unique_visible(page, self._SEND_SELECTORS)
-        if button is None:
             raise InboxAutomationError("REPLY_SEND_BUTTON_NOT_UNIQUE")
+        if hasattr(button,'is_enabled') and not await button.is_enabled():
+            raise InboxAutomationError('REPLY_SEND_BUTTON_DISABLED')
+        if not before_send:
+            raise InboxAutomationError('SEND_AUTHORIZATION_REQUIRED')
+        self._validate_page(page)
+        checked=before_send()
+        if inspect.isawaitable(checked):await checked
+        self._validate_page(page)
         await button.click()
         await asyncio.sleep(1)
         return {"status": "reply_submitted", "external_id": external_id,

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.ai-content-workflow.local/console-auth.schema.json",
+  "title": "Local console session public projection; never contains a session cookie or password hash",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["authentication_required", "authenticated", "configured", "user", "csrf_token", "expires_at"],
+  "properties": {
+    "authentication_required": {"type": "boolean"},
+    "authenticated": {"type": "boolean"},
+    "configured": {"type": "boolean"},
+    "user": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/user"}]},
+    "csrf_token": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+    "expires_at": {"type": ["number", "null"]}
+  },
+  "$defs": {
+    "user": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "username", "roles", "active", "permissions"],
+      "properties": {
+        "id": {"type": "string", "format": "uuid"},
+        "username": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{2,63}$"},
+        "roles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["owner", "editor", "reviewer", "operator", "viewer"]}},
+        "active": {"type": "boolean"},
+        "permissions": {"type": "array", "uniqueItems": true, "items": {"type": "string"}}
+      }
+    }
+  }
+}

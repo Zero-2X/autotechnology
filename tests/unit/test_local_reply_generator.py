@@ -3,7 +3,8 @@ from modules.support.local_reply_generator import generate_local_reply, classify
 
 def test_low_risk_question_gets_reviewable_reply():
     result = generate_local_reply('怎么开始？', intent='question', risk='low', knowledge='问：怎么开始？\n答：先选择一个主题和一个目标账号。')
-    assert result['requires_human'] is False
+    assert result['requires_human'] is True
+    assert result['human_review_reason']=='knowledge_evidence_required'
     assert '主题' in result['reply']
 
 

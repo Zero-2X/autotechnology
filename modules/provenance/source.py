@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import sqlite3
 from threading import RLock
-from typing import Any, Mapping
+from typing import Any, Mapping, Callable
 from uuid import UUID, uuid4
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -26,7 +26,7 @@ SNAPSHOT_VALIDATOR = Draft202012Validator(
     format_checker=FormatChecker(),
 )
 SOURCE_TYPES = frozenset({"url", "file", "api", "manual", "support"})
-FETCH_METHODS = frozenset({"url", "file", "api", "manual", "support", "rss", "crawler", "upload"})
+FETCH_METHODS = frozenset({"url", "file", "api", "manual", "support", "rss", "rss_atom", "page_watch", "crawler", "upload"})
 SNAPSHOT_STATES = frozenset({"captured", "quarantined", "usable", "expired", "revoked", "blocked"})
 SOURCE_STATES = frozenset({"none", "ingested", "quarantined", "usable", "expired", "revoked", "blocked"})
 TRANSITIONS = {
@@ -52,10 +52,7 @@ SOURCE_EVENT_TYPES = {
 }
 
 
-class SourceError(ValueError):
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
+from packages.contracts.source_errors import SourceError as SourceError
 
 
 def _uuid(value: UUID | str, name: str) -> str:
@@ -85,11 +82,7 @@ def _utc(value: str | None, name: str, *, default_now: bool = True) -> str:
     return parsed.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
-def _canonical(value: Any) -> str:
-    try:
-        return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    except (TypeError, ValueError) as exc:
-        raise SourceError("INVALID_SOURCE_CONTENT", "content must be finite JSON or bytes") from exc
+from packages.contracts.source_json import canonical_source_json as _canonical
 
 
 def _content_bytes(content: Any) -> bytes:
@@ -131,12 +124,23 @@ def _hash(value: Any) -> str:
 class SourceService:
     """Atomic Source ingest, snapshot state transitions, and audit events."""
 
-    def __init__(self, database: str | Path = ":memory:") -> None:
+    def __init__(self, database: str | Path = ":memory:", *, snapshot_writer: Callable[[sqlite3.Connection, Mapping[str, Any], bytes], None] | None = None, transaction_lock=None) -> None:
+        self._lock = transaction_lock if transaction_lock is not None else RLock()
         self._connection = sqlite3.connect(str(database), timeout=30, check_same_thread=False)
         self._connection.row_factory = sqlite3.Row
         self._connection.execute("PRAGMA foreign_keys=ON")
         initialize(self._connection)
-        self._lock = RLock()
+        # Internal storage port: the writer must not commit or perform network I/O.
+        # Its failure rolls back the snapshot, command and events together.
+        self._snapshot_writer = snapshot_writer
+
+    @property
+    def connection(self) -> sqlite3.Connection:
+        return self._connection
+
+    @property
+    def lock(self):
+        return self._lock
 
     def close(self) -> None:
         self._connection.close()
@@ -285,6 +289,8 @@ class SourceService:
                     (snapshot_id, tenant, source_id, captured, content_hash, storage_ref, terms, score,
                      "captured", 0, now, json.dumps(snapshot, ensure_ascii=False, sort_keys=True)),
                 )
+                if self._snapshot_writer is not None:
+                    self._snapshot_writer(self._connection, snapshot, raw)
                 event = self._event(
                     tenant=tenant, aggregate_type="Source", aggregate_id=source_id,
                     event_type="source.ingested", actor=actor, trace=trace, key=key,
@@ -365,6 +371,15 @@ class SourceService:
                      tenant, source_identity, version - 1),
                 )
                 response = {"source": source, "snapshot": snapshot}
+                if self._snapshot_writer is not None:
+                    self._snapshot_writer(self._connection, snapshot, raw)
+                    response['event'] = self._event(
+                        tenant=tenant, aggregate_type='Source', aggregate_id=source_identity,
+                        event_type='source.ingested', actor=actor, trace=trace, key=key, version=version,
+                        payload={'aggregate_id':source_identity,'aggregate_version':version,
+                                 'snapshot_id':snapshot_id,'snapshot_hash':content_hash,
+                                 'from_state':row['status'],'to_state':'ingested','command':'create_snapshot'},
+                    )
                 self._save_command(tenant, key, digest, actor, trace, response)
                 self._connection.commit()
                 return response

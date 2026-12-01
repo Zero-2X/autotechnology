@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.ai-content-workflow.local/browser-visibility-check.schema.json",
+  "title": "Browser composer visibility check, not a publication receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "requested",
+    "observed",
+    "verified",
+    "scope"
+  ],
+  "properties": {
+    "requested": {
+      "enum": [
+        "PRIVATE",
+        "UNLISTED",
+        "PUBLIC",
+        "PLATFORM_DEFAULT"
+      ]
+    },
+    "observed": {
+      "enum": [
+        "PRIVATE",
+        "UNLISTED",
+        "PUBLIC",
+        null
+      ]
+    },
+    "verified": {
+      "type": "boolean"
+    },
+    "scope": {
+      "const": "composer_only"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "verified": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "requested": {
+            "enum": [
+              "PRIVATE",
+              "UNLISTED",
+              "PUBLIC"
+            ]
+          },
+          "observed": {
+            "enum": [
+              "PRIVATE",
+              "UNLISTED",
+              "PUBLIC"
+            ]
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "requested": {
+                "const": "PRIVATE"
+              },
+              "observed": {
+                "const": "PRIVATE"
+              }
+            }
+          },
+          {
+            "properties": {
+              "requested": {
+                "const": "UNLISTED"
+              },
+              "observed": {
+                "const": "UNLISTED"
+              }
+            }
+          },
+          {
+            "properties": {
+              "requested": {
+                "const": "PUBLIC"
+              },
+              "observed": {
+                "const": "PUBLIC"
+              }
+            }
+          }
+        ]
+      },
+      "else": {
+        "properties": {
+          "observed": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
+}

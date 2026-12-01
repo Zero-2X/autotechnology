@@ -51,7 +51,9 @@ def check(directory: Path) -> list[str]:
                 registry.resolver(schema["$id"]).lookup(ref)
             except Exception:
                 errors.append(f"{name}: unresolved offline reference {ref}")
-        if schema.get("type") == "object":
+        # Composed unions define their closed object branches under oneOf/
+        # anyOf/allOf; they do not have a meaningful top-level property set.
+        if schema.get("type") == "object" and not any(key in schema for key in ("oneOf", "anyOf", "allOf")):
             log_extension = name == "structured-log.schema.json" and schema.get("x-allow-extra") is True
             if schema.get("additionalProperties") is not False and not log_extension:
                 errors.append(f"{name}: top-level object is not closed")

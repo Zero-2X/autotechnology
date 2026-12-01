@@ -1,0 +1,64 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"https://schemas.ai-content-workflow.local/content-source-library.schema.json",
+  "title":"Persistent content source material and canonical provenance projection",
+  "type":"object", "additionalProperties":false,
+  "required":["source","snapshot","revision","material_available","material","excerpt_hash","rights_record","rights_versions","effective_rights"],
+  "properties":{
+    "source":{"$ref":"./source.schema.json"}, "snapshot":{"$ref":"./source-snapshot.schema.json"},
+    "revision":{"type":"integer","minimum":0}, "material_available":{"type":"boolean"},
+    "material":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/material"}]},
+    "excerpt_hash":{"type":["string","null"],"pattern":"^[0-9a-f]{64}$"},
+    "rights_record":{"oneOf":[{"type":"null"},{"$ref":"./rights-record.schema.json"}]},
+    "rights_versions":{"type":"array","items":{"$ref":"./rights-record-version.schema.json"}},
+    "effective_rights":{"oneOf":[{"type":"null"},{"$ref":"./rights-record-version.schema.json"}]}
+  },
+  "$defs":{
+    "list":{
+      "type":"object","additionalProperties":false,"required":["items","total","offset","limit"],
+      "properties":{
+        "items":{"type":"array","items":{"$ref":"#"}},"total":{"type":"integer","minimum":0},
+        "offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":200}
+      }
+    },
+    "job_import_error":{
+      "type":"object","additionalProperties":false,"required":["code","message"],
+      "properties":{"code":{"type":"string","minLength":1},"message":{"type":"string","minLength":1}}
+    },
+    "material":{
+      "type":"object","additionalProperties":false,
+      "required":["title","author","language","topics","source_url","excerpt","method","collection_basis","collection_note","terms_url","terms_excerpt","published_at","request_hash","captured_by","response_hash"],
+      "properties":{
+        "title":{"type":"string","minLength":1,"maxLength":300},"author":{"type":"string","maxLength":200},
+        "language":{"type":"string","pattern":"^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$"},
+        "topics":{"type":"array","maxItems":12,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":80}},
+        "source_url":{"type":["string","null"],"maxLength":4096},"excerpt":{"type":"string","minLength":1,"maxLength":16000},
+        "method":{"enum":["manual","public_preview","rss_atom","page_watch"]},
+        "collection":{"$ref":"#/$defs/collection_provenance"},
+        "collection_basis":{"enum":["owned","permission","open_license","public_reference","unknown"]},
+        "collection_note":{"type":"string","minLength":1,"maxLength":2048},"terms_url":{"type":["string","null"],"maxLength":4096},
+        "terms_excerpt":{"type":"string","maxLength":16000},"published_at":{"type":"string","maxLength":64},
+        "request_hash":{"type":"string","pattern":"^[0-9a-f]{64}$"},"captured_by":{"type":"string","format":"uuid"},
+        "response_hash":{"type":["string","null"],"pattern":"^[0-9a-f]{64}$"}
+      }
+    },
+    "collection_provenance":{
+      "type":"object","additionalProperties":false,
+      "required":["kind","subscription_id","run_id","item_key_hash","fetched_at","response_hash","source_url"],
+      "properties":{
+        "kind":{"enum":["rss_atom","page_watch"]},"subscription_id":{"type":"string","format":"uuid"},
+        "run_id":{"type":"string","format":"uuid"},"item_key_hash":{"type":"string","pattern":"^[0-9a-f]{64}$"},
+        "fetched_at":{"type":"string","format":"date-time"},"response_hash":{"type":"string","pattern":"^[0-9a-f]{64}$"},
+        "source_url":{"type":"string","format":"uri","maxLength":4096}
+      }
+    },
+    "generation_reference":{
+      "type":"object","required":["source_id","snapshot_id","snapshot_hash","collection_basis","collection_note","rights_version_id","reason_codes","checks"],"additionalProperties":false,
+      "properties":{
+        "source_id":{"type":"string","format":"uuid"},"snapshot_id":{"type":"string","format":"uuid"},"snapshot_hash":{"type":"string","pattern":"^[0-9a-f]{64}$"},
+        "collection_basis":{"type":"string"},"collection_note":{"type":"string"},"rights_version_id":{"type":["string","null"]},
+        "reason_codes":{"type":"array","items":{"type":"string"}},"checks":{"type":"array","items":{"type":"object"}}
+      }
+    }
+  }
+}

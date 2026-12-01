@@ -112,3 +112,18 @@ def test_inventory_migration_is_idempotent_and_snapshots_are_immutable() -> None
 def test_checked_in_inventory_matches_current_repository() -> None:
     assert REPORT.exists()
     assert inventory.validate_report(REPORT.read_text(encoding="utf-8")) == []
+
+
+def test_inventory_prunes_private_and_vendor_directories_before_enumeration(tmp_path: Path, monkeypatch) -> None:
+    configure_temp_repository(tmp_path, monkeypatch)
+    for directory in (tmp_path / '.local', tmp_path / 'apps/demo/node_modules'):
+        directory.mkdir(parents=True)
+        (directory / 'must-not-enumerate.txt').write_text('private fixture', encoding='utf-8')
+    original = inventory.os.scandir
+    def guarded(path):
+        assert Path(path).name not in {'.local', 'node_modules'}
+        return original(path)
+    monkeypatch.setattr(inventory.os, 'scandir', guarded)
+    files = inventory.iter_files()
+    assert tmp_path / 'apps/demo/main.py' in files
+    assert not any('.local' in path.relative_to(tmp_path).parts or 'node_modules' in path.relative_to(tmp_path).parts for path in files)

@@ -103,9 +103,7 @@ class RightsProvenanceAgent:
         self.model_port = model_port
         self.registry = registry or AgentRegistry()
         for ref, schema in ((INPUT_REF, INPUT_SCHEMA), (OUTPUT_REF, OUTPUT_SCHEMA)):
-            previous = self.registry.schemas.setdefault(ref, schema)
-            if previous != schema:
-                raise AgentError("AGENT_SCHEMA_CONFLICT", "rights provenance schema reference already differs")
+            self.registry.register_schema(ref, schema)
         self.runner = runner or AgentRunner(self.registry)
         if self.runner.registry is not self.registry:
             raise AgentError("AGENT_REGISTRY_MISMATCH", "runner and rights provenance agent must share a registry")
@@ -254,18 +252,14 @@ class RightsProvenanceAgent:
                 input_payload=values,
                 output_payload=run.output,
             )
-            response = captured.response
-            self.ledger.record_model_call(
+            self.ledger.record_model_attempts(
                 org_id=tenant,
                 model_config_id=request.model_id,
                 prompt_version=request.prompt_version,
                 request_hash=request.request_hash,
                 input_payload=values,
-                output_payload=run.output,
-                cost_cents=response.cost_cents,
-                latency_ms=response.latency_ms,
-                status="succeeded",
-                attempt_no=1,
+                attempts=run.attempts,
+                successful_output=run.output,
             )
             self.audit.append({
                 "event_type": "agent.rights_provenance.completed",
@@ -282,8 +276,8 @@ class RightsProvenanceAgent:
                 "permission_clue_count": len(run.output["permission_clues"]),
                 "scope_candidate_count": len(run.output["scope_candidates"]),
                 "gap_count": len(run.output["gaps"]),
-                "latency_ms": response.latency_ms,
-                "cost_cents": response.cost_cents,
+                "latency_ms": run.reported_latency_ms,
+                "cost_cents": run.reported_cost_cents,
                 "final_rights_decision": "deferred",
                 "rights_record_written": False,
                 "rights_status_mutated": False,

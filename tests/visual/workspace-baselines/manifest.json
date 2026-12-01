@@ -1,0 +1,214 @@
+{
+  "format_version": 1,
+  "environment": {
+    "system": "Windows",
+    "browser": "145.0.7632.6",
+    "dpr": 1,
+    "fonts": {
+      "family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Microsoft YaHei\", \"PingFang SC\", sans-serif",
+      "latin": 174.78125,
+      "chinese": 112
+    },
+    "locale": "zh-CN",
+    "timezone": "Asia/Shanghai"
+  },
+  "threshold": {
+    "channel_delta": 16,
+    "max_changed_ratio": 0.0005
+  },
+  "capture": "viewport; fixed Date; reduced motion; synthetic services; no masks",
+  "scenes": [
+    {
+      "name": "desktop-overview",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "file": "desktop-overview.png"
+    },
+    {
+      "name": "desktop-content",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "file": "desktop-content.png"
+    },
+    {
+      "name": "desktop-publishing",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "file": "desktop-publishing.png"
+    },
+    {
+      "name": "desktop-accounts",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "file": "desktop-accounts.png"
+    },
+    {
+      "name": "desktop-inbox",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "file": "desktop-inbox.png"
+    },
+    {
+      "name": "desktop-tasks",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "file": "desktop-tasks.png"
+    },
+    {
+      "name": "desktop-settings",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "file": "desktop-settings.png"
+    },
+    {
+      "name": "desktop-editor",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "file": "desktop-editor.png"
+    },
+    {
+      "name": "desktop-generator",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "file": "desktop-generator.png"
+    },
+    {
+      "name": "desktop-conflict",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "file": "desktop-conflict.png"
+    },
+    {
+      "name": "desktop-review",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "file": "desktop-review.png"
+    },
+    {
+      "name": "desktop-load-error",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "file": "desktop-load-error.png"
+    },
+    {
+      "name": "mobile-overview",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "mobile-overview.png"
+    },
+    {
+      "name": "mobile-content",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "mobile-content.png"
+    },
+    {
+      "name": "mobile-publishing",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "mobile-publishing.png"
+    },
+    {
+      "name": "mobile-accounts",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "mobile-accounts.png"
+    },
+    {
+      "name": "mobile-inbox",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "mobile-inbox.png"
+    },
+    {
+      "name": "mobile-tasks",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "mobile-tasks.png"
+    },
+    {
+      "name": "mobile-settings",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "mobile-settings.png"
+    },
+    {
+      "name": "mobile-editor",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "mobile-editor.png"
+    },
+    {
+      "name": "mobile-generator",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "mobile-generator.png"
+    },
+    {
+      "name": "mobile-conflict",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "mobile-conflict.png"
+    },
+    {
+      "name": "mobile-review",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "mobile-review.png"
+    },
+    {
+      "name": "mobile-load-error",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "mobile-load-error.png"
+    }
+  ]
+}

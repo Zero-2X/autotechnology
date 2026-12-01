@@ -9,6 +9,7 @@ import argparse
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 import hashlib
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -82,13 +83,17 @@ def sensitive_category(path: Path) -> str | None:
 
 def iter_files() -> list[Path]:
     files: list[Path] = []
-    for path in ROOT.rglob("*"):
-        if path == OUTPUT or path.is_symlink() or not path.is_file():
-            continue
-        rel = path.relative_to(ROOT)
-        if any(part in SKIP_DIRS for part in rel.parts):
-            continue
-        files.append(path)
+    for directory, children, names in os.walk(ROOT, topdown=True, followlinks=False):
+        base = Path(directory)
+        # Prune before descent: .local may contain large browser profiles,
+        # media caches and vendors that are outside this source inventory.
+        children[:] = [name for name in children if name not in SKIP_DIRS
+                       and not (base / name).is_symlink()
+                       and not getattr(base / name, 'is_junction', lambda: False)()]
+        for name in names:
+            path = base / name
+            if path != OUTPUT and not path.is_symlink() and path.is_file():
+                files.append(path)
     return sorted(files, key=relative)
 
 

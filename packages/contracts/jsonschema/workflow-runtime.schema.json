@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.ai-content-workflow.local/workflow-runtime.schema.json",
+  "title": "Credential-free workflow startup settings",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "service", "workspace_id", "mode", "authentication_required", "web_origin", "development_direct_publish", "comment_automation_enabled", "publish_reconciliation_enabled"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "service": {"const": "ai-content-workflow"},
+    "workspace_id": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "mode": {"enum": ["development", "production"]},
+    "authentication_required": {"type": "boolean"},
+    "web_origin": {"type": "string", "pattern": "^https?://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?$"},
+    "development_direct_publish": {"type": "boolean"},
+    "comment_automation_enabled": {"type": "boolean"},
+    "publish_reconciliation_enabled": {"type": "boolean"},
+    "browser_worker_id": {"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+  },
+  "allOf": [{"if": {"properties": {"mode": {"const": "production"}}}, "then": {"properties": {"development_direct_publish": {"const": false}, "authentication_required": {"const": true}}}}],
+  "$defs": {
+    "browser_job_runtime_mode": {"description": "Optional browser job field; legacy jobs use worker mode. A production job cannot inherit a development worker exemption.", "enum": ["development", "production"]}
+  }
+}

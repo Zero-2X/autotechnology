@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.ai-content-workflow.local/workflow-business-backup.schema.json",
+  "title": "Credential-excluding business exchange version 2",
+  "type": "object", "additionalProperties": false,
+  "required": ["kind", "format_version", "exported_at", "state", "state_sha256", "excluded"],
+  "properties": {
+    "kind": {"const": "workflow-business-export"}, "format_version": {"const": 2},
+    "exported_at": {"type": "string"}, "state_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "excluded": {"const": ["browser_sessions", "console_identities", "service_configuration", "media_files"]},
+    "state": {"type": "object", "additionalProperties": false, "required": ["tasks", "accounts", "contents", "inbox", "settings"],
+      "properties": {"tasks": {"$ref": "#/$defs/rows"}, "accounts": {"$ref": "#/$defs/rows"},
+        "contents": {"$ref": "#/$defs/rows"}, "inbox": {"$ref": "#/$defs/rows"}, "settings": {"type": "object"}}}
+  },
+  "$defs": {
+    "rows": {"type": "array", "items": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string", "minLength": 1}}}},
+    "offline_manifest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "format_version", "created_at", "files", "missing_optional", "excluded"],
+      "properties": {
+        "kind": {"const": "workflow-offline-recovery"}, "format_version": {"const": 1}, "created_at": {"type": "string"},
+        "files": {"type": "array", "minItems": 2, "maxItems": 10000, "items": {"type": "object", "additionalProperties": false,
+          "required": ["path", "bytes", "sha256"], "properties": {"path": {"type": "string"}, "bytes": {"type": "integer", "minimum": 0}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}}},
+        "missing_optional": {"type": "array", "items": {"type": "string"}},
+        "excluded": {"const": ["browser_sessions", "console_identities", "service_configuration", "raw_logs_and_screenshots", "command_queues", "media_files"]}
+      }
+    }
+  }
+}

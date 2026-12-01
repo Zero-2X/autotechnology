@@ -5,6 +5,8 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from adapters.platform_browser.identity import account_directory, check_directory, matches_profile_process
+from adapters.platform_browser.state import update_json, merge_session, runtime_identity, session_runtime
 
 try:
     import psutil
@@ -13,10 +15,16 @@ except ImportError:  # pragma: no cover - optional on minimal installs
 
 
 def session_dir(account_key: str, root: Path | None = None) -> Path:
-    if not account_key or any(ch in account_key for ch in '\\/:*?"<>|'):
-        raise ValueError('invalid account_key')
     base = root or Path(__file__).resolve().parents[2] / '.local' / 'browser-accounts'
-    return base / account_key
+    directory = account_directory(base, '小红书', account_key, legacy_name=account_key if isinstance(account_key, str) and len(account_key) <= 200 else None)
+    check_directory(directory, '小红书', account_key)
+    return directory
+
+
+def claim_session_dir(account_key: str, root: Path | None = None) -> Path:
+    directory = session_dir(account_key, root)
+    check_directory(directory, '小红书', account_key, claim=True)
+    return directory
 
 
 def write_session_status(
@@ -36,37 +44,22 @@ def write_session_status(
     it had never happened.  Keep the small, non-secret publish marker across
     refreshes and let publish code update it explicitly.
     """
-    directory = session_dir(account_key, root)
+    directory = claim_session_dir(account_key, root)
     path = directory / 'session.json'
-    previous: dict[str, Any] = {}
-    if path.exists():
-        try:
-            raw = json.loads(path.read_text(encoding='utf-8'))
-            if isinstance(raw, dict):
-                previous = raw
-        except (OSError, json.JSONDecodeError):
-            previous = {}
     payload = {
         'account_key': account_key,
         'url': url,
         'connected_at': datetime.now(timezone.utc).isoformat(),
-        'publish_performed': (
-            bool(publish_performed)
-            if publish_performed is not None
-            else bool(previous.get('publish_performed', False))
-        ),
+        **runtime_identity(),
     }
-    for key in ('last_publish_job_id', 'last_publish_status', 'last_publish_at'):
-        if key in previous and previous[key] not in (None, ''):
-            payload[key] = previous[key]
+    if publish_performed is not None:
+        payload['publish_performed'] = bool(publish_performed)
     if last_publish_job_id is not None:
         payload['last_publish_job_id'] = str(last_publish_job_id)
     if last_publish_status is not None:
         payload['last_publish_status'] = str(last_publish_status)
         payload['last_publish_at'] = payload['connected_at']
-    directory.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding='utf-8')
-    return payload
+    return update_json(path, lambda previous: merge_session({'publish_performed': False, **previous}, payload))
 
 
 def read_session_status(account_key: str, root: Path | None = None) -> dict[str, Any]:
@@ -76,27 +69,27 @@ def read_session_status(account_key: str, root: Path | None = None) -> dict[str,
     payload = json.loads(path.read_text(encoding='utf-8'))
     url = str(payload.get('url', ''))
     status = 'login_required' if '/login' in url else 'connected'
-    return {'status': status, **payload}
+    return session_runtime({**payload, 'status': status})
 
 
 def _browser_process_running(account_key: str, root: Path) -> bool:
     """Detect the dedicated Chromium process without reading cookies or tokens."""
     if psutil is None:
         return False
-    marker = str(session_dir(account_key, root)).lower().replace('/', '\\')
+    profile = session_dir(account_key, root)
     try:
         for process in psutil.process_iter(['name']):
             try:
                 name = str(process.info.get('name') or '').lower()
                 if 'chrome' not in name:
                     continue
-                command = ' '.join(process.cmdline()).lower().replace('/', '\\')
+                command = process.cmdline()
             except (OSError, psutil.Error):
                 # Windows commonly denies command-line inspection for unrelated
                 # protected processes. Keep checking instead of returning a false
                 # "browser closed" result for the account we are looking for.
                 continue
-            if 'chrome' in name and '--type=' not in command and f'--user-data-dir={marker}' in command:
+            if matches_profile_process(command, profile):
                 return True
     except (OSError, psutil.Error):
         return False

@@ -11,12 +11,23 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
+import os
 import json
 import re
 from pathlib import Path
 from threading import RLock
 from typing import Any, Mapping
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from packages.local_state.json_records import update_json
+from packages.local_state.ports import JsonRecordWriter
+from .account_health import clean_health, BLOCKED_HEALTH
+from .browser_scheduler import clean_scheduling
+
+
+def has_publish_quality_exception(account_id, content_id):
+    account = os.getenv('WORKFLOW_QUEUE_ACCOUNT_ID', '').strip()
+    draft_ids = os.getenv('WORKFLOW_QUEUE_SKIP_QUALITY_IDS', '').split(',')
+    return bool(account and account_id == account and content_id and content_id in draft_ids)
 
 
 class OperationsPolicyError(ValueError):
@@ -32,6 +43,8 @@ def default_policy() -> dict[str, Any]:
 
     return {
         "schema_version": 1,
+        "revision": 0,
+        "safety_events": [],
         "emergency_stop": False,
         "emergency_stop_reason": "",
         "timezone": "Asia/Shanghai",
@@ -39,6 +52,7 @@ def default_policy() -> dict[str, Any]:
         "allow_browser_submit": False,
         "allow_browser_reply": False,
         "accounts": {},
+        "browser_scheduling": clean_scheduling(),
         "updated_at": None,
     }
 
@@ -53,7 +67,12 @@ def _clean_policy(value: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(value, Mapping):
         raise OperationsPolicyError("INVALID_POLICY", "policy must be an object")
     base = default_policy()
-    if "schema_version" in value and value["schema_version"] != 1:
+    revision=value.get('revision',0)
+    if type(revision) is not int or revision<0:
+        raise OperationsPolicyError('INVALID_POLICY','revision must be a non-negative integer')
+    if not isinstance(value.get('safety_events',[]),list) or any(not isinstance(event,dict) for event in value.get('safety_events',[])):
+        raise OperationsPolicyError('INVALID_POLICY','safety_events must be an array')
+    if "schema_version" in value and (type(value['schema_version']) is not int or value["schema_version"] != 1):
         raise OperationsPolicyError("UNSUPPORTED_POLICY_VERSION", "only policy schema version 1 is supported")
     stop = value.get("emergency_stop", base["emergency_stop"])
     if type(stop) is not bool:
@@ -149,8 +168,18 @@ def _clean_policy(value: Mapping[str, Any]) -> dict[str, Any]:
             "backup": backup.strip(),
             "limits": {"daily_publish": daily, "weekly_publish": weekly},
         }
+        try:
+            accounts[account_key.strip()]['health']=clean_health(raw.get('health'))
+        except ValueError as exc:
+            raise OperationsPolicyError('INVALID_ACCOUNT_POLICY',str(exc)) from exc
+    try:
+        scheduling = clean_scheduling(value.get('browser_scheduling'))
+    except ValueError as exc:
+        raise OperationsPolicyError('INVALID_BROWSER_SCHEDULING',str(exc)) from exc
     result = {
         "schema_version": 1,
+        "revision": revision,
+        "safety_events": deepcopy(value.get('safety_events',[]))[-200:],
         "emergency_stop": stop,
         "emergency_stop_reason": reason.strip(),
         "timezone": timezone_name.strip(),
@@ -158,6 +187,7 @@ def _clean_policy(value: Mapping[str, Any]) -> dict[str, Any]:
         "allow_browser_submit": allow_browser_submit,
         "allow_browser_reply": allow_browser_reply,
         "accounts": accounts,
+        "browser_scheduling": scheduling,
         "manual_only_platforms": list(dict.fromkeys(manual_platforms)),
         "automation_controls": {'publish_windows': windows, 'min_publish_interval_seconds': interval,
                                 'continuous_publish_enabled': continuous, 'review_mode': review_mode,
@@ -186,8 +216,9 @@ def _parse_timestamp(value: Any) -> datetime | None:
 class OperationsPolicyStore:
     """Persist and evaluate the local policy without external dependencies."""
 
-    def __init__(self, path: str | Path) -> None:
+    def __init__(self, path: str | Path, *, write_json: JsonRecordWriter = update_json) -> None:
         self.path = Path(path)
+        self._write_json = write_json
         self._lock = RLock()
         self._policy: dict[str, Any] | None = None
         self._mtime_ns: int | None = None
@@ -202,42 +233,131 @@ class OperationsPolicyStore:
                     loaded = json.loads(self.path.read_text(encoding="utf-8"))
                 except (OSError, json.JSONDecodeError) as exc:
                     raise OperationsPolicyError("POLICY_READ_FAILED", str(exc)) from exc
+                if not isinstance(loaded,Mapping) or loaded.get('schema_version')!=1:
+                    raise OperationsPolicyError('POLICY_READ_FAILED','运营规则文件缺少有效版本，自动动作已停止')
                 self._policy = _clean_policy(loaded)
             else:
-                self._policy = default_policy()
+                if self._mtime_ns is not None:
+                    raise OperationsPolicyError('POLICY_READ_FAILED','运营规则文件已丢失，自动动作已停止')
+                self._policy = _clean_policy(default_policy())
             self._mtime_ns = mtime_ns
             return deepcopy(self._policy)
 
-    def replace(self, value: Mapping[str, Any]) -> dict[str, Any]:
-        policy = _clean_policy(value)
-        policy["updated_at"] = datetime.now(timezone.utc).isoformat()
+    def _change(self, transform, *, expected_revision=None):
+        def apply(raw):
+            if self.path.exists() and raw.get('schema_version')!=1:
+                raise OperationsPolicyError('POLICY_READ_FAILED','运营规则文件缺少有效版本，不能自动重建')
+            current = _clean_policy(raw) if raw else _clean_policy(default_policy())
+            if expected_revision is not None and current['revision'] != expected_revision:
+                raise OperationsPolicyError('POLICY_CONFLICT','运营规则已变化，请刷新后再操作')
+            if not self.path.exists() and self._mtime_ns is not None:
+                raise OperationsPolicyError('POLICY_READ_FAILED','运营规则文件已丢失，自动动作已停止')
+            updated = transform(deepcopy(current))
+            if updated == current:
+                return current
+            policy = _clean_policy(updated)
+            policy['revision'] = current['revision'] + 1
+            policy['updated_at'] = datetime.now(timezone.utc).isoformat()
+            return policy
         with self._lock:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = self.path.with_suffix(self.path.suffix + ".tmp")
             try:
-                temporary.write_text(json.dumps(policy, ensure_ascii=False, indent=2), encoding="utf-8")
-                temporary.replace(self.path)
-            except OSError as exc:
-                raise OperationsPolicyError("POLICY_WRITE_FAILED", str(exc)) from exc
+                policy = self._write_json(self.path, apply)
+            except OperationsPolicyError:
+                raise
+            except (OSError, ValueError) as exc:
+                raise OperationsPolicyError('POLICY_WRITE_FAILED','运营规则未能安全保存') from exc
             self._policy = deepcopy(policy)
             self._mtime_ns = self.path.stat().st_mtime_ns
             return deepcopy(policy)
 
-    def update_stop(self, *, paused: bool, reason: str = "") -> dict[str, Any]:
-        if type(paused) is not bool:
-            raise OperationsPolicyError("INVALID_POLICY", "paused must be a boolean")
-        current = self.get()
-        current["emergency_stop"] = paused
-        current["emergency_stop_reason"] = str(reason or "").strip()
-        return self.replace(current)
+    @staticmethod
+    def _event(current, action, *, account=None, reason='', actor_id=None, source='operator'):
+        current.setdefault('safety_events',[]).append({'action':action,'account_id':account,'reason':reason,
+            'actor_id':actor_id,'source':source,'at':datetime.now(timezone.utc).isoformat()})
+        current['safety_events'] = current['safety_events'][-200:]
+
+    def replace(self, value: Mapping[str, Any], *, actor_id=None) -> dict[str, Any]:
+        proposed = _clean_policy(value)
+        supplied = value.get('revision')
+        def change(current):
+            if self.path.exists() and supplied is None:
+                raise OperationsPolicyError('POLICY_CONFLICT','保存整份规则需要当前 revision，请刷新后再操作')
+            for account, settings in current['accounts'].items():
+                health = settings.get('health',clean_health())
+                candidate = proposed['accounts'].get(account)
+                if health['status'] in BLOCKED_HEALTH and candidate is None:
+                    raise OperationsPolicyError('ACCOUNT_RECOVERY_REQUIRED','不能通过删除规则清除账号异常，请使用账号恢复入口')
+                if candidate is not None and candidate['health'] != health:
+                    raise OperationsPolicyError('ACCOUNT_RECOVERY_REQUIRED','账号观察状态由独立暂停和恢复入口管理')
+            for account, settings in proposed['accounts'].items():
+                if account not in current['accounts'] and settings['health'] != clean_health():
+                    raise OperationsPolicyError('ACCOUNT_RECOVERY_REQUIRED','不能在普通设置中伪造账号观察状态')
+            proposed['safety_events'] = deepcopy(current['safety_events'])
+            action=('stop.activate' if proposed['emergency_stop'] else 'stop.release') if proposed['emergency_stop']!=current['emergency_stop'] else 'policy.replace'
+            self._event(proposed,action,actor_id=actor_id,reason=proposed['emergency_stop_reason'] if action!='policy.replace' else '')
+            return proposed
+        return self._change(change,expected_revision=supplied)
+
+    def update_stop(self, *, paused: bool, reason: str = '', actor_id=None, expected_revision=None) -> dict[str, Any]:
+        if type(paused) is not bool or not isinstance(reason,str) or len(reason)>512:
+            raise OperationsPolicyError('INVALID_POLICY','停止状态和原因无效')
+        def change(current):
+            current['emergency_stop'] = paused
+            current['emergency_stop_reason'] = reason.strip()
+            self._event(current,'stop.activate' if paused else 'stop.release',reason=reason.strip(),actor_id=actor_id)
+            return current
+        return self._change(change,expected_revision=expected_revision)
+
+    def observe_health(self, account_key, status, *, reason='', source='browser', actor_id=None, expected_revision=None):
+        if not isinstance(account_key,str) or not account_key.strip() or len(account_key)>200:
+            raise OperationsPolicyError('INVALID_ACCOUNT_POLICY','账号标识无效')
+        try:
+            health = clean_health({'status':status,'source':source,'reason':reason,'actor_id':actor_id,'observed_at':datetime.now(timezone.utc).isoformat()})
+        except ValueError as exc:
+            raise OperationsPolicyError('INVALID_ACCOUNT_POLICY',str(exc)) from exc
+        def change(current):
+            if source=='browser' and not self.path.exists():
+                raise OperationsPolicyError('POLICY_READ_FAILED','运营规则文件缺失，不能用浏览器观察重建配置')
+            account=current['accounts'].setdefault(account_key,{'enabled':True,'owner':'','backup':'','limits':deepcopy(current['default_limits']),'health':clean_health()})
+            old=account['health']
+            if source=='browser' and old['status'] in {'restricted','paused'} and status!='restricted':
+                return current
+            if old['status']==status and old['source']==source and old['reason']==health['reason']:
+                return current
+            account['health']=health
+            if status in {'restricted','paused'}:
+                account['enabled']=False
+                reply=(current.get('reply_controls') or {}).get('accounts',{}).get(account_key)
+                if reply is not None: reply['enabled']=False
+            self._event(current,'account.observe' if source=='browser' else 'account.pause',account=account_key,reason=reason.strip(),actor_id=actor_id,source=source)
+            return current
+        return self._change(change,expected_revision=expected_revision)
+
+    def resume_account(self, account_key, *, reason, actor_id=None, expected_revision=None):
+        if not isinstance(reason,str) or not 5<=len(reason.strip())<=512:
+            raise OperationsPolicyError('INVALID_ACCOUNT_POLICY','请填写 5–512 字的账号恢复依据')
+        def change(current):
+            account=current['accounts'].get(account_key)
+            if account is None:
+                raise OperationsPolicyError('INVALID_ACCOUNT_POLICY','找不到该账号的运营状态')
+            account['enabled']=True
+            account['health']=clean_health({'status':'unknown','source':'operator','reason':reason.strip(),
+                'actor_id':actor_id,'observed_at':datetime.now(timezone.utc).isoformat()})
+            reply=(current.get('reply_controls') or {}).get('accounts',{}).get(account_key)
+            if reply is not None:
+                reply['enabled']=False
+            self._event(current,'account.resume',account=account_key,reason=reason.strip(),actor_id=actor_id)
+            return current
+        return self._change(change,expected_revision=expected_revision)
 
     def guard(
         self, *, action: str, account_key: str | None = None,
         state: Mapping[str, Any] | None = None, now: datetime | None = None,
         development_direct_publish: bool = False,
         content_id: str | None = None,
+        minimum_revision: int = 0,
     ) -> dict[str, Any]:
-        if action not in {"prepare_publish", "publish", "publish_api", "reply"}:
+        if action not in {"prepare_publish", "publish", "publish_api", "reply", "scan"}:
             raise OperationsPolicyError("INVALID_POLICY_ACTION", "unsupported operations guard action")
         policy = self.get()
         account = str(account_key or "").strip()
@@ -245,14 +365,19 @@ class OperationsPolicyStore:
         limits = account_policy.get("limits", policy["default_limits"])
         enabled = account_policy.get("enabled", True)
         reasons: list[str] = []
-        if policy["emergency_stop"] and action in {"prepare_publish", "publish", "publish_api", "reply"}:
+        if policy['revision'] < minimum_revision:
+            reasons.append('运营规则缺失或版本已回退，请先恢复规则')
+        health = account_policy.get('health',clean_health())
+        if health['status'] in BLOCKED_HEALTH:
+            reasons.append(health['reason'] or '该账号需要先处理登录、验证或暂停状态')
+        if policy["emergency_stop"]:
             reasons.append(policy["emergency_stop_reason"] or "运营人员已启用紧急停止")
         if action == "publish" and not policy["allow_browser_submit"] and not development_direct_publish:
             reasons.append("网页自动点击发布未启用")
         if action == "reply" and not policy["allow_browser_reply"]:
             reasons.append("网页自动回复未启用")
-        if action == 'reply' and 'reply_controls' in policy:
-            config = policy['reply_controls']['accounts'].get(account, {})
+        if action == 'reply':
+            config = (policy.get('reply_controls') or {}).get('accounts', {}).get(account, {})
             if not config.get('enabled'):
                 reasons.append('该账号未开启自动评论回复')
             if content_id and content_id not in config.get('content_ids', []):
@@ -285,10 +410,8 @@ class OperationsPolicyStore:
                 for item in raw_accounts:
                     if not isinstance(item, Mapping):
                         continue
-                    if content_id and str(item.get('id')) == content_id and item.get('status') != 'published':
-                        continue
                     if account and str(item.get("id", "")).strip() == account:
-                        if action in {'prepare_publish', 'publish', 'reply'} and item.get('platform') in policy.get('manual_only_platforms', []):
+                        if action in {'prepare_publish', 'publish', 'reply', 'scan'} and item.get('platform') in policy.get('manual_only_platforms', []):
                             reasons.append(f"{item['platform']} 当前仅允许人工操作，已关闭浏览器自动发布和自动回复")
                         for field in ("name", "handle"):
                             value = str(item.get(field, "")).strip()
@@ -299,6 +422,10 @@ class OperationsPolicyStore:
                 for item in raw_contents:
                     if not isinstance(item, Mapping):
                         continue
+                    if str(item.get('id')) == content_id and item.get('status') != 'published' and not item.get('publishedAt'):
+                        own_deliveries = [row for row in (item.get('deliveries') or {}).values() if isinstance(row,Mapping) and str(row.get('accountId')) == account]
+                        if not any(row.get('status') in {'submitted','outcome_unknown','verified','verification_required'} for row in own_deliveries):
+                            continue
                     deliveries = item.get('deliveries') if isinstance(item.get('deliveries'), Mapping) else {}
                     account_deliveries = [row for row in deliveries.values() if isinstance(row, Mapping) and str(row.get('accountId')) == account and row.get('status') in {'dispatching','verification_required','submitted','outcome_unknown','verified'}]
                     if account_deliveries:
@@ -346,7 +473,7 @@ class OperationsPolicyStore:
             latest = max((stamp for item in records if (stamp := _parse_timestamp(item.get('publishedAt'))) is not None), default=None)
             if interval and latest and (current - latest).total_seconds() < interval:
                 reasons.append('距离该账号上次提交尚未达到最小发布间隔')
-            if controls.get('quality_required') and content_id:
+            if controls.get('quality_required') and content_id and not has_publish_quality_exception(account, content_id):
                 rows = state.get('contents', []) if isinstance(state, Mapping) else []
                 draft = next((row for row in rows if isinstance(row, Mapping) and str(row.get('id')) == content_id), {})
                 quality = draft.get('quality') or {}
@@ -380,6 +507,8 @@ class OperationsPolicyStore:
             "counts": {"today": day_count, "this_week": week_count},
             "limits": deepcopy(limits),
             "account_enabled": enabled,
+            "account_health": deepcopy(health),
+            "revision": policy['revision'],
         }
 
 

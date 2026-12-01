@@ -1,11 +1,44 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+from threading import Event
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+import pytest
 
+import apps.api.main as api
 from apps.api.main import create_app
 from modules.provenance import SourceService
+from packages.local_state.media_coordination import media_reference_guard
+
+
+def test_first_workspace_knowledge_write_waits_without_blocking_health(tmp_path, monkeypatch):
+    local = tmp_path / '.local'
+    monkeypatch.setattr(api, 'PROJECT_ROOT', tmp_path)
+    monkeypatch.setattr(api, 'CONSOLE_STATE_PATH', local / 'workflow-state.json')
+    monkeypatch.setenv('WORKFLOW_MODE', 'development')
+    monkeypatch.setenv('WORKFLOW_AUTH_REQUIRED', '0')
+    monkeypatch.setenv('COMMENT_AUTOMATION_ENABLED', '0')
+    monkeypatch.setenv('PUBLISH_RECONCILIATION_ENABLED', '0')
+    entered = Event()
+    create_library = api.create_source_library
+
+    def open_library(path):
+        entered.set()
+        return create_library(path)
+
+    monkeypatch.setattr(api, 'create_source_library', open_library)
+    headers = {'X-Org-Id': str(uuid4()), 'X-Actor-Id': str(uuid4()), 'Idempotency-Key': 'first-entity'}
+    with TestClient(create_app()) as client, ThreadPoolExecutor(max_workers=2) as pool:
+        with media_reference_guard(local):
+            write = pool.submit(client.post, '/v1/entities', headers=headers, json={'canonical_name': 'Fixture subject'})
+            assert entered.wait(5)
+            with pytest.raises(FutureTimeout):
+                write.result(timeout=.3)
+            assert not (local / 'source-library.sqlite3').exists()
+            assert pool.submit(client.get, '/health/live').result(timeout=5).status_code == 200
+        assert write.result(timeout=10).status_code == 201
 
 
 def test_knowledge_api_runs_tenant_scoped_entity_claim_evidence_flow(tmp_path) -> None:
