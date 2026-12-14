@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 import json
 from typing import Any
+from uuid import UUID
 
 from .errors import HotspotError
 
@@ -48,7 +49,6 @@ def optional_text(value: object, name: str, limit: int = 512) -> str | None:
 
 
 def uuid_text(value: object, name: str) -> str:
-    from uuid import UUID
     try:
         return str(UUID(str(value)))
     except (TypeError, ValueError) as exc:
@@ -56,14 +56,16 @@ def uuid_text(value: object, name: str) -> str:
 
 
 def category(value: object) -> str:
-    if value not in CATEGORIES:
+    if not isinstance(value, str) or value not in CATEGORIES:
         raise HotspotError("INVALID_CATEGORY", f"category must be one of {sorted(CATEGORIES)}")
-    return str(value)
+    return value
 
 
 def timestamp(value: object, name: str, *, optional: bool = False) -> str | None:
-    if value is None and optional:
-        return None
+    if value is None or (isinstance(value, str) and not value.strip()):
+        if optional:
+            return None
+        raise HotspotError("INVALID_TIMESTAMP", f"{name} must be a UTC timestamp")
     if not isinstance(value, str):
         raise HotspotError("INVALID_TIMESTAMP", f"{name} must be a UTC timestamp")
     try:

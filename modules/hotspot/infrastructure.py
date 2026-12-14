@@ -29,7 +29,7 @@ def initialize(connection) -> None:
         "id TEXT PRIMARY KEY, org_id TEXT NOT NULL, hotspot_id TEXT NOT NULL, "
         "source_url TEXT NOT NULL, quote_verified INTEGER NOT NULL, "
         "payload TEXT NOT NULL, captured_at TEXT NOT NULL, "
-        "UNIQUE(org_id, id), "
+        "UNIQUE(org_id, id), CHECK(quote_verified IN (0, 1)), "
         "FOREIGN KEY(org_id, hotspot_id) REFERENCES hotspot_candidates(org_id, id))"
     )
     connection.execute(
@@ -40,7 +40,7 @@ def initialize(connection) -> None:
         "CREATE TABLE IF NOT EXISTS hotspot_panels ("
         "id TEXT PRIMARY KEY, org_id TEXT NOT NULL, hotspot_id TEXT NOT NULL, "
         "snapshot_hash TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL, "
-        "UNIQUE(org_id, id), "
+        "UNIQUE(org_id, id), CHECK(length(snapshot_hash) = 64), "
         "FOREIGN KEY(org_id, hotspot_id) REFERENCES hotspot_candidates(org_id, id))"
     )
     connection.execute(
@@ -53,6 +53,7 @@ def initialize(connection) -> None:
         "kind TEXT NOT NULL, deliverable_ref TEXT, "
         "scoring_version TEXT NOT NULL, snapshot_hash TEXT NOT NULL, "
         "payload TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(org_id, id), "
+        "CHECK(length(snapshot_hash) = 64), "
         "FOREIGN KEY(org_id, hotspot_id) REFERENCES hotspot_candidates(org_id, id))"
     )
     connection.execute(
@@ -61,9 +62,9 @@ def initialize(connection) -> None:
     )
     connection.execute(
         "CREATE TABLE IF NOT EXISTS hotspot_drafts ("
-        "id TEXT PRIMARY KEY, org_id TEXT NOT NULL, hotspot_id TEXT NOT NULL, "
+        "id TEXT NOT NULL, org_id TEXT NOT NULL, hotspot_id TEXT NOT NULL, "
         "payload TEXT NOT NULL, created_at TEXT NOT NULL, "
-        "UNIQUE(org_id, id), "
+        "PRIMARY KEY(org_id, id), "
         "FOREIGN KEY(org_id, hotspot_id) REFERENCES hotspot_candidates(org_id, id))"
     )
     connection.execute(
@@ -74,17 +75,14 @@ def initialize(connection) -> None:
         "CREATE TABLE IF NOT EXISTS hotspot_commands ("
         "org_id TEXT NOT NULL, idempotency_key TEXT NOT NULL, payload_hash TEXT NOT NULL, "
         "actor_id TEXT NOT NULL, trace_id TEXT NOT NULL, response TEXT NOT NULL, "
-        "PRIMARY KEY(org_id, idempotency_key))"
+        "PRIMARY KEY(org_id, idempotency_key), CHECK(length(payload_hash) = 64))"
     )
     connection.execute(
         "CREATE TABLE IF NOT EXISTS hotspot_events ("
         "event_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, hotspot_id TEXT NOT NULL, "
         "event_type TEXT NOT NULL, sequence INTEGER NOT NULL, envelope TEXT NOT NULL, "
-        "UNIQUE(org_id, hotspot_id, sequence))"
-    )
-    connection.execute(
-        "CREATE INDEX IF NOT EXISTS ix_hotspot_events_hotspot "
-        "ON hotspot_events(org_id, hotspot_id, sequence)"
+        "UNIQUE(org_id, hotspot_id, sequence), "
+        "FOREIGN KEY(org_id, hotspot_id) REFERENCES hotspot_candidates(org_id, id))"
     )
     for table in ("hotspot_events", "hotspot_commands"):
         for action in ("UPDATE", "DELETE"):
@@ -92,4 +90,15 @@ def initialize(connection) -> None:
                 f"CREATE TRIGGER IF NOT EXISTS {table}_no_{action.lower()} BEFORE {action} ON {table} "
                 f"BEGIN SELECT RAISE(ABORT, '{table} is append-only'); END"
             )
+    connection.execute(
+        "CREATE TRIGGER IF NOT EXISTS hotspot_events_no_replace BEFORE INSERT ON hotspot_events "
+        "WHEN EXISTS (SELECT 1 FROM hotspot_events WHERE event_id = NEW.event_id) "
+        "BEGIN SELECT RAISE(ABORT, 'hotspot_events is append-only'); END"
+    )
+    connection.execute(
+        "CREATE TRIGGER IF NOT EXISTS hotspot_commands_no_replace BEFORE INSERT ON hotspot_commands "
+        "WHEN EXISTS (SELECT 1 FROM hotspot_commands "
+        "WHERE org_id = NEW.org_id AND idempotency_key = NEW.idempotency_key) "
+        "BEGIN SELECT RAISE(ABORT, 'hotspot_commands is append-only'); END"
+    )
     connection.commit()
