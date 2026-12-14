@@ -52,6 +52,9 @@ def require_route(user: Mapping, method: str, path: str) -> None:
         permission = 'publish:execute'
     elif re.fullmatch(r'/internal/operations/browser-scheduling/[^/]+:release', path):
         permission = 'publish:execute'
+    elif path == '/internal/hotspots:run' or re.fullmatch(r'/internal/hotspots/[^/]+:(?:reject|publish)', path):
+        # Editors own the hotspot desk; `publish:execute` is owner/operator only.
+        permission = 'resource:write'
     elif re.fullmatch(r'/internal/content/impact-tracking/cases(?:/[^/:]+:(?:scan|link)|/[^/]+/items/[^/]+:resolve)?', path):
         permission = 'approval:review'
     elif re.fullmatch(r'/internal/content/owned-site/[^/]+/(?:approve|withdraw)', path):

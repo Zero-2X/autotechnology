@@ -18,7 +18,7 @@ from pathlib import Path
 import subprocess
 import time
 import threading
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Header, HTTPException, Request, Response
@@ -146,6 +146,9 @@ from modules.iam.domain.console_permissions import authorize_snapshot, ConsolePe
 from apps.api.console_auth import COOKIE as CONSOLE_SESSION_COOKIE, install_console_auth
 from apps.api.collaboration import install_collaboration
 from apps.api.expansion import install_expansion
+from apps.api.hotspot_routes import install_hotspot_routes
+from modules.hotspot import HotspotError, HotspotPipeline
+from packages.source_fetch.public_fetch import fetch_public_snapshot
 
 
 SERVICE_NAME = "api"
@@ -502,6 +505,8 @@ def create_app(
     console_auth_store: ConsoleAuthStore | None = None,
     experiment_runner: Any | None = None,
     editorial_series_service: EditorialSeriesService | None = None,
+    hotspot_pipeline: HotspotPipeline | None = None,
+    hotspot_launch: Callable[..., dict[str, Any]] | None = None,
 ) -> FastAPI:
     runtime_config = runtime_settings(PROJECT_ROOT)
     health_checks = health_registry or default_health_registry()
@@ -515,6 +520,7 @@ def create_app(
     owns_topic_opportunity_service = topic_opportunity_service is None
     owns_source_library = topic_pool_service is None and topic_grounding_service is None
     owns_terminology_service = terminology_service is None
+    owns_hotspot_pipeline = hotspot_pipeline is None
     supplied_topic_brief_service = topic_brief_service is not None
     enable_topic_grounding_gate = not supplied_topic_brief_service or runtime_config['authentication_required'] or topic_grounding_service is not None
 
@@ -572,6 +578,8 @@ def create_app(
                 app.state.content_source_library.close()
             if owns_terminology_service and app.state._terminology_connection is not None:
                 app.state._terminology_connection.close()
+            if owns_hotspot_pipeline and getattr(app.state, 'hotspot_pipeline', None) is not None:
+                app.state.hotspot_pipeline.close()
 
     app = FastAPI(
         title="AI Content Workflow API",
@@ -617,6 +625,74 @@ def create_app(
     app.state.topic_evaluation_service = topic_evaluation_service
     app.state.topic_grounding_service = topic_grounding_service
     app.state._topic_grounding_gate_enabled = enable_topic_grounding_gate
+
+    if hotspot_pipeline is None:
+        hotspot_db_path = CONSOLE_STATE_PATH.with_name('hotspot-desk.sqlite3') if runtime_config['authentication_required'] else ':memory:'
+        if hotspot_db_path != ':memory:':
+            Path(hotspot_db_path).parent.mkdir(parents=True, exist_ok=True)
+
+        def _hotspot_search(*, query, prompt_messages, response_schema):
+            return generate_structured(messages=list(prompt_messages),
+                                       schema=dict(response_schema), purpose='hotspot_search')
+
+        def _hotspot_quotes(*, prompt_messages, response_schema):
+            return generate_structured(messages=list(prompt_messages),
+                                       schema=dict(response_schema), purpose='hotspot_quotes')
+
+        def _hotspot_panel(*, seat, prompt_messages, response_schema):
+            return generate_structured(messages=list(prompt_messages),
+                                       schema=dict(response_schema), purpose='hotspot_panel')
+
+        def _hotspot_judge(*, judge, prompt_messages, response_schema):
+            return generate_structured(messages=list(prompt_messages),
+                                       schema=dict(response_schema), purpose='hotspot_score')
+
+        def _hotspot_draft(*, hotspot, panel, evidence, platforms):
+            from modules.content_studio.service import build_content_studio
+            quotes_block = "\n".join(
+                f"{row['speaker']}（{row.get('speaker_role') or row.get('speaker_org') or '专家'}）："
+                f"{row['claim_quote']}（{row['source_url']}）"
+                for row in evidence
+            )
+            command = {
+                'topic': hotspot['title'],
+                'audience': 'AI 工程师与产品团队',
+                'language': 'zh-CN',
+                'platforms': list(platforms),
+                'source_text': f"{hotspot['summary']}\n\n专家观点：\n{quotes_block}",
+                'rights_basis': 'public_reference',
+                'source_url': (hotspot['sources'][0]['url'] if hotspot.get('sources') else None),
+                'editorial_angle': f"编辑部圆桌结论：{panel['consensus']}",
+            }
+            try:
+                studio = build_content_studio(command)
+            except Exception as exc:
+                raise HotspotError("DRAFT_PORT_FAILED", str(exc)) from exc
+            # The studio names its result `project_id`; the hotspot draft
+            # contract needs a stable `draft_id` (unique per studio build).
+            return {**studio, 'draft_id': studio['project_id']}
+
+        hotspot_pipeline = HotspotPipeline(
+            hotspot_db_path,
+            fetcher=fetch_public_snapshot,
+            search=_hotspot_search,
+            quote_finder=_hotspot_quotes,
+            panel_model=_hotspot_panel,
+            judge_model=_hotspot_judge,
+            draft=_hotspot_draft,
+            seats=(
+                {'seat_id': 'critic', 'model': 'gpt-6.2-sol', 'persona': '风控挑刺'},
+                {'seat_id': 'architect', 'model': 'claude-opus-5.5', 'persona': '架构审校'},
+                {'seat_id': 'contrarian', 'model': 'gemini-4-carbon', 'persona': '独立反驳'},
+                {'seat_id': 'decider', 'model': 'gemini-4-neon', 'persona': '唯一拍板'},
+            ),
+            judges=(
+                {'judge_id': 'j1', 'model': 'gpt-6.2-sol'},
+                {'judge_id': 'j2', 'model': 'claude-opus-5.5'},
+                {'judge_id': 'j3', 'model': 'gemini-4-carbon'},
+            ),
+        )
+    app.state.hotspot_pipeline = hotspot_pipeline
     app.state._knowledge_service_injected = knowledge_service is not None
     app.state._knowledge_core_service_injected = knowledge_core_service is not None
     app.state._provenance_service_injected = provenance_service is not None
@@ -6108,6 +6184,28 @@ def create_app(
         except TaskReplayError as exc:
             raise replay_error(exc) from exc
         return success_response(decision.as_contract())
+
+    def _default_hotspot_launch(platform: str, account_key: str, content: dict[str, Any]) -> dict[str, Any]:
+        # Never auto-publish: the operator finishes on the official page.
+        if platform == '小红书':
+            return launch_operator_session(
+                account_key, target='publish', content=content,
+                auto_publish=False, root=PROJECT_ROOT,
+            )
+        return launch_platform_session(
+            platform, account_key, target='publish', content=content,
+            auto_publish=False, root=PROJECT_ROOT,
+            resolve_registered_video=lambda path, video: media_workspace().resolve_registered_video(path, video),
+        )
+
+    install_hotspot_routes(
+        app, pipeline=app.state.hotspot_pipeline,
+        launch=hotspot_launch or _default_hotspot_launch,
+        desk_dir=PROJECT_ROOT / 'apps' / 'hotspot-desk' / 'dist',
+        tenant_context=get_tenant_context, header_uuid=header_uuid,
+        require_idempotency_key=require_idempotency_key,
+        success_response=success_response,
+    )
 
     return app
 

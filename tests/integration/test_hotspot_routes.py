@@ -1,0 +1,184 @@
+import json
+import shutil
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from apps.api.main import create_app
+from modules.hotspot.pipeline import HotspotPipeline
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DIST = REPO_ROOT / "apps" / "hotspot-desk" / "dist"
+ORG = "00000000-0000-4000-8000-0000000000a1"
+ACTOR = "00000000-0000-4000-8000-0000000000a2"
+LAUNCH_CALLS = []
+
+
+def build_pipeline(tmp_path):
+    class Fetcher:
+        def __call__(self, url):
+            text = ("Model X 推理提升 30%" if url.endswith("/a")
+                    else "首席科学家说：这是范式转变。")
+            return {"url": url, "host": "f", "title": "t", "excerpt": text,
+                    "content_hash": "f" * 64, "content_type": "text/html", "http_status": 200}
+
+    def search(*, query, prompt_messages, response_schema):
+        return {"candidates": [{"title": "Model X 发布", "summary": "Model X 推理提升 30%",
+                                "category": "new_model", "sources": [{"url": "https://f.test/a"}]}]}
+
+    def quotes(*, prompt_messages, response_schema):
+        return {"quotes": [{"speaker": "Alice", "claim_quote": "这是范式转变",
+                            "source_url": "https://f.test/q", "source_type": "interview"}]}
+
+    dims = {"novelty": 70, "impact": 65, "verifiability": 80, "timing_window": 60}
+
+    def panel(*, seat, prompt_messages, response_schema):
+        return {"verdict": "pass", "dimensions": dims, "rationale": "ok", "dissent": "",
+                "consensus": "值得写，标注未复现"}
+
+    def judge(*, judge, prompt_messages, response_schema):
+        kind = json.loads(prompt_messages[-1]["content"])["kind"]
+        if kind == "hotspot":
+            return {"novelty": 72, "impact": 66, "verifiability": 78, "timing_window": 62}
+        return {"accuracy": 70, "depth": 60, "readability": 75,
+                "expert_citation_density": 55, "hook_strength": 65}
+
+    def draft(*, hotspot, panel, evidence, platforms):
+        return {"draft_id": "draft-x1", "platforms": list(platforms),
+                "variants": [{"platform": platform, "title": "标题", "body": "足够长的正文内容"}
+                             for platform in platforms]}
+
+    return HotspotPipeline(
+        str(tmp_path / "hotspot.sqlite3"), fetcher=Fetcher(), search=search,
+        quote_finder=quotes, panel_model=panel, judge_model=judge, draft=draft,
+        seats=[
+            {"seat_id": "critic", "model": "m1", "persona": "a"},
+            {"seat_id": "architect", "model": "m2", "persona": "b"},
+            {"seat_id": "contrarian", "model": "m3", "persona": "c"},
+            {"seat_id": "decider", "model": "m4", "persona": "d"},
+        ],
+        judges=[{"judge_id": "j1", "model": "m1"},
+                {"judge_id": "j2", "model": "m2"},
+                {"judge_id": "j3", "model": "m3"}],
+    )
+
+
+def fake_launch(platform, account_key, content, **options):
+    LAUNCH_CALLS.append({"platform": platform, "account_key": account_key,
+                         "content": content, "auto_publish": options.get("auto_publish")})
+    return {"job_id": "job-1", "platform": platform, "account_key": account_key,
+            "status": "browser_starting", "auto_publish": options.get("auto_publish") is True,
+            "title": content["title"]}
+
+
+@pytest.fixture
+def setup(tmp_path, monkeypatch):
+    LAUNCH_CALLS.clear()
+    monkeypatch.setenv("WORKFLOW_MODE", "development")
+    monkeypatch.setattr("apps.api.main.PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr("apps.api.main.CONSOLE_STATE_PATH", tmp_path / ".local" / "workflow-state.json")
+    if DIST.exists():
+        shutil.copytree(DIST, tmp_path / "apps" / "hotspot-desk" / "dist")
+    pipeline = build_pipeline(tmp_path)
+    app = create_app(hotspot_pipeline=pipeline, hotspot_launch=fake_launch)
+    value = TestClient(app)
+    value.headers.update({"X-Org-Id": ORG, "X-Actor-Id": ACTOR})
+    try:
+        yield value, tmp_path
+    finally:
+        value.close()
+        pipeline.close()
+
+
+def run(value, *, platforms=None, key=None):
+    payload = {"query": "AI 新模型"}
+    if platforms is not None:
+        payload["platforms"] = platforms
+    return value.post("/internal/hotspots:run", json=payload,
+                      headers={"Idempotency-Key": key or str(uuid4())})
+
+
+def test_run_then_read_back(setup):
+    value, _ = setup
+    response = run(value, platforms=["小红书"])
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["status"] == "complete"
+    hotspot_id = data["candidate"]["id"]
+
+    listing = value.get("/internal/hotspots")
+    assert listing.status_code == 200
+    assert listing.json()["data"]["items"][0]["id"] == hotspot_id
+
+    detail = value.get(f"/internal/hotspots/{hotspot_id}")
+    assert detail.status_code == 200
+    body = detail.json()["data"]
+    assert body["hotspot"]["id"] == hotspot_id
+    assert body["panel"]["model_disclosure"] == "ai_panel_not_human_experts"
+    assert body["score"]["hotspot"]["kind"] == "hotspot"
+    assert body["draft"]["draft_id"] == "draft-x1"
+    assert {row["speaker"] for row in body["evidence"]} == {"Alice"}
+
+
+def test_run_requires_idempotency_key(setup):
+    value, _ = setup
+    response = value.post("/internal/hotspots:run", json={"query": "AI 新模型"})
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] in {"INVALID_IDEMPOTENCY_KEY", "IDEMPOTENCY_KEY_REQUIRED"}
+
+
+def test_unknown_hotspot_is_404(setup):
+    value, _ = setup
+    response = value.get(f"/internal/hotspots/{uuid4()}")
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "HOTSPOT_NOT_FOUND"
+
+
+def test_publish_prepares_draft_without_clicking(setup):
+    value, _ = setup
+    hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
+    response = value.post(f"/internal/hotspots/{hotspot_id}:publish",
+                          json={"platform": "小红书", "account_key": "default"},
+                          headers={"Idempotency-Key": str(uuid4())})
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["job_id"] == "job-1"
+    assert data["auto_publish"] is False
+    assert data["title"] == "标题"
+    assert len(LAUNCH_CALLS) == 1
+    assert LAUNCH_CALLS[0]["platform"] == "小红书"
+    assert LAUNCH_CALLS[0]["account_key"] == "default"
+    assert LAUNCH_CALLS[0]["auto_publish"] is not True
+    assert LAUNCH_CALLS[0]["content"]["content_id"] == "draft-x1"
+
+
+def test_publish_rejects_platform_without_variant(setup):
+    value, _ = setup
+    hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
+    response = value.post(f"/internal/hotspots/{hotspot_id}:publish",
+                          json={"platform": "抖音", "account_key": "default"},
+                          headers={"Idempotency-Key": str(uuid4())})
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "DRAFT_PLATFORM_MISSING"
+
+
+def test_reject_requires_reason(setup):
+    value, _ = setup
+    hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
+    response = value.post(f"/internal/hotspots/{hotspot_id}:reject", json={},
+                          headers={"Idempotency-Key": str(uuid4())})
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "INVALID_HOTSPOT_COMMAND"
+
+
+def test_static_desk_page_served(setup):
+    if not DIST.exists():
+        pytest.skip("apps/hotspot-desk/dist is built by Task 9")
+    value, _ = setup
+    response = value.get("/hotspot-desk/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "no-store" in response.headers["cache-control"]
