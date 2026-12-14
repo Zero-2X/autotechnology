@@ -2,6 +2,7 @@ import sqlite3
 
 import pytest
 
+from modules.hotspot.candidate import HotspotCandidateService
 from modules.hotspot.domain import (
     category,
     hash_json,
@@ -213,3 +214,153 @@ def test_optional_text_normalizes_blank_values():
 def test_uuid_text_rejects_malformed_values():
     with pytest.raises(HotspotError):
         uuid_text("not-a-uuid", "id")
+
+
+from packages.source_fetch.public_fetch import PublicFetchError  # noqa: E402
+
+
+class FakeFetcher:
+    def __init__(self, pages):
+        self.pages = pages
+        self.calls = []
+
+    def __call__(self, url):
+        self.calls.append(url)
+        value = self.pages.get(url)
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+
+def page(url, text):
+    return {
+        "url": url, "host": "fixture.test", "title": "Fixture title",
+        "excerpt": text, "content_hash": "a" * 64,
+        "content_type": "text/html", "http_status": 200,
+    }
+
+
+def service(tmp_path, fetcher):
+    return HotspotCandidateService(
+        str(tmp_path / "hotspot.sqlite3"), fetcher=fetcher, fetch_timeout=1.0,
+    )
+
+
+def test_discover_creates_detected_candidate_with_source_list(tmp_path):
+    fetcher = FakeFetcher({})
+    svc = service(tmp_path, fetcher)
+    result = svc.discover(
+        org_id="00000000-0000-4000-8000-000000000001",
+        actor_id="00000000-0000-4000-8000-000000000002",
+        trace_id="t", idempotency_key="discover-1",
+        candidates=[{
+            "title": "Model X 发布",
+            "summary": "Model X 在推理基准上提升 30%。",
+            "category": "new_model",
+            "event_date": "2026-12-10T00:00:00Z",
+            "sources": [{"url": "https://fixture.test/a", "title": "Official"}],
+        }],
+    )
+    rows = result["candidates"]
+    assert len(rows) == 1
+    assert rows[0]["status"] == "detected"
+    assert rows[0]["sources"][0]["url"] == "https://fixture.test/a"
+    assert fetcher.calls == []  # discover never fetches
+
+
+def test_verify_passes_only_when_fetch_is_reachable_and_hits_summary(tmp_path):
+    fetcher = FakeFetcher({
+        "https://fixture.test/a": page("https://fixture.test/a", "今日 Model X 正式发布，推理提升 30%。"),
+        "https://fixture.test/b": page("https://fixture.test/b", "Unrelated cooking recipe."),
+        "https://fixture.test/c": PublicFetchError("SOURCE_FETCH_FAILED", "boom"),
+    })
+    svc = service(tmp_path, fetcher)
+    org = "00000000-0000-4000-8000-000000000001"
+    actor = "00000000-0000-4000-8000-000000000002"
+    made = svc.discover(
+        org_id=org, actor_id=actor, trace_id="t", idempotency_key="d",
+        candidates=[
+            {"title": "A 好", "summary": "Model X 推理提升 30%", "category": "new_model",
+             "sources": [{"url": "https://fixture.test/a"}]},
+            {"title": "B 不相关", "summary": "Model X 推理提升 30%", "category": "new_model",
+             "sources": [{"url": "https://fixture.test/b"}]},
+            {"title": "C 抓不到", "summary": "Model X 推理提升 30%", "category": "new_model",
+             "sources": [{"url": "https://fixture.test/c"}]},
+        ],
+    )["candidates"]
+    for item in made:
+        svc.verify(org_id=org, actor_id=actor, trace_id="t",
+                   idempotency_key=f"v-{item['id']}", hotspot_id=item["id"])
+    statuses = {item["title"]: svc.get(org_id=org, hotspot_id=item["id"])["status"] for item in made}
+    assert statuses["A 好"] == "verified"
+    assert statuses["B 不相关"] == "unverified_source"
+    assert statuses["C 抓不到"] == "unverified_source"
+    assert len(fetcher.calls) == 3
+
+
+def test_verify_is_idempotent_and_rejects_double_verify(tmp_path):
+    fetcher = FakeFetcher({"https://fixture.test/a": page("https://fixture.test/a", "Model X 发布")})
+    svc = service(tmp_path, fetcher)
+    org = "00000000-0000-4000-8000-000000000001"
+    actor = "00000000-0000-4000-8000-000000000002"
+    item = svc.discover(
+        org_id=org, actor_id=actor, trace_id="t", idempotency_key="d",
+        candidates=[{"title": "A", "summary": "Model X 发布", "category": "new_model",
+                     "sources": [{"url": "https://fixture.test/a"}]}],
+    )["candidates"][0]
+    first = svc.verify(org_id=org, actor_id=actor, trace_id="t",
+                       idempotency_key="v1", hotspot_id=item["id"])
+    again = svc.verify(org_id=org, actor_id=actor, trace_id="t",
+                       idempotency_key="v1", hotspot_id=item["id"])
+    assert first == again
+    assert len(fetcher.calls) == 1
+    with pytest.raises(HotspotError) as info:
+        svc.verify(org_id=org, actor_id=actor, trace_id="t",
+                   idempotency_key="v2", hotspot_id=item["id"])
+    assert info.value.code == "INVALID_STATUS_TRANSITION"
+
+
+def test_discover_requires_at_least_one_source(tmp_path):
+    svc = service(tmp_path, FakeFetcher({}))
+    org = "00000000-0000-4000-8000-000000000001"
+    actor = "00000000-0000-4000-8000-000000000002"
+    with pytest.raises(HotspotError) as info:
+        svc.discover(org_id=org, actor_id=actor, trace_id="t", idempotency_key="d",
+                     candidates=[{"title": "No source", "summary": "x", "category": "other",
+                                  "sources": []}])
+    assert info.value.code == "INVALID_HOTSPOT_COMMAND"
+
+
+def test_dedupe_by_canonical_title(tmp_path):
+    svc = service(tmp_path, FakeFetcher({}))
+    org = "00000000-0000-4000-8000-000000000001"
+    actor = "00000000-0000-4000-8000-000000000002"
+    payload = {"title": "Model X 发布", "summary": "x", "category": "new_model",
+               "sources": [{"url": "https://fixture.test/a"}]}
+    first = svc.discover(org_id=org, actor_id=actor, trace_id="t",
+                         idempotency_key="d1", candidates=[payload])["candidates"][0]
+    second = svc.discover(org_id=org, actor_id=actor, trace_id="t",
+                          idempotency_key="d2", candidates=[payload])["candidates"][0]
+    assert first["id"] == second["id"]
+    assert second["deduplicated"] is True
+
+
+def test_reject_marks_candidate_and_blocks_promoted(tmp_path):
+    svc = service(tmp_path, FakeFetcher({}))
+    org = "00000000-0000-4000-8000-000000000001"
+    actor = "00000000-0000-4000-8000-000000000002"
+    item = svc.discover(
+        org_id=org, actor_id=actor, trace_id="t", idempotency_key="d",
+        candidates=[{"title": "R", "summary": "x", "category": "other",
+                     "sources": [{"url": "https://fixture.test/a"}]}],
+    )["candidates"][0]
+    rejected = svc.reject(org_id=org, actor_id=actor, trace_id="t",
+                          idempotency_key="r1", hotspot_id=item["id"],
+                          reason="low signal")
+    assert rejected["hotspot"]["status"] == "rejected"
+    assert rejected["hotspot"]["rejection"]["reason"] == "low signal"
+    assert svc.get(org_id=org, hotspot_id=item["id"])["status"] == "rejected"
+    with pytest.raises(HotspotError) as info:
+        svc.reject(org_id=org, actor_id=actor, trace_id="t",
+                   idempotency_key="r2", hotspot_id=item["id"], reason="again")
+    assert info.value.code == "INVALID_STATUS_TRANSITION"
