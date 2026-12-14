@@ -339,6 +339,37 @@ def test_verify_is_idempotent_and_rejects_double_verify(tmp_path):
     assert info.value.code == "INVALID_STATUS_TRANSITION"
 
 
+def test_verify_does_not_hold_the_write_lock_during_fetch(tmp_path):
+    database = tmp_path / "hotspot.sqlite3"
+    writes = []
+
+    def fetcher(url):
+        # A second writer must be able to commit while verify is still fetching.
+        connection = sqlite3.connect(str(database), timeout=0.5)
+        try:
+            connection.execute(
+                "INSERT INTO hotspot_candidates (id, org_id, canonical_key, category, "
+                "status, payload, sources_json, version, created_at, updated_at) "
+                "VALUES (?, ?, 'concurrent-writer', 'landing', 'detected', '{}', '[]', "
+                "1, 'now', 'now')",
+                ("00000000-0000-4000-8000-0000000000aa", ORG),
+            )
+            connection.commit()
+            writes.append("ok")
+        except sqlite3.Error as exc:  # database is locked while BEGIN IMMEDIATE is held
+            writes.append(exc)
+        finally:
+            connection.close()
+        return page(url, "Model X 推理提升 30%")
+
+    svc = HotspotCandidateService(str(database), fetcher=fetcher)
+    item = discover(svc, "d", title="Model X 发布", summary="Model X 推理提升 30%")
+    result = verify(svc, "v", item["id"])
+
+    assert writes == ["ok"]
+    assert result["hotspot"]["status"] == "verified"
+
+
 def test_discover_requires_at_least_one_source(tmp_path):
     svc = service(tmp_path, FakeFetcher({}))
     org = "00000000-0000-4000-8000-000000000001"

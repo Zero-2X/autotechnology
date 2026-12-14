@@ -212,6 +212,57 @@ class HotspotCandidateService(HotspotStore):
         trace = text(trace_id, "trace_id", 256)
         key = text(idempotency_key, "idempotency_key", 200)
         digest = hash_json({"hotspot_id": identity})
+        # Replays must never touch the network, so the read-only idempotency
+        # and status checks run before any fetch and before the write lock.
+        # Fetching while holding BEGIN IMMEDIATE would block every other writer
+        # for the whole source batch (up to MAX_SOURCES timeouts).
+        with self._lock:
+            prior = self._prior(tenant, key, digest)
+            if prior is not None:
+                return prior
+            record = self._get_row(tenant, identity)
+            if record["status"] != "detected":
+                raise HotspotError(
+                    "INVALID_STATUS_TRANSITION",
+                    f"cannot verify a candidate in status {record['status']}",
+                )
+        summary_keywords = _keywords(record["summary"]) | _keywords(record["title"])
+        sources: list[dict[str, Any]] = []
+        failures: list[dict[str, str]] = []
+        for source in record["sources"]:
+            url = source["url"]
+            current = dict(source)
+            try:
+                snapshot = self._fetcher(url)
+            except Exception as exc:  # any fetch failure fails closed
+                code = getattr(exc, "code", None) or "SOURCE_FETCH_FAILED"
+                current.update(fetch_ok=False, fetch_error=code)
+                failures.append({"url": url, "code": code})
+                sources.append(current)
+                continue
+            hits = len(summary_keywords & _keywords(snapshot.get("excerpt") or ""))
+            coverage = (
+                hits / len(summary_keywords) if summary_keywords else 0.0
+            )
+            if hits < MIN_KEYWORD_HITS or coverage < MIN_KEYWORD_COVERAGE:
+                current.update(
+                    fetch_ok=False,
+                    fetch_error="SUMMARY_NOT_FOUND_IN_PAGE",
+                    keyword_hits=hits,
+                    coverage=round(coverage, 2),
+                )
+                failures.append({"url": url, "code": "SUMMARY_NOT_FOUND_IN_PAGE"})
+            else:
+                current.update(
+                    fetch_ok=True,
+                    fetch_error=None,
+                    fetched_hash=snapshot.get("content_hash"),
+                    fetched_at=now(),
+                    http_status=snapshot.get("http_status"),
+                )
+            sources.append(current)
+        verified = all(source["fetch_ok"] for source in sources)
+        status = "verified" if verified else "unverified_source"
         with self.transaction():
             prior = self._prior(tenant, key, digest)
             if prior is not None:
@@ -222,45 +273,8 @@ class HotspotCandidateService(HotspotStore):
                     "INVALID_STATUS_TRANSITION",
                     f"cannot verify a candidate in status {record['status']}",
                 )
-            summary_keywords = _keywords(record["summary"]) | _keywords(record["title"])
-            sources: list[dict[str, Any]] = []
-            failures: list[dict[str, str]] = []
-            for source in record["sources"]:
-                url = source["url"]
-                current = dict(source)
-                try:
-                    snapshot = self._fetcher(url)
-                except Exception as exc:  # any fetch failure fails closed
-                    code = getattr(exc, "code", None) or "SOURCE_FETCH_FAILED"
-                    current.update(fetch_ok=False, fetch_error=code)
-                    failures.append({"url": url, "code": code})
-                    sources.append(current)
-                    continue
-                hits = len(summary_keywords & _keywords(snapshot.get("excerpt") or ""))
-                coverage = (
-                    hits / len(summary_keywords) if summary_keywords else 0.0
-                )
-                if hits < MIN_KEYWORD_HITS or coverage < MIN_KEYWORD_COVERAGE:
-                    current.update(
-                        fetch_ok=False,
-                        fetch_error="SUMMARY_NOT_FOUND_IN_PAGE",
-                        keyword_hits=hits,
-                        coverage=round(coverage, 2),
-                    )
-                    failures.append({"url": url, "code": "SUMMARY_NOT_FOUND_IN_PAGE"})
-                else:
-                    current.update(
-                        fetch_ok=True,
-                        fetch_error=None,
-                        fetched_hash=snapshot.get("content_hash"),
-                        fetched_at=now(),
-                        http_status=snapshot.get("http_status"),
-                    )
-                sources.append(current)
-            verified = all(source["fetch_ok"] for source in sources)
-            status = "verified" if verified else "unverified_source"
             at = now()
-            record = {
+            payload = {
                 **record,
                 "status": status,
                 "sources": sources,
@@ -273,9 +287,9 @@ class HotspotCandidateService(HotspotStore):
                 "UPDATE hotspot_candidates SET status = ?, payload = ?, "
                 "sources_json = ?, version = ?, updated_at = ? "
                 "WHERE org_id = ? AND id = ? AND version = ?",
-                (status, self._payload_json(record),
+                (status, self._payload_json(payload),
                  json.dumps(sources, ensure_ascii=False, sort_keys=True),
-                 record["version"], at, tenant, identity, record["version"] - 1),
+                 payload["version"], at, tenant, identity, record["version"]),
             )
             if updated.rowcount != 1:
                 raise HotspotError("INVALID_STATUS_TRANSITION", "candidate changed while verifying")
@@ -285,12 +299,12 @@ class HotspotCandidateService(HotspotStore):
                 event_type=f"hotspot.{status}",
                 payload={
                     "aggregate_id": identity,
-                    "aggregate_version": record["version"],
+                    "aggregate_version": payload["version"],
                     "status": status,
                     "verification_failures": failures,
                 },
             )
-            response = {"hotspot": {**record, "sources": sources, "status": status}}
+            response = {"hotspot": {**payload, "sources": sources}}
             self._save_command(tenant, key, digest, actor, trace, response)
             return response
 
