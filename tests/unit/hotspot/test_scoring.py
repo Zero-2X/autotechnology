@@ -109,18 +109,20 @@ def test_hotspot_score_uses_median_across_judges(tmp_path):
     assert {row["judge_id"] for row in score["raw_scores"]} == {"j1", "j2", "j3"}
 
 
-def test_median_is_not_mean(tmp_path):
+def test_median_is_not_mean_or_max(tmp_path):
     db = setup_db(tmp_path)
     hid = make_candidate(db, status="verified")
+    # 0, 10, 100 pins median (10) against both mean (36.67) and max (100).
     values = {
-        "j1": {name: 100 for name in HOTSPOT_VALUES["j1"]},
-        "j2": {name: 100 for name in HOTSPOT_VALUES["j1"]},
-        "j3": {name: 0 for name in HOTSPOT_VALUES["j1"]},
+        "j1": {name: 0 for name in HOTSPOT_VALUES["j1"]},
+        "j2": {name: 10 for name in HOTSPOT_VALUES["j1"]},
+        "j3": {name: 100 for name in HOTSPOT_VALUES["j1"]},
     }
     svc = HotspotScoreService(db, judge=judge(values), judges=JUDGES)
     aggregate = score_hotspot(svc, hid)["score"]["aggregate"]
-    assert aggregate["novelty"] == 100.0
-    assert aggregate["novelty"] != pytest.approx(66.67, abs=0.01)
+    assert aggregate["novelty"] == 10.0
+    assert aggregate["novelty"] != pytest.approx(36.67, abs=0.01)
+    assert aggregate["novelty"] != 100.0
 
 
 # -- gates and commands ------------------------------------------------------
@@ -132,6 +134,15 @@ def test_hotspot_score_requires_verified_candidate(tmp_path):
     svc = HotspotScoreService(db, judge=judge(HOTSPOT_VALUES), judges=JUDGES)
     with pytest.raises(HotspotError) as info:
         score_hotspot(svc, hid)
+    assert info.value.code == "PIPELINE_GATE_BLOCKED"
+
+
+def test_output_score_requires_verified_candidate(tmp_path):
+    db = setup_db(tmp_path)
+    hid = make_candidate(db, status="detected")
+    svc = HotspotScoreService(db, judge=judge(OUTPUT_VALUES), judges=JUDGES)
+    with pytest.raises(HotspotError) as info:
+        score_output(svc, hid)
     assert info.value.code == "PIPELINE_GATE_BLOCKED"
 
 
@@ -206,6 +217,32 @@ def test_score_rejects_out_of_range_and_missing_dimension(tmp_path):
 # -- idempotency and failures ------------------------------------------------
 
 
+def test_output_score_digest_binds_platform(tmp_path):
+    db = setup_db(tmp_path)
+    hid = make_candidate(db, status="verified")
+    svc = HotspotScoreService(db, judge=judge(OUTPUT_VALUES), judges=JUDGES)
+    score_output(svc, hid, key="o", deliverable={
+        "title": "稿", "body": "正文", "platform": "小红书",
+    })
+    with pytest.raises(HotspotError) as info:
+        score_output(svc, hid, key="o", deliverable={
+            "title": "稿", "body": "正文", "platform": "公众号",
+        })
+    assert info.value.code == "IDEMPOTENCY_KEY_REUSED"
+
+
+@pytest.mark.parametrize("platform", [["小红书"], {"name": "小红书"}])
+def test_output_score_rejects_non_string_platform(tmp_path, platform):
+    db = setup_db(tmp_path)
+    hid = make_candidate(db, status="verified")
+    svc = HotspotScoreService(db, judge=judge(OUTPUT_VALUES), judges=JUDGES)
+    with pytest.raises(HotspotError) as info:
+        score_output(svc, hid, deliverable={
+            "title": "稿", "body": "正文", "platform": platform,
+        })
+    assert info.value.code == "INVALID_HOTSPOT_COMMAND"
+
+
 def test_score_is_idempotent(tmp_path):
     db = setup_db(tmp_path)
     hid = make_candidate(db, status="verified")
@@ -221,6 +258,59 @@ def test_score_is_idempotent(tmp_path):
         (ORG, hid),
     ).fetchone()[0]
     assert count == 1
+
+
+def _reject_mid_run(db, hid):
+    """Reject the candidate from a second service while the judges run."""
+    rejected = []
+
+    def call(*, judge, prompt_messages, response_schema):
+        if not rejected:
+            HotspotCandidateService(db, fetcher=FakeFetcher()).reject(
+                org_id=ORG, actor_id=ACTOR, trace_id="t",
+                idempotency_key="r", hotspot_id=hid, reason="changed my mind",
+            )
+            rejected.append(True)
+        kind = json.loads(prompt_messages[-1]["content"])["kind"]
+        values = HOTSPOT_VALUES if kind == "hotspot" else OUTPUT_VALUES
+        return values[judge["judge_id"]]
+
+    call.rejected = rejected
+    return call
+
+
+def test_hotspot_score_revalidates_gate_inside_the_transaction(tmp_path):
+    db = setup_db(tmp_path)
+    hid = make_candidate(db, status="verified")
+    model = _reject_mid_run(db, hid)
+    svc = HotspotScoreService(db, judge=model, judges=JUDGES)
+    with pytest.raises(HotspotError) as info:
+        score_hotspot(svc, hid)
+    assert info.value.code == "PIPELINE_GATE_BLOCKED"
+    assert model.rejected == [True]
+    assert svc.history(org_id=ORG, hotspot_id=hid) == []
+    commands = svc._connection.execute(
+        "SELECT COUNT(*) FROM hotspot_commands WHERE org_id = ? AND idempotency_key = 's'",
+        (ORG,),
+    ).fetchone()[0]
+    assert commands == 0
+
+
+def test_output_score_revalidates_gate_inside_the_transaction(tmp_path):
+    db = setup_db(tmp_path)
+    hid = make_candidate(db, status="verified")
+    model = _reject_mid_run(db, hid)
+    svc = HotspotScoreService(db, judge=model, judges=JUDGES)
+    with pytest.raises(HotspotError) as info:
+        score_output(svc, hid)
+    assert info.value.code == "PIPELINE_GATE_BLOCKED"
+    assert model.rejected == [True]
+    assert svc.history(org_id=ORG, hotspot_id=hid) == []
+    commands = svc._connection.execute(
+        "SELECT COUNT(*) FROM hotspot_commands WHERE org_id = ? AND idempotency_key = 'o'",
+        (ORG,),
+    ).fetchone()[0]
+    assert commands == 0
 
 
 def test_judge_failure_writes_nothing(tmp_path):
@@ -244,6 +334,16 @@ def test_judge_failure_writes_nothing(tmp_path):
         (ORG, hid),
     ).fetchone()[0]
     assert events == 2  # discover and verify only; the score never emitted
+
+
+def test_score_rejects_duplicate_judge_ids(tmp_path):
+    db = setup_db(tmp_path)
+    with pytest.raises(HotspotError) as info:
+        HotspotScoreService(
+            db, judge=judge(HOTSPOT_VALUES),
+            judges=[JUDGES[0], JUDGES[0], JUDGES[2]],
+        )
+    assert info.value.code == "SCORING_CONFIG_INVALID"
 
 
 def test_scoring_config_requires_three_judges_and_two_models(tmp_path):
@@ -331,6 +431,14 @@ def test_model_calls_happen_outside_the_transaction(tmp_path):
 
 
 # -- reads -------------------------------------------------------------------
+
+
+def test_latest_unknown_hotspot_returns_empty_map(tmp_path):
+    db = setup_db(tmp_path)
+    svc = HotspotScoreService(db, judge=judge(HOTSPOT_VALUES), judges=JUDGES)
+    assert svc.latest(
+        org_id=ORG, hotspot_id="00000000-0000-4000-8000-0000000000ff",
+    ) == {}
 
 
 def test_latest_returns_newest_score_per_kind(tmp_path):

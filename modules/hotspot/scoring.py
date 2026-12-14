@@ -94,6 +94,10 @@ class HotspotScoreService(HotspotStore):
             raise HotspotError(
                 "SCORING_CONFIG_INVALID", "judges must span at least two models",
             )
+        if len({judge["judge_id"] for judge in normalized}) != len(normalized):
+            raise HotspotError(
+                "SCORING_CONFIG_INVALID", "judge_ids must be unique",
+            )
         return normalized
 
     # -- commands ------------------------------------------------------------
@@ -140,6 +144,9 @@ class HotspotScoreService(HotspotStore):
             prior = self._prior(tenant, key, digest)
             if prior is not None:
                 return prior
+            # The judge calls can take minutes; the candidate may have been
+            # rejected in that window.  Re-read the gate before persisting.
+            self._require_gate(tenant, identity, "hotspot scoring")
             record = self._persist(
                 tenant, identity, kind="hotspot", deliverable_ref=None,
                 dimensions=HOTSPOT_DIMENSIONS, raw_scores=raw_scores,
@@ -173,9 +180,14 @@ class HotspotScoreService(HotspotStore):
             raise HotspotError("INVALID_HOTSPOT_COMMAND", "deliverable must be an object")
         title = text(deliverable.get("title"), "deliverable.title", 300)
         body = text(deliverable.get("body"), "deliverable.body", 20000)
+        platform = deliverable.get("platform")
+        if platform is not None and not isinstance(platform, str):
+            raise HotspotError(
+                "INVALID_HOTSPOT_COMMAND", "deliverable.platform must be a string",
+            )
         digest = hash_json({
             "kind": "output", "hotspot_id": identity, "deliverable_ref": reference,
-            "deliverable": {"title": title, "body": body},
+            "deliverable": {"title": title, "body": body, "platform": platform},
         })
 
         prior = self._prior_read(tenant, key, digest)
@@ -191,7 +203,7 @@ class HotspotScoreService(HotspotStore):
         subject = {
             "title": title,
             "body": body,
-            "platform": deliverable.get("platform"),
+            "platform": platform,
             "verified_expert_quotes": verified_quotes,
         }
         raw_scores = self._blind_judge(
@@ -202,6 +214,9 @@ class HotspotScoreService(HotspotStore):
             prior = self._prior(tenant, key, digest)
             if prior is not None:
                 return prior
+            # The judge calls can take minutes; the candidate may have been
+            # rejected in that window.  Re-read the gate before persisting.
+            self._require_gate(tenant, identity, "output scoring")
             record = self._persist(
                 tenant, identity, kind="output", deliverable_ref=reference,
                 dimensions=OUTPUT_DIMENSIONS, raw_scores=raw_scores,
@@ -252,6 +267,20 @@ class HotspotScoreService(HotspotStore):
         """Read-only idempotency lookup; safe to call outside a transaction."""
         with self._lock:
             return self._prior(org, key, digest)
+
+    def _require_gate(self, tenant: str, identity: str, action: str) -> None:
+        """Re-check the candidate status while holding the write lock."""
+        row = self._connection.execute(
+            "SELECT status FROM hotspot_candidates WHERE org_id = ? AND id = ?",
+            (tenant, identity),
+        ).fetchone()
+        if row is None:
+            raise HotspotError("HOTSPOT_NOT_FOUND", "hotspot candidate does not exist")
+        if row["status"] not in PANEL_GATE_STATUSES:
+            raise HotspotError(
+                "PIPELINE_GATE_BLOCKED",
+                f"{action} requires a verified candidate",
+            )
 
     def _candidate_read(self, tenant: str, identity: str) -> dict[str, Any]:
         with self._lock:
