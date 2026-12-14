@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from modules.hotspot.candidate import HotspotCandidateService
+from modules.hotspot.candidate import HotspotCandidateService, _keywords
 from modules.hotspot.domain import (
     category,
     hash_json,
@@ -12,6 +12,11 @@ from modules.hotspot.domain import (
 )
 from modules.hotspot.errors import HotspotError
 from modules.hotspot.infrastructure import initialize
+from packages.source_fetch.public_fetch import PublicFetchError
+
+ORG = "00000000-0000-4000-8000-000000000001"
+ACTOR = "00000000-0000-4000-8000-000000000002"
+MISSING = "00000000-0000-4000-8000-0000000000ff"
 
 
 def make_db():
@@ -216,9 +221,6 @@ def test_uuid_text_rejects_malformed_values():
         uuid_text("not-a-uuid", "id")
 
 
-from packages.source_fetch.public_fetch import PublicFetchError  # noqa: E402
-
-
 class FakeFetcher:
     def __init__(self, pages):
         self.pages = pages
@@ -241,9 +243,21 @@ def page(url, text):
 
 
 def service(tmp_path, fetcher):
-    return HotspotCandidateService(
-        str(tmp_path / "hotspot.sqlite3"), fetcher=fetcher, fetch_timeout=1.0,
-    )
+    return HotspotCandidateService(str(tmp_path / "hotspot.sqlite3"), fetcher=fetcher)
+
+
+def discover(svc, key, *, title, summary="x", category="new_model",
+             urls=("https://fixture.test/a",)):
+    return svc.discover(
+        org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key=key,
+        candidates=[{"title": title, "summary": summary, "category": category,
+                     "sources": [{"url": url} for url in urls]}],
+    )["candidates"][0]
+
+
+def verify(svc, key, hotspot_id):
+    return svc.verify(org_id=ORG, actor_id=ACTOR, trace_id="t",
+                      idempotency_key=key, hotspot_id=hotspot_id)
 
 
 def test_discover_creates_detected_candidate_with_source_list(tmp_path):
@@ -364,3 +378,280 @@ def test_reject_marks_candidate_and_blocks_promoted(tmp_path):
         svc.reject(org_id=org, actor_id=actor, trace_id="t",
                    idempotency_key="r2", hotspot_id=item["id"], reason="again")
     assert info.value.code == "INVALID_STATUS_TRANSITION"
+
+
+# -- Critical 1: every source must pass --------------------------------------
+
+
+def test_verify_requires_every_source_to_pass(tmp_path):
+    fetcher = FakeFetcher({
+        "https://fixture.test/a": page("https://fixture.test/a", "Model X 推理提升 30%"),
+        "https://fixture.test/b": PublicFetchError("SOURCE_FETCH_FAILED", "fabricated host"),
+    })
+    svc = service(tmp_path, fetcher)
+    item = discover(svc, "d", title="Model X 发布", summary="Model X 推理提升 30%",
+                    urls=("https://fixture.test/a", "https://fixture.test/b"))
+    result = verify(svc, "v", item["id"])
+    hotspot = result["hotspot"]
+    assert hotspot["status"] == "unverified_source"
+    assert svc.get(org_id=ORG, hotspot_id=item["id"])["status"] == "unverified_source"
+    bad = hotspot["sources"][1]
+    assert bad["url"] == "https://fixture.test/b"
+    assert bad["fetch_ok"] is False
+    assert bad["fetch_error"] == "SOURCE_FETCH_FAILED"
+    assert hotspot["verified_at"] is None
+
+
+# -- Critical 2: dedupe must ignore terminal statuses ------------------------
+
+
+def test_rejected_title_can_be_rediscovered(tmp_path):
+    svc = service(tmp_path, FakeFetcher({}))
+    first = discover(svc, "d1", title="Model X 发布")
+    svc.reject(org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="r1",
+               hotspot_id=first["id"], reason="low signal")
+    second = discover(svc, "d2", title="Model X 发布")
+    assert second["id"] != first["id"]
+    assert second["status"] == "detected"
+    assert second.get("deduplicated", False) is False
+    assert svc.get(org_id=ORG, hotspot_id=first["id"])["status"] == "rejected"
+
+
+def test_unverified_source_can_be_rediscovered(tmp_path):
+    fetcher = FakeFetcher({"https://fixture.test/a": page("https://fixture.test/a", "unrelated")})
+    svc = service(tmp_path, fetcher)
+    first = discover(svc, "d1", title="Model X 发布", summary="Model X 推理提升 30%")
+    verify(svc, "v1", first["id"])
+    assert svc.get(org_id=ORG, hotspot_id=first["id"])["status"] == "unverified_source"
+    second = discover(svc, "d2", title="Model X 发布", summary="Model X 推理提升 30%")
+    assert second["id"] != first["id"]
+    assert second["status"] == "detected"
+    assert second.get("deduplicated", False) is False
+
+
+def test_dedupe_still_returns_a_detected_candidate(tmp_path):
+    svc = service(tmp_path, FakeFetcher({}))
+    first = discover(svc, "d1", title="Model X 发布")
+    second = discover(svc, "d2", title="Model X 发布")
+    assert second["id"] == first["id"]
+    assert second["deduplicated"] is True
+
+
+# -- Critical 3: CJK tokenizer -----------------------------------------------
+
+
+def test_keywords_splits_cjk_runs_into_trigrams():
+    tokens = _keywords("推理提升")
+    assert "推理提" in tokens
+    assert "理提升" in tokens
+
+
+def test_keywords_keeps_latin_and_number_tokens():
+    tokens = _keywords("Model X 30%")
+    assert "model" in tokens
+    assert "30" in tokens
+
+
+def test_verify_matches_paraphrased_chinese_page(tmp_path):
+    fetcher = FakeFetcher({
+        "https://fixture.test/a": page(
+            "https://fixture.test/a", "某公司今日发布全新模型，推理能力大幅提升。"),
+    })
+    svc = service(tmp_path, fetcher)
+    item = discover(svc, "d", title="某公司发布新模型",
+                    summary="某公司发布新模型，推理能力大幅提升")
+    assert verify(svc, "v", item["id"])["hotspot"]["status"] == "verified"
+
+
+def test_verify_matches_short_chinese_summary_inside_longer_page(tmp_path):
+    fetcher = FakeFetcher({
+        "https://fixture.test/a": page(
+            "https://fixture.test/a", "本次推理性能提升明显，值得关注。"),
+    })
+    svc = service(tmp_path, fetcher)
+    item = discover(svc, "d", title="无标题", summary="推理性能提升")
+    assert verify(svc, "v", item["id"])["hotspot"]["status"] == "verified"
+
+
+def test_verify_rejects_unrelated_chinese_page(tmp_path):
+    fetcher = FakeFetcher({
+        "https://fixture.test/a": page("https://fixture.test/a", "今天天气不错，适合出门散步。"),
+    })
+    svc = service(tmp_path, fetcher)
+    item = discover(svc, "d", title="某公司发布新模型",
+                    summary="某公司发布新模型，推理能力大幅提升")
+    result = verify(svc, "v", item["id"])
+    assert result["hotspot"]["status"] == "unverified_source"
+    assert result["hotspot"]["sources"][0]["fetch_error"] == "SUMMARY_NOT_FOUND_IN_PAGE"
+
+
+# -- Important 4: BaseException rolls back -----------------------------------
+
+
+def test_keyboard_interrupt_during_discover_does_not_wedge_the_service(tmp_path, monkeypatch):
+    svc = service(tmp_path, FakeFetcher({}))
+
+    def interrupt(*_args, **_kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(svc, "_emit", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        discover(svc, "d1", title="Model X 发布")
+    monkeypatch.undo()
+    later = discover(svc, "d2", title="Model Y 发布")
+    assert later["status"] == "detected"
+
+
+# -- Important 5/6: drafts ---------------------------------------------------
+
+
+def test_save_draft_rejects_unknown_hotspot(tmp_path):
+    svc = service(tmp_path, FakeFetcher({}))
+    with pytest.raises(HotspotError) as info:
+        svc.save_draft(org_id=ORG, hotspot_id=MISSING, draft={"draft_id": "d1", "body": "x"})
+    assert info.value.code == "HOTSPOT_NOT_FOUND"
+
+
+def test_save_draft_cannot_move_a_draft_to_another_hotspot(tmp_path):
+    svc = service(tmp_path, FakeFetcher({}))
+    first = discover(svc, "d1", title="A 热点")
+    second = discover(svc, "d2", title="B 热点")
+    svc.save_draft(org_id=ORG, hotspot_id=first["id"], draft={"draft_id": "dA", "body": "A"})
+    with pytest.raises(HotspotError) as info:
+        svc.save_draft(org_id=ORG, hotspot_id=second["id"], draft={"draft_id": "dA", "body": "B"})
+    assert info.value.code == "DRAFT_ID_CONFLICT"
+    assert svc.latest_draft(org_id=ORG, hotspot_id=first["id"]) == {"draft_id": "dA", "body": "A"}
+
+
+def test_save_draft_updates_the_same_hotspot_in_place(tmp_path):
+    svc = service(tmp_path, FakeFetcher({}))
+    item = discover(svc, "d", title="A 热点")
+    svc.save_draft(org_id=ORG, hotspot_id=item["id"], draft={"draft_id": "dA", "body": "v1"})
+    svc.save_draft(org_id=ORG, hotspot_id=item["id"], draft={"draft_id": "dA", "body": "v2"})
+    assert svc.latest_draft(org_id=ORG, hotspot_id=item["id"]) == {"draft_id": "dA", "body": "v2"}
+
+
+# -- Important 7: coverage gaps ----------------------------------------------
+
+
+def test_list_filters_paginates_and_orders_by_updated_at_desc(tmp_path):
+    fetcher = FakeFetcher({"https://fixture.test/a": page("https://fixture.test/a", "unrelated")})
+    svc = service(tmp_path, fetcher)
+    old = discover(svc, "d1", title="Old 热点", category="landing")
+    new = discover(svc, "d2", title="New 热点", category="landing")
+    other = discover(svc, "d3", title="Other 热点", category="other")
+    for stamp, item in (("2026-12-01T00:00:00.000000Z", old),
+                        ("2026-12-02T00:00:00.000000Z", new),
+                        ("2026-12-03T00:00:00.000000Z", other)):
+        svc._connection.execute(
+            "UPDATE hotspot_candidates SET updated_at = ? WHERE org_id = ? AND id = ?",
+            (stamp, ORG, item["id"]),
+        )
+    svc._connection.commit()
+    verify(svc, "v1", old["id"])  # bumps updated_at on the oldest row to now
+
+    listed = svc.list(org_id=ORG)
+    assert listed["total"] == 3
+    assert [row["id"] for row in listed["items"]] == [old["id"], other["id"], new["id"]]
+
+    assert [row["id"] for row in svc.list(org_id=ORG, status="detected")["items"]] == \
+        [other["id"], new["id"]]
+    assert [row["id"] for row in svc.list(org_id=ORG, category="other")["items"]] == [other["id"]]
+
+    page_one = svc.list(org_id=ORG, limit=2, offset=0)
+    page_two = svc.list(org_id=ORG, limit=2, offset=2)
+    assert [row["id"] for row in page_one["items"]] == [old["id"], other["id"]]
+    assert page_one["total"] == 3 and page_one["limit"] == 2 and page_one["offset"] == 0
+    assert [row["id"] for row in page_two["items"]] == [new["id"]]
+
+
+def test_list_rejects_invalid_status_and_category(tmp_path):
+    svc = service(tmp_path, FakeFetcher({}))
+    with pytest.raises(HotspotError) as info:
+        svc.list(org_id=ORG, status="nonsense")
+    assert info.value.code == "INVALID_HOTSPOT_COMMAND"
+    with pytest.raises(HotspotError) as info:
+        svc.list(org_id=ORG, category="nonsense")
+    assert info.value.code == "INVALID_CATEGORY"
+
+
+def test_get_missing_hotspot_raises_not_found(tmp_path):
+    svc = service(tmp_path, FakeFetcher({}))
+    with pytest.raises(HotspotError) as info:
+        svc.get(org_id=ORG, hotspot_id=MISSING)
+    assert info.value.code == "HOTSPOT_NOT_FOUND"
+
+
+def test_idempotency_key_reuse_with_a_different_payload_is_rejected(tmp_path):
+    svc = service(tmp_path, FakeFetcher({}))
+    discover(svc, "same-key", title="Model X 发布")
+    with pytest.raises(HotspotError) as info:
+        discover(svc, "same-key", title="Model Y 发布")
+    assert info.value.code == "IDEMPOTENCY_KEY_REUSED"
+
+
+def test_verify_records_failures_version_and_verified_at(tmp_path):
+    fetcher = FakeFetcher({
+        "https://fixture.test/a": page("https://fixture.test/a", "Model X 推理提升 30%"),
+        "https://fixture.test/b": page("https://fixture.test/b", "Unrelated cooking recipe."),
+    })
+    svc = service(tmp_path, fetcher)
+    item = discover(svc, "d", title="Model X 发布", summary="Model X 推理提升 30%",
+                    urls=("https://fixture.test/a", "https://fixture.test/b"))
+    assert item["version"] == 1
+    result = verify(svc, "v", item["id"])
+    hotspot = result["hotspot"]
+    assert hotspot["status"] == "unverified_source"
+    assert hotspot["version"] == 2
+    assert hotspot["verified_at"] is None
+    assert hotspot["verification_failures"] == [
+        {"url": "https://fixture.test/b", "code": "SUMMARY_NOT_FOUND_IN_PAGE"},
+    ]
+    good, bad = hotspot["sources"]
+    assert good["fetch_ok"] is True and good["fetch_error"] is None
+    assert good["fetched_hash"] == "a" * 64 and good["http_status"] == 200
+    assert good["fetched_at"] is not None
+    assert bad["fetch_ok"] is False and bad["fetch_error"] == "SUMMARY_NOT_FOUND_IN_PAGE"
+
+    fetcher_all_good = FakeFetcher({
+        "https://fixture.test/c": page("https://fixture.test/c", "Model X 推理提升 30%"),
+    })
+    second = HotspotCandidateService(
+        str(tmp_path / "all-good.sqlite3"), fetcher=fetcher_all_good,
+    )
+    item = discover(second, "d", title="Model X 发布", summary="Model X 推理提升 30%",
+                    urls=("https://fixture.test/c",))
+    hotspot = verify(second, "v", item["id"])["hotspot"]
+    assert hotspot["status"] == "verified"
+    assert hotspot["version"] == 2
+    assert hotspot["verified_at"] is not None
+
+
+def test_hotspot_events_are_appended_for_discover_and_verify(tmp_path):
+    fetcher = FakeFetcher({"https://fixture.test/a": page("https://fixture.test/a", "Model X 推理提升 30%")})
+    svc = service(tmp_path, fetcher)
+    item = discover(svc, "d1", title="Model X 发布", summary="Model X 推理提升 30%")
+    events = svc._connection.execute(
+        "SELECT event_type, sequence FROM hotspot_events WHERE org_id = ? AND hotspot_id = ? "
+        "ORDER BY sequence",
+        (ORG, item["id"]),
+    ).fetchall()
+    assert [(row["event_type"], row["sequence"]) for row in events] == [("hotspot.discovered", 1)]
+
+    verify(svc, "v1", item["id"])
+    events = svc._connection.execute(
+        "SELECT event_type, sequence FROM hotspot_events WHERE org_id = ? AND hotspot_id = ? "
+        "ORDER BY sequence",
+        (ORG, item["id"]),
+    ).fetchall()
+    assert [(row["event_type"], row["sequence"]) for row in events] == [
+        ("hotspot.discovered", 1),
+        ("hotspot.verified", 2),
+    ]
+
+    discover(svc, "d2", title="Model X 发布", summary="Model X 推理提升 30%")  # dedupe path
+    count = svc._connection.execute(
+        "SELECT COUNT(*) FROM hotspot_events WHERE org_id = ? AND hotspot_id = ?",
+        (ORG, item["id"]),
+    ).fetchone()[0]
+    assert count == 2

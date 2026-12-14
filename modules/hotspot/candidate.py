@@ -30,22 +30,35 @@ from .infrastructure import initialize
 
 
 FetchPort = Callable[[str], Mapping[str, Any]]
-_WORD = re.compile(r"[\w\u4e00-\u9fff]+", re.UNICODE)
+_LATIN_WORD = re.compile(r"[A-Za-z0-9_]{2,}", re.UNICODE)
+_CJK_RUN = re.compile(r"[\u4e00-\u9fff]+", re.UNICODE)
 MIN_KEYWORD_HITS = 2
+CJK_NGRAM = 3
 MAX_CANDIDATES = 50
 MAX_SOURCES = 10
 
 
 def _keywords(value: str) -> set[str]:
-    return {token.lower() for token in _WORD.findall(value) if len(token) >= 2}
+    """Latin/number tokens plus CJK n-grams.
+
+    CJK text has no spaces, so a whitespace tokenizer would treat an entire
+    sentence as one token and never match a paraphrased page.  N-grams of
+    length 3 are specific enough to avoid bigram false positives while still
+    matching exact phrases across minor edits.
+    """
+    lowered = value.lower()
+    tokens = set(_LATIN_WORD.findall(lowered))
+    for run in _CJK_RUN.findall(lowered):
+        if len(run) <= CJK_NGRAM:
+            tokens.add(run)
+        else:
+            tokens.update(run[i:i + CJK_NGRAM] for i in range(len(run) - CJK_NGRAM + 1))
+    return tokens
 
 
 class HotspotCandidateService:
-    def __init__(
-        self, database: str, *, fetcher: FetchPort, fetch_timeout: float = 8.0,
-    ) -> None:
+    def __init__(self, database: str, *, fetcher: FetchPort) -> None:
         self._fetcher = fetcher
-        self._fetch_timeout = fetch_timeout
         self._connection = sqlite3.connect(
             str(database), timeout=30, check_same_thread=False,
         )
@@ -214,7 +227,8 @@ class HotspotCandidateService:
                     canonical_key = " ".join(candidate["title"].casefold().split())
                     existing = self._connection.execute(
                         "SELECT id FROM hotspot_candidates "
-                        "WHERE org_id = ? AND canonical_key = ?",
+                        "WHERE org_id = ? AND canonical_key = ? "
+                        "AND status IN ('detected', 'verified', 'promoted')",
                         (tenant, canonical_key),
                     ).fetchone()
                     if existing is not None:
@@ -264,12 +278,13 @@ class HotspotCandidateService:
                     )
                     rows.append({
                         **record, "sources": sources, "status": "detected",
+                        "deduplicated": False,
                     })
                 response = {"candidates": rows}
                 self._save_command(tenant, key, digest, actor, trace, response)
                 self._connection.commit()
                 return response
-            except Exception:
+            except BaseException:
                 self._connection.rollback()
                 raise
 
@@ -322,7 +337,7 @@ class HotspotCandidateService:
                             http_status=snapshot.get("http_status"),
                         )
                     sources.append(current)
-                verified = any(source["fetch_ok"] for source in sources)
+                verified = all(source["fetch_ok"] for source in sources)
                 status = "verified" if verified else "unverified_source"
                 at = now()
                 record = {
@@ -362,7 +377,7 @@ class HotspotCandidateService:
                 self._save_command(tenant, key, digest, actor, trace, response)
                 self._connection.commit()
                 return response
-            except Exception:
+            except BaseException:
                 self._connection.rollback()
                 raise
 
@@ -422,7 +437,7 @@ class HotspotCandidateService:
                 self._save_command(tenant, key, digest, actor, trace, response)
                 self._connection.commit()
                 return response
-            except Exception:
+            except BaseException:
                 self._connection.rollback()
                 raise
 
@@ -438,10 +453,17 @@ class HotspotCandidateService:
         with self._lock:
             self._connection.execute("BEGIN IMMEDIATE")
             try:
+                self._get_row(tenant, identity)
                 existing = self._connection.execute(
-                    "SELECT created_at FROM hotspot_drafts WHERE org_id = ? AND id = ?",
+                    "SELECT hotspot_id, created_at FROM hotspot_drafts "
+                    "WHERE org_id = ? AND id = ?",
                     (tenant, draft_id),
                 ).fetchone()
+                if existing is not None and existing["hotspot_id"] != identity:
+                    raise HotspotError(
+                        "DRAFT_ID_CONFLICT",
+                        "draft_id already belongs to another hotspot",
+                    )
                 created_at = existing["created_at"] if existing is not None else now()
                 stored = {
                     "draft_id": draft_id,
@@ -458,7 +480,7 @@ class HotspotCandidateService:
                 )
                 self._connection.commit()
                 return {"draft_id": draft_id, **content}
-            except Exception:
+            except BaseException:
                 self._connection.rollback()
                 raise
 
