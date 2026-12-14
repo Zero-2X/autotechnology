@@ -9,6 +9,7 @@ panel or the exported draft.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from threading import RLock
 from typing import Any, Mapping, Sequence
@@ -28,12 +29,33 @@ from .errors import HotspotError
 from .infrastructure import initialize
 
 MAX_QUOTES = 20
-MIN_QUOTE_LENGTH = 2
+MIN_QUOTE_LENGTH = 6
 GATE_STATUSES = frozenset({"verified", "promoted"})
+_LATIN_CHAR = re.compile(r"[A-Za-z]")
 
 
 def _normalize(value: str) -> str:
     return " ".join(value.split())
+
+
+def _quote_present(quote: str, body: str) -> bool:
+    """True only when the quote appears as a whole phrase, not a fragment.
+
+    - Too-short quotes are never accepted: they are indistinguishable from
+      incidental common substrings.
+    - Latin-containing quotes must match on word boundaries so `cat` does not
+      match inside `category`.
+    - Pure-CJK quotes have no word boundaries, so a substring match is used;
+      the length floor is what keeps it specific.
+    """
+    normalized_quote = _normalize(quote)
+    normalized_body = _normalize(body)
+    if len(normalized_quote) < MIN_QUOTE_LENGTH:
+        return False
+    if _LATIN_CHAR.search(normalized_quote):
+        pattern = r"(?<!\w)" + re.escape(normalized_quote) + r"(?!\w)"
+        return re.search(pattern, normalized_body) is not None
+    return normalized_quote in normalized_body
 
 
 class ExpertEvidenceService:
@@ -149,8 +171,8 @@ class ExpertEvidenceService:
                             getattr(exc, "code", None) or "SOURCE_FETCH_FAILED"
                         )
                     else:
-                        body = _normalize(str(snapshot.get("excerpt") or ""))
-                        if _normalize(quote["claim_quote"]) in body:
+                        body = str(snapshot.get("excerpt") or "")
+                        if _quote_present(quote["claim_quote"], body):
                             record["quote_verified"] = 1
                             record["fetched_hash"] = snapshot.get("content_hash")
                         else:
@@ -219,7 +241,7 @@ class ExpertEvidenceService:
         if not isinstance(raw, Mapping):
             raise HotspotError("INVALID_HOTSPOT_COMMAND", "quote must be an object")
         source_type = raw.get("source_type", "other")
-        if source_type not in EVIDENCE_SOURCE_TYPES:
+        if not isinstance(source_type, str) or source_type not in EVIDENCE_SOURCE_TYPES:
             raise HotspotError(
                 "INVALID_EVIDENCE_SOURCE_TYPE",
                 f"source_type must be one of {sorted(EVIDENCE_SOURCE_TYPES)}",

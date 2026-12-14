@@ -100,8 +100,8 @@ def test_gather_rejects_fetch_failure_without_aborting_the_batch(tmp_path):
     hid = verified_candidate(candidate)
     rows = evidence.gather(
         org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="g", hotspot_id=hid,
-        quotes=[{"speaker": "Alice", "claim_quote": "xx", "source_url": "https://fixture.test/q",
-                 "source_type": "other"}],
+        quotes=[{"speaker": "Alice", "claim_quote": "从未说过的话",
+                 "source_url": "https://fixture.test/q", "source_type": "other"}],
     )["evidence"]
     assert rows[0]["quote_verified"] is False
     assert rows[0]["verify_error"] == "SOURCE_FETCH_FAILED"
@@ -168,6 +168,48 @@ def test_gather_rejects_unknown_source_type(tmp_path):
             quotes=[{"speaker": "Alice", "claim_quote": "这是范式转变",
                      "source_url": "https://fixture.test/q", "source_type": "blog"}])
     assert info.value.code == "INVALID_EVIDENCE_SOURCE_TYPE"
+
+
+def test_gather_rejects_list_source_type_without_raw_type_error(tmp_path):
+    pages = {"https://fixture.test/a": page("https://fixture.test/a", "Model X 推理提升 30%"),
+             "https://fixture.test/q": page("https://fixture.test/q", "首席科学家说：这是范式转变。")}
+    candidate, evidence = make(tmp_path, pages)
+    hid = verified_candidate(candidate)
+    with pytest.raises(HotspotError) as info:
+        evidence.gather(
+            org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="g", hotspot_id=hid,
+            quotes=[{"speaker": "Alice", "claim_quote": "这是范式转变",
+                     "source_url": "https://fixture.test/q", "source_type": ["interview"]}])
+    assert info.value.code == "INVALID_EVIDENCE_SOURCE_TYPE"
+    assert evidence.list(org_id=ORG, hotspot_id=hid) == []
+
+
+def test_gather_rejects_dict_source_type_without_raw_type_error(tmp_path):
+    pages = {"https://fixture.test/a": page("https://fixture.test/a", "Model X 推理提升 30%"),
+             "https://fixture.test/q": page("https://fixture.test/q", "首席科学家说：这是范式转变。")}
+    candidate, evidence = make(tmp_path, pages)
+    hid = verified_candidate(candidate)
+    with pytest.raises(HotspotError) as info:
+        evidence.gather(
+            org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="g", hotspot_id=hid,
+            quotes=[{"speaker": "Alice", "claim_quote": "这是范式转变",
+                     "source_url": "https://fixture.test/q", "source_type": {"x": 1}}])
+    assert info.value.code == "INVALID_EVIDENCE_SOURCE_TYPE"
+    assert evidence.list(org_id=ORG, hotspot_id=hid) == []
+
+
+def test_gather_defaults_absent_source_type_to_other(tmp_path):
+    pages = {"https://fixture.test/a": page("https://fixture.test/a", "Model X 推理提升 30%"),
+             "https://fixture.test/q": page("https://fixture.test/q", "首席科学家说：这是范式转变。")}
+    candidate, evidence = make(tmp_path, pages)
+    hid = verified_candidate(candidate)
+    rows = evidence.gather(
+        org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="g", hotspot_id=hid,
+        quotes=[{"speaker": "Alice", "claim_quote": "这是范式转变",
+                 "source_url": "https://fixture.test/q"}],
+    )["evidence"]
+    assert rows[0]["source_type"] == "other"
+    assert rows[0]["quote_verified"] is True
 
 
 # -- idempotency -------------------------------------------------------------
@@ -261,6 +303,89 @@ def test_gather_rejects_single_character_quote(tmp_path):
         evidence.gather(
             org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="g", hotspot_id=hid,
             quotes=[{"speaker": "Alice", "claim_quote": "是",
+                     "source_url": "https://fixture.test/q", "source_type": "interview"}])
+    assert info.value.code == "INVALID_HOTSPOT_COMMAND"
+    assert evidence.list(org_id=ORG, hotspot_id=hid) == []
+
+
+def test_gather_rejects_four_character_quote_below_the_floor(tmp_path):
+    pages = {"https://fixture.test/a": page("https://fixture.test/a", "Model X 推理提升 30%"),
+             "https://fixture.test/q": page("https://fixture.test/q", "首席科学家说这是范式转变，不是渐进优化。")}
+    candidate, evidence = make(tmp_path, pages)
+    hid = verified_candidate(candidate)
+    with pytest.raises(HotspotError) as info:
+        evidence.gather(
+            org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="g", hotspot_id=hid,
+            quotes=[{"speaker": "Alice", "claim_quote": "范式转变",
+                     "source_url": "https://fixture.test/q", "source_type": "interview"}])
+    assert info.value.code == "INVALID_HOTSPOT_COMMAND"
+    assert evidence.list(org_id=ORG, hotspot_id=hid) == []
+
+
+def test_gather_verifies_pure_cjk_quote_inside_sentence(tmp_path):
+    pages = {"https://fixture.test/a": page("https://fixture.test/a", "Model X 推理提升 30%"),
+             "https://fixture.test/q": page(
+                 "https://fixture.test/q", "首席科学家说这是范式转变，不是渐进优化。")}
+    candidate, evidence = make(tmp_path, pages)
+    hid = verified_candidate(candidate)
+    rows = evidence.gather(
+        org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="g", hotspot_id=hid,
+        quotes=[{"speaker": "Alice", "claim_quote": "这是范式转变",
+                 "source_url": "https://fixture.test/q", "source_type": "interview"}],
+    )["evidence"]
+    assert rows[0]["quote_verified"] is True
+
+
+def test_gather_rejects_pure_cjk_fragment_of_a_longer_word(tmp_path):
+    pages = {"https://fixture.test/a": page("https://fixture.test/a", "Model X 推理提升 30%"),
+             "https://fixture.test/q": page(
+                 "https://fixture.test/q", "首席科学家说这是范式转变，不是渐进优化。")}
+    candidate, evidence = make(tmp_path, pages)
+    hid = verified_candidate(candidate)
+    with pytest.raises(HotspotError) as info:
+        evidence.gather(
+            org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="g", hotspot_id=hid,
+            quotes=[{"speaker": "Alice", "claim_quote": "范式转",
+                     "source_url": "https://fixture.test/q", "source_type": "interview"}])
+    assert info.value.code == "INVALID_HOTSPOT_COMMAND"
+
+
+def test_gather_verifies_latin_quote_on_a_word_boundary(tmp_path):
+    pages = {"https://fixture.test/a": page("https://fixture.test/a", "Model X 推理提升 30%"),
+             "https://fixture.test/q": page("https://fixture.test/q", "this is a category page")}
+    candidate, evidence = make(tmp_path, pages)
+    hid = verified_candidate(candidate)
+    rows = evidence.gather(
+        org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="g", hotspot_id=hid,
+        quotes=[{"speaker": "Alice", "claim_quote": "category",
+                 "source_url": "https://fixture.test/q", "source_type": "interview"}],
+    )["evidence"]
+    assert rows[0]["quote_verified"] is True
+
+
+def test_gather_rejects_latin_quote_that_is_a_word_fragment(tmp_path):
+    pages = {"https://fixture.test/a": page("https://fixture.test/a", "Model X 推理提升 30%"),
+             "https://fixture.test/q": page("https://fixture.test/q", "this is a category page")}
+    candidate, evidence = make(tmp_path, pages)
+    hid = verified_candidate(candidate)
+    rows = evidence.gather(
+        org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="g", hotspot_id=hid,
+        quotes=[{"speaker": "Alice", "claim_quote": "categor",
+                 "source_url": "https://fixture.test/q", "source_type": "interview"}],
+    )["evidence"]
+    assert rows[0]["quote_verified"] is False
+    assert rows[0]["verify_error"] == "QUOTE_NOT_FOUND_IN_PAGE"
+
+
+def test_gather_rejects_short_latin_word_at_validation(tmp_path):
+    pages = {"https://fixture.test/a": page("https://fixture.test/a", "Model X 推理提升 30%"),
+             "https://fixture.test/q": page("https://fixture.test/q", "the cat sat")}
+    candidate, evidence = make(tmp_path, pages)
+    hid = verified_candidate(candidate)
+    with pytest.raises(HotspotError) as info:
+        evidence.gather(
+            org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="g", hotspot_id=hid,
+            quotes=[{"speaker": "Alice", "claim_quote": "cat",
                      "source_url": "https://fixture.test/q", "source_type": "interview"}])
     assert info.value.code == "INVALID_HOTSPOT_COMMAND"
     assert evidence.list(org_id=ORG, hotspot_id=hid) == []
