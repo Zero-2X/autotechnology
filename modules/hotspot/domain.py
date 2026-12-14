@@ -1,0 +1,75 @@
+"""Closed value sets and small helpers shared by the hotspot services."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+from typing import Any
+
+from .errors import HotspotError
+
+
+CATEGORIES = frozenset({"new_model", "agent_capability", "landing", "other"})
+CANDIDATE_STATUSES = frozenset({
+    "detected", "verified", "unverified_source", "rejected", "promoted",
+})
+EVIDENCE_SOURCE_TYPES = frozenset({
+    "official_blog", "paper", "interview", "social", "talk", "other",
+})
+HOTSPOT_DIMENSIONS = ("novelty", "impact", "verifiability", "timing_window")
+OUTPUT_DIMENSIONS = ("accuracy", "depth", "readability", "expert_citation_density", "hook_strength")
+SCORING_VERSIONS = {"hotspot": "hotspot-score-v1", "output": "output-score-v1"}
+PANEL_DISCLOSURE = "ai_panel_not_human_experts"
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def hash_json(value: Any) -> str:
+    encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def text(value: object, name: str, limit: int = 512) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit:
+        raise HotspotError(
+            "INVALID_HOTSPOT_COMMAND",
+            f"{name} must be nonempty and at most {limit} characters",
+        )
+    return value.strip()
+
+
+def optional_text(value: object, name: str, limit: int = 512) -> str | None:
+    if value is None or value == "":
+        return None
+    return text(value, name, limit)
+
+
+def uuid_text(value: object, name: str) -> str:
+    from uuid import UUID
+    try:
+        return str(UUID(str(value)))
+    except (TypeError, ValueError) as exc:
+        raise HotspotError("INVALID_HOTSPOT_COMMAND", f"{name} must be a UUID") from exc
+
+
+def category(value: object) -> str:
+    if value not in CATEGORIES:
+        raise HotspotError("INVALID_CATEGORY", f"category must be one of {sorted(CATEGORIES)}")
+    return str(value)
+
+
+def timestamp(value: object, name: str, *, optional: bool = False) -> str | None:
+    if value is None and optional:
+        return None
+    if not isinstance(value, str):
+        raise HotspotError("INVALID_TIMESTAMP", f"{name} must be a UTC timestamp")
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise HotspotError("INVALID_TIMESTAMP", f"{name} must be a UTC timestamp") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
+        raise HotspotError("INVALID_TIMESTAMP", f"{name} must use UTC")
+    return parsed.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")

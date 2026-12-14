@@ -72,7 +72,7 @@ def test_checker_distinguishes_sql_upsert_and_validation_messages(tmp_path: Path
 
 def test_workspace_table_ownership_does_not_authorize_another_module_or_unknown_table(tmp_path: Path) -> None:
     policy = load_policy()
-    assert policy['baseline_version'] == 3
+    assert policy['baseline_version'] == 4
     assert policy['table_owners']['console_sessions'] == 'iam'
     module = tmp_path / 'modules/topic'
     module.mkdir(parents=True)
