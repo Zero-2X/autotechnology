@@ -130,6 +130,10 @@ def install_hotspot_routes(
     def desk_script():
         return _desk_file(desk_dir, "app.js", "text/javascript")
 
+    @app.get("/hotspot-desk/url.js", include_in_schema=False)
+    def desk_url_module():
+        return _desk_file(desk_dir, "url.js", "text/javascript")
+
     @app.get("/hotspot-desk/styles.css", include_in_schema=False)
     def desk_styles():
         return _desk_file(desk_dir, "styles.css", "text/css")

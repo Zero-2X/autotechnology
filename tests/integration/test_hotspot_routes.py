@@ -291,3 +291,17 @@ def test_static_desk_page_served(setup):
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
     assert "no-store" in response.headers["cache-control"]
+
+
+def test_static_url_module_served(setup):
+    if not (DIST / "url.js").exists():
+        pytest.skip("apps/hotspot-desk/dist is built by Task 9")
+    value, _ = setup
+    response = value.get("/hotspot-desk/url.js")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/javascript")
+    assert "safeHttpUrl" in response.text
+    assert response.headers["content-security-policy"] == (
+        "default-src 'self'; object-src 'none'; base-uri 'none'; "
+        "frame-ancestors 'none'; form-action 'self'"
+    )

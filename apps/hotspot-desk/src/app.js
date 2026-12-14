@@ -1,5 +1,7 @@
 'use strict';
 
+import { safeHttpUrl } from './url.js';
+
 /*
  * Hotspot desk client.
  *
@@ -65,6 +67,16 @@ function h(tag, attrs = {}, ...children) {
   }
   append(node, children);
   return node;
+}
+
+// Only http(s) URLs become links.  Anything else (javascript:, data:, …)
+// is rendered as plain text so a model-supplied URL cannot become an href.
+function linkOrText(url, label = url) {
+  const href = safeHttpUrl(url);
+  const text = label || url || '';
+  return href
+    ? h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text)
+    : h('span', {}, text);
 }
 
 function newKey() {
@@ -309,9 +321,7 @@ function sourceSection(sources) {
   for (const source of sources) {
     const url = source.url || '';
     const title = source.title || url || '未命名来源';
-    const link = url
-      ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, title)
-      : h('span', {}, title);
+    const link = url ? linkOrText(url, title) : h('span', {}, title);
     const stateText = source.fetch_ok
       ? `已抓取${source.http_status ? ` · HTTP ${source.http_status}` : ''}${source.fetched_at ? ` · ${fmtTime(source.fetched_at)}` : ''}`
       : `未通过 · ${source.fetch_error || '尚未核验'}`;
@@ -343,7 +353,7 @@ function quoteSection(evidence) {
       h('div', { class: 'who' },
         [typeLabel, row.published_at ? fmtDay({ detected_at: row.published_at }) : ''].filter(Boolean).join(' · ')),
       row.source_url
-        ? h('div', {}, h('a', { href: row.source_url, target: '_blank', rel: 'noopener noreferrer' }, row.source_url))
+        ? h('div', {}, linkOrText(row.source_url, row.source_url))
         : null,
     ));
   }
