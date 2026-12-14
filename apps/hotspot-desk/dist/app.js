@@ -620,26 +620,42 @@ async function submitRun(event) {
   errorNode.textContent = '';
   submit.disabled = true;
   submit.textContent = '扫描中…';
+  let run;
   try {
-    const run = await request('/internal/hotspots:run', {
+    run = await request('/internal/hotspots:run', {
       method: 'POST', body: { query, platforms },
     });
-    dialog.close();
-    const status = run && run.status;
-    if (status === 'blocked') {
-      const stage = STAGE_LABELS[run.stage] || run.stage || '未知阶段';
-      showNotice(`扫描已在「${stage}」阶段被拦截：${run.reason || '未通过代码级检查'}`, 'bad');
-    } else {
-      showNotice('扫描完成，已生成草稿与评分。', 'ok');
-    }
-    await loadList();
-    const candidate = run && run.candidate;
-    if (candidate && candidate.id) await selectHotspot(candidate.id);
   } catch (failure) {
+    // Keep the dialog open so the operator can fix the query and retry.
     errorNode.textContent = failure.message;
-  } finally {
     submit.disabled = false;
     submit.textContent = '开始扫描';
+    return;
+  }
+  dialog.close();
+  submit.disabled = false;
+  submit.textContent = '开始扫描';
+  const status = run && run.status;
+  if (status === 'blocked') {
+    const stage = STAGE_LABELS[run.stage] || run.stage || '未知阶段';
+    showNotice(`扫描已在「${stage}」阶段被拦截：${run.reason || '未通过代码级检查'}`, 'bad');
+  } else {
+    showNotice('扫描完成，已生成草稿与评分。', 'ok');
+  }
+  const candidate = run && run.candidate;
+  if (!candidate || !candidate.id) return;
+  try {
+    await loadList();
+    // A candidate that the active status/category filter hides would be
+    // selected yet not visible in the list; clear the filters in that case.
+    if (!state.items.some((item) => item.id === candidate.id)) {
+      $('#filter-status').value = '';
+      $('#filter-category').value = '';
+      await loadList();
+    }
+    await selectHotspot(candidate.id);
+  } catch (failure) {
+    showNotice(`扫描结果已保存，但刷新列表失败：${failure.message}`, 'bad');
   }
 }
 
