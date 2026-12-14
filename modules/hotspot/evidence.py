@@ -11,11 +11,10 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from threading import RLock
 from typing import Any, Mapping, Sequence
 from uuid import uuid4
 
-from .candidate import FetchPort
+from ._store import HotspotStore
 from .domain import (
     EVIDENCE_SOURCE_TYPES,
     hash_json,
@@ -26,16 +25,38 @@ from .domain import (
     uuid_text,
 )
 from .errors import HotspotError
-from .infrastructure import initialize
+from .ports import FetchPort
 
 MAX_QUOTES = 20
 MIN_QUOTE_LENGTH = 6
+MAX_QUOTE_LENGTH = 1200
 GATE_STATUSES = frozenset({"verified", "promoted"})
-_LATIN_CHAR = re.compile(r"[A-Za-z]")
+_ASCII_WORD_CHAR = re.compile(r"[0-9A-Za-z_]")
 
 
 def _normalize(value: str) -> str:
     return " ".join(value.split())
+
+
+def _word_edge(char: str) -> bool:
+    return bool(_ASCII_WORD_CHAR.fullmatch(char))
+
+
+def _display(value: object) -> str | None:
+    """Best-effort display text for a field that may have failed validation."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return value.strip() or None
+    return str(value)
+
+
+class _FetchFailure(Exception):
+    """Marks a fetch that produced something unusable but raised nothing."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
 
 
 def _quote_present(quote: str, body: str) -> bool:
@@ -43,79 +64,28 @@ def _quote_present(quote: str, body: str) -> bool:
 
     - Too-short quotes are never accepted: they are indistinguishable from
       incidental common substrings.
-    - Latin-containing quotes must match on word boundaries so `cat` does not
-      match inside `category`.
-    - Pure-CJK quotes have no word boundaries, so a substring match is used;
-      the length floor is what keeps it specific.
+    - An edge that is an ASCII word character must sit on a word boundary so
+      `categor` does not match inside `category`.  `\\w` is deliberately not
+      used: in Unicode mode it also matches CJK, which would make every quote
+      adjacent to CJK text unmatchable.
+    - Edges that are not ASCII word characters (for example CJK) have no word
+      boundary, so they are matched literally; the length floor is what keeps
+      a pure-CJK match specific.
     """
     normalized_quote = _normalize(quote)
     normalized_body = _normalize(body)
     if len(normalized_quote) < MIN_QUOTE_LENGTH:
         return False
-    if _LATIN_CHAR.search(normalized_quote):
-        pattern = r"(?<!\w)" + re.escape(normalized_quote) + r"(?!\w)"
-        return re.search(pattern, normalized_body) is not None
-    return normalized_quote in normalized_body
+    left = r"(?<![0-9A-Za-z_])" if _word_edge(normalized_quote[0]) else ""
+    right = r"(?![0-9A-Za-z_])" if _word_edge(normalized_quote[-1]) else ""
+    pattern = left + re.escape(normalized_quote) + right
+    return re.search(pattern, normalized_body) is not None
 
 
-class ExpertEvidenceService:
+class ExpertEvidenceService(HotspotStore):
     def __init__(self, database: str, *, fetcher: FetchPort) -> None:
         self._fetcher = fetcher
-        self._connection = sqlite3.connect(
-            str(database), timeout=30, check_same_thread=False,
-        )
-        self._connection.execute("PRAGMA foreign_keys=ON")
-        self._connection.row_factory = sqlite3.Row
-        initialize(self._connection)
-        self._lock = RLock()
-
-    def close(self) -> None:
-        self._connection.close()
-
-    # -- command bookkeeping -------------------------------------------------
-
-    def _prior(self, org: str, key: str, digest: str) -> dict[str, Any] | None:
-        row = self._connection.execute(
-            "SELECT payload_hash, response FROM hotspot_commands "
-            "WHERE org_id = ? AND idempotency_key = ?",
-            (org, key),
-        ).fetchone()
-        if row is None:
-            return None
-        if row["payload_hash"] != digest:
-            raise HotspotError(
-                "IDEMPOTENCY_KEY_REUSED", "command payload differs from prior request",
-            )
-        return json.loads(row["response"])
-
-    def _save_command(
-        self, org: str, key: str, digest: str, actor: str, trace: str,
-        response: dict[str, Any],
-    ) -> None:
-        self._connection.execute(
-            "INSERT INTO hotspot_commands "
-            "(org_id, idempotency_key, payload_hash, actor_id, trace_id, response) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (org, key, digest, actor, trace,
-             json.dumps(response, ensure_ascii=False, sort_keys=True)),
-        )
-
-    def _emit(
-        self, org: str, hotspot_id: str, event_type: str, payload: dict[str, Any],
-    ) -> int:
-        sequence = self._connection.execute(
-            "SELECT COALESCE(MAX(sequence), 0) + 1 FROM hotspot_events "
-            "WHERE org_id = ? AND hotspot_id = ?",
-            (org, hotspot_id),
-        ).fetchone()[0]
-        self._connection.execute(
-            "INSERT INTO hotspot_events "
-            "(event_id, org_id, hotspot_id, event_type, sequence, envelope) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (str(uuid4()), org, hotspot_id, event_type, sequence,
-             json.dumps(payload, ensure_ascii=False, sort_keys=True)),
-        )
-        return sequence
+        super().__init__(database)
 
     # -- commands ------------------------------------------------------------
 
@@ -135,74 +105,60 @@ class ExpertEvidenceService:
                 f"quotes must contain 1 to {MAX_QUOTES} items",
             )
         normalized = [self._normalize_quote(raw) for raw in quotes]
-        digest = hash_json({"hotspot_id": identity, "quotes": normalized})
+        # Hash only the caller-supplied fields, so the digest is independent of
+        # the verification bookkeeping and stays stable across replays.
+        digest = hash_json({
+            "hotspot_id": identity,
+            "quotes": [
+                {k: v for k, v in quote.items()
+                 if k not in {"verify_error", "verify_detail"}}
+                for quote in normalized
+            ],
+        })
+        # Replays must never touch the network, so the read-only idempotency
+        # and gate checks run before any fetch and before the write lock.  The
+        # lock is still held for these reads because one connection is shared
+        # across threads; only the network work happens outside it.
         with self._lock:
-            self._connection.execute("BEGIN IMMEDIATE")
-            try:
-                prior = self._prior(tenant, key, digest)
-                if prior is not None:
-                    self._connection.commit()
-                    return prior
-                row = self._connection.execute(
-                    "SELECT status FROM hotspot_candidates WHERE org_id = ? AND id = ?",
-                    (tenant, identity),
-                ).fetchone()
-                if row is None:
-                    raise HotspotError(
-                        "HOTSPOT_NOT_FOUND", "hotspot candidate does not exist",
-                    )
-                if row["status"] not in GATE_STATUSES:
-                    raise HotspotError(
-                        "PIPELINE_GATE_BLOCKED",
-                        "expert evidence gathering requires a verified hotspot",
-                    )
-                stored: list[dict[str, Any]] = []
-                for quote in normalized:
-                    record = dict(quote)
-                    record.update({
-                        "id": str(uuid4()), "org_id": tenant, "hotspot_id": identity,
-                        "quote_verified": 0, "verify_error": None,
-                        "fetched_hash": None, "captured_at": now(),
-                    })
-                    try:
-                        snapshot = self._fetcher(quote["source_url"])
-                    except Exception as exc:  # any fetch failure fails this quote closed
-                        record["verify_error"] = (
-                            getattr(exc, "code", None) or "SOURCE_FETCH_FAILED"
-                        )
-                    else:
-                        body = str(snapshot.get("excerpt") or "")
-                        if _quote_present(quote["claim_quote"], body):
-                            record["quote_verified"] = 1
-                            record["fetched_hash"] = snapshot.get("content_hash")
-                        else:
-                            record["verify_error"] = "QUOTE_NOT_FOUND_IN_PAGE"
-                    self._connection.execute(
-                        "INSERT INTO hotspot_evidence "
-                        "(id, org_id, hotspot_id, source_url, quote_verified, payload, captured_at) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        (record["id"], tenant, identity, record["source_url"],
-                         record["quote_verified"],
-                         json.dumps(record, ensure_ascii=False, sort_keys=True),
-                         record["captured_at"]),
-                    )
-                    stored.append({**record, "quote_verified": bool(record["quote_verified"])})
-                self._emit(
-                    tenant, identity, "hotspot.evidence_gathered",
-                    {
-                        "hotspot_id": identity,
-                        "at": now(),
-                        "verified": sum(1 for row in stored if row["quote_verified"]),
-                        "total": len(stored),
-                    },
+            prior = self._prior(tenant, key, digest)
+            if prior is not None:
+                return prior
+            self._candidate_version(tenant, identity)
+        snapshots = self._fetch_snapshots(normalized)
+        with self.transaction():
+            prior = self._prior(tenant, key, digest)
+            if prior is not None:
+                return prior
+            self._candidate_version(tenant, identity)
+            stored: list[dict[str, Any]] = []
+            for quote in normalized:
+                record = self._record(tenant, identity, quote)
+                if record["verify_error"] is None:
+                    self._apply_snapshot(record, snapshots[quote["source_url"]])
+                self._connection.execute(
+                    "INSERT INTO hotspot_evidence "
+                    "(id, org_id, hotspot_id, source_url, quote_verified, payload, captured_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (record["id"], tenant, identity, record["source_url"],
+                     record["quote_verified"],
+                     json.dumps(record, ensure_ascii=False, sort_keys=True),
+                     record["captured_at"]),
                 )
-                response = {"evidence": stored}
-                self._save_command(tenant, key, digest, actor, trace, response)
-                self._connection.commit()
-                return response
-            except BaseException:
-                self._connection.rollback()
-                raise
+                stored.append({**record, "quote_verified": bool(record["quote_verified"])})
+            self._emit(
+                org_id=tenant, hotspot_id=identity, actor_id=actor,
+                trace_id=trace, idempotency_key=key,
+                event_type="hotspot.evidence_gathered",
+                payload={
+                    "hotspot_id": identity,
+                    "at": now(),
+                    "verified": sum(1 for row in stored if row["quote_verified"]),
+                    "total": len(stored),
+                },
+            )
+            response = {"evidence": stored}
+            self._save_command(tenant, key, digest, actor, trace, response)
+            return response
 
     # -- reads ---------------------------------------------------------------
 
@@ -236,30 +192,152 @@ class ExpertEvidenceService:
 
     # -- helpers -------------------------------------------------------------
 
+    def _candidate_version(self, tenant: str, identity: str) -> int:
+        row = self._connection.execute(
+            "SELECT status, version FROM hotspot_candidates WHERE org_id = ? AND id = ?",
+            (tenant, identity),
+        ).fetchone()
+        if row is None:
+            raise HotspotError("HOTSPOT_NOT_FOUND", "hotspot candidate does not exist")
+        if row["status"] not in GATE_STATUSES:
+            raise HotspotError(
+                "PIPELINE_GATE_BLOCKED",
+                "expert evidence gathering requires a verified hotspot",
+            )
+        return row["version"]
+
+    def _fetch_snapshots(
+        self, quotes: Sequence[dict[str, Any]],
+    ) -> dict[str, Mapping[str, Any] | Exception]:
+        """Fetch each distinct URL once, before the write transaction opens.
+
+        Deferring the network work means a crash mid-fetch leaves no partial
+        writes, and a URL repeated across quotes costs a single fetch.  A
+        fetcher that returns something other than a mapping is recorded as a
+        failed snapshot instead of aborting the batch.
+        """
+        snapshots: dict[str, Mapping[str, Any] | Exception] = {}
+        for quote in quotes:
+            url = quote["source_url"]
+            if quote["verify_error"] is not None or not url or url in snapshots:
+                continue
+            try:
+                snapshot = self._fetcher(url)
+                if not isinstance(snapshot, Mapping):
+                    raise _FetchFailure("SOURCE_FETCH_FAILED")
+                snapshots[url] = snapshot
+            except Exception as exc:  # any fetch failure fails only this quote closed
+                snapshots[url] = exc
+        return snapshots
+
+    @staticmethod
+    def _record(tenant: str, identity: str, quote: Mapping[str, Any]) -> dict[str, Any]:
+        record = dict(quote)
+        record.update({
+            "id": str(uuid4()), "org_id": tenant, "hotspot_id": identity,
+            "quote_verified": 0, "fetched_hash": None, "captured_at": now(),
+        })
+        return record
+
+    @staticmethod
+    def _apply_snapshot(
+        record: dict[str, Any], snapshot: Mapping[str, Any] | Exception,
+    ) -> None:
+        if isinstance(snapshot, Exception):
+            record["verify_error"] = (
+                getattr(snapshot, "code", None) or "SOURCE_FETCH_FAILED"
+            )
+            return
+        body = str(snapshot.get("excerpt") or "")
+        if not _quote_present(record["claim_quote"], body):
+            record["verify_error"] = "QUOTE_NOT_FOUND_IN_PAGE"
+            return
+        content_hash = snapshot.get("content_hash")
+        if not isinstance(content_hash, str) or not content_hash:
+            # A verified row without a hash cannot be traced; fail closed.
+            record["verify_error"] = "SOURCE_FETCH_FAILED"
+            return
+        record["quote_verified"] = 1
+        record["fetched_hash"] = content_hash
+
     @staticmethod
     def _normalize_quote(raw: object) -> dict[str, Any]:
+        """Structurally validate one quote, recording field failures in the row.
+
+        A structurally invalid *request* still raises.  A quote object whose
+        fields fail validation becomes an unverified row instead, so a single
+        bad model output cannot discard the rest of the batch.  Failed fields
+        are stored only as display-safe text and are never trusted.
+        """
         if not isinstance(raw, Mapping):
             raise HotspotError("INVALID_HOTSPOT_COMMAND", "quote must be an object")
-        source_type = raw.get("source_type", "other")
-        if not isinstance(source_type, str) or source_type not in EVIDENCE_SOURCE_TYPES:
-            raise HotspotError(
-                "INVALID_EVIDENCE_SOURCE_TYPE",
+        error: str | None = None
+        detail: str | None = None
+
+        def fail(code: str, why: str) -> None:
+            nonlocal error, detail
+            if error is None:
+                error, detail = code, why
+
+        try:
+            speaker: str | None = text(raw.get("speaker"), "speaker", 120)
+        except HotspotError:
+            speaker = None
+            fail("INVALID_QUOTE", "speaker must be nonempty and at most 120 characters")
+
+        claim_raw = raw.get("claim_quote")
+        if not isinstance(claim_raw, str):
+            claim_quote = ""
+            fail("INVALID_QUOTE", "claim_quote must be a string")
+        else:
+            claim_quote = claim_raw.strip()
+            if not MIN_QUOTE_LENGTH <= len(claim_quote) <= MAX_QUOTE_LENGTH:
+                fail(
+                    "INVALID_QUOTE",
+                    f"claim_quote must be {MIN_QUOTE_LENGTH} to "
+                    f"{MAX_QUOTE_LENGTH} characters",
+                )
+
+        try:
+            source_url: str = text(raw.get("source_url"), "source_url", 2048)
+        except HotspotError:
+            source_url = ""
+            fail("INVALID_QUOTE", "source_url must be nonempty and at most 2048 characters")
+
+        published_at: str | None = None
+        try:
+            published_at = timestamp(raw.get("published_at"), "published_at", optional=True)
+        except HotspotError:
+            fail("INVALID_QUOTE", "published_at must be a UTC timestamp")
+
+        optional_fields: dict[str, str | None] = {}
+        for field, limit in (("speaker_role", 160), ("speaker_org", 160)):
+            try:
+                optional_fields[field] = optional_text(raw.get(field), field, limit)
+            except HotspotError:
+                optional_fields[field] = _display(raw.get(field))
+                fail("INVALID_QUOTE", f"{field} must be at most {limit} characters")
+
+        raw_type = raw.get("source_type", "other")
+        if not isinstance(raw_type, str) or raw_type not in EVIDENCE_SOURCE_TYPES:
+            fail(
+                "INVALID_SOURCE_TYPE",
                 f"source_type must be one of {sorted(EVIDENCE_SOURCE_TYPES)}",
             )
-        claim_quote = text(raw.get("claim_quote"), "claim_quote", 1200)
-        if len(claim_quote) < MIN_QUOTE_LENGTH:
-            raise HotspotError(
-                "INVALID_HOTSPOT_COMMAND",
-                f"claim_quote must be at least {MIN_QUOTE_LENGTH} characters",
-            )
+            source_type = _display(raw_type) or "other"
+        else:
+            source_type = raw_type
+
         return {
-            "speaker": text(raw.get("speaker"), "speaker", 120),
-            "speaker_role": optional_text(raw.get("speaker_role"), "speaker_role", 160),
-            "speaker_org": optional_text(raw.get("speaker_org"), "speaker_org", 160),
+            "speaker": speaker if speaker is not None else "(invalid)",
+            "speaker_role": optional_fields["speaker_role"],
+            "speaker_org": optional_fields["speaker_org"],
             "claim_quote": claim_quote,
-            "source_url": text(raw.get("source_url"), "source_url", 2048),
+            "source_url": source_url,
             "source_type": source_type,
-            "published_at": timestamp(raw.get("published_at"), "published_at", optional=True),
+            "published_at": published_at,
+            "verify_error": error,
+            "verify_detail": detail,
         }
 
 

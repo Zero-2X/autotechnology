@@ -2867,7 +2867,7 @@ _QUOTE_SCHEMA = {
                     "speaker": {"type": "string", "minLength": 1, "maxLength": 120},
                     "speaker_role": {"type": "string", "maxLength": 160},
                     "speaker_org": {"type": "string", "maxLength": 160},
-                    "claim_quote": {"type": "string", "minLength": 2, "maxLength": 1200},
+                    "claim_quote": {"type": "string", "minLength": 6, "maxLength": 1200},
                     "source_url": {"type": "string"},
                     "source_type": {"enum": ["official_blog", "paper", "interview",
                                              "social", "talk", "other"]},
