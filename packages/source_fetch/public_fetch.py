@@ -30,6 +30,10 @@ class PublicFetchError(ValueError):
 MAX_SOURCE_BYTES = 1_500_000
 MAX_EXCERPT_CHARS = 16_000
 _ALLOWED_CONTENT_TYPES = {"text/html", "application/xhtml+xml", "text/plain", "application/json"}
+_SKIPPED_TAGS = {
+    "nav", "header", "footer", "aside", "form", "svg",
+    "canvas", "template", "script", "style", "noscript",
+}
 
 
 class _ReadableTextParser(HTMLParser):
@@ -43,7 +47,7 @@ class _ReadableTextParser(HTMLParser):
         self._skip = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag in {"script", "style", "noscript"}:
+        if tag in _SKIPPED_TAGS:
             self._skip += 1
         elif tag == "title":
             self._in_title = True
@@ -51,7 +55,7 @@ class _ReadableTextParser(HTMLParser):
             self._in_content += 1
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in {"script", "style", "noscript"} and self._skip:
+        if tag in _SKIPPED_TAGS and self._skip:
             self._skip -= 1
         elif tag == "title":
             self._in_title = False
@@ -148,7 +152,13 @@ def fetch_public_snapshot(
                         f"source page returned HTTP {response.status_code}",
                     )
                 content_length = response.headers.get("content-length")
-                declared = int(content_length) if content_length else None
+                try:
+                    declared = int(content_length) if content_length else None
+                except ValueError as exc:
+                    raise PublicFetchError(
+                        "SOURCE_FETCH_FAILED",
+                        "source response has an invalid content length",
+                    ) from exc
                 if declared is not None and declared > MAX_SOURCE_BYTES:
                     raise PublicFetchError("SOURCE_TOO_LARGE", "source response exceeds the 1.5 MB limit")
                 chunks: list[bytes] = []

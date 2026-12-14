@@ -69,3 +69,33 @@ def test_fetch_fails_closed_on_redirect_and_error():
     with pytest.raises(PublicFetchError) as info:
         fetch_public_snapshot("https://93.184.216.34/b", transport=httpx.MockTransport(failure))
     assert info.value.code == "SOURCE_FETCH_FAILED"
+
+
+def test_readable_text_strips_page_chrome_when_no_semantic_region():
+    from packages.source_fetch.public_fetch import readable_text
+
+    body = (b"<nav>Sign in Pricing</nav><header>Account</header>"
+            b"<aside>Ads</aside><p>Real body text.</p><footer>Terms</footer>")
+    title, text, _digest = readable_text(body, "text/html")
+    assert "Real body text." in text
+    for chrome in ("Sign in", "Pricing", "Account", "Ads", "Terms"):
+        assert chrome not in text
+
+
+def test_readable_text_handles_nested_skipped_regions():
+    from packages.source_fetch.public_fetch import readable_text
+
+    body = b"<nav><nav><a>Home</a></nav><a>Docs</a></nav><p>Keep me.</p>"
+    _title, text, _digest = readable_text(body, "text/html")
+    assert text.strip() == "Keep me."
+
+
+def test_fetch_rejects_malformed_content_length():
+    def handler(request):
+        return httpx.Response(200, headers={"content-type": "text/html",
+                                            "content-length": "not-a-number"},
+                              text="<p>x</p>")
+
+    with pytest.raises(PublicFetchError) as info:
+        fetch_public_snapshot("https://93.184.216.34/bad", transport=httpx.MockTransport(handler))
+    assert info.value.code == "SOURCE_FETCH_FAILED"
