@@ -10,13 +10,23 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from fastapi import Header, HTTPException, Request
+from fastapi import Header, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 
+from adapters.platform_browser import BrowserLaunchError
+from integrations.langchain.model import ModelError
 from modules.hotspot import HotspotError
+from modules.hotspot.domain import hash_json
+from modules.hotspot.pipeline import MAX_BASE_KEY_LENGTH
 
 
+# MVP text-first support.  Only 小红书 publishes a text-only draft; 抖音 is
+# discoverable but its publish needs a video asset (see PUBLISH_VIDEO_REQUIRED).
+# This literal is kept deliberately: the pipeline exposes no platform config,
+# and widening it must be a conscious change.
 _PLATFORMS = {"小红书", "抖音"}
+_VIDEO_PLATFORMS = {"抖音", "YouTube", "TikTok"}
+_PUBLISH_KEY_PREFIX = "publish:"
 _CONFLICT_CODES = {
     "IDEMPOTENCY_KEY_REUSED",
     "INVALID_STATUS_TRANSITION",
@@ -28,8 +38,11 @@ _CONFLICT_CODES = {
     "DRAFT_ID_CONFLICT",
     "DRAFT_PLATFORM_MISSING",
     "DRAFT_EMPTY",
+    "PUBLISH_VIDEO_REQUIRED",
 }
-_UPSTREAM_CODES = {"SEARCH_RETURNED_NOTHING", "SEARCH_UNSUPPORTED"}
+_UPSTREAM_CODES = {"SEARCH_RETURNED_NOTHING"}
+# Server-side misconfiguration: the request is fine, so it is not a 4xx.
+_CONFIG_CODES = {"PANEL_CONFIG_INVALID", "SCORING_CONFIG_INVALID"}
 _PAGE_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none'; "
                                "frame-ancestors 'none'; form-action 'self'",
@@ -46,6 +59,8 @@ def _error(exc: HotspotError) -> HTTPException:
         status = 409
     elif exc.code in _UPSTREAM_CODES:
         status = 502
+    elif exc.code in _CONFIG_CODES:
+        status = 500
     else:
         status = 400
     return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
@@ -80,10 +95,24 @@ def install_hotspot_routes(
                 header_uuid(current.actor_id, "X-Actor-Id"), current)
 
     def call(fn):
+        # Only the three known upstream types are mapped.  Everything else
+        # propagates so FastAPI still surfaces it as a real 500.
         try:
             return success_response(fn())
         except HotspotError as exc:
             raise _error(exc) from exc
+        except ModelError as exc:
+            raise HTTPException(status_code=502, detail={
+                "code": "MODEL_UNAVAILABLE", "message": str(exc),
+            }) from exc
+        except BrowserLaunchError as exc:
+            raise HTTPException(status_code=409, detail={
+                "code": exc.code, "message": str(exc),
+            }) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail={
+                "code": "INVALID_REQUEST", "message": str(exc),
+            }) from exc
 
     def require_key(value: str | None) -> str:
         try:
@@ -128,7 +157,7 @@ def install_hotspot_routes(
         return call(read)
 
     @app.post("/internal/hotspots:run", include_in_schema=False)
-    def run_pipeline(command: dict[str, Any], request: Request,
+    def run_pipeline(command: dict[str, Any],
                      idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
         org_id, actor_id, current = context()
         key = require_key(idempotency_key)
@@ -151,8 +180,14 @@ def install_hotspot_routes(
     @app.post("/internal/hotspots/{hotspot_id}:publish", include_in_schema=False)
     def prepare_publish(hotspot_id: str, command: dict[str, Any],
                         idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
-        org_id, _, _ = context()
-        require_key(idempotency_key)
+        org_id, actor_id, current = context()
+        key = require_key(idempotency_key)
+        publish_key = f"{_PUBLISH_KEY_PREFIX}{key}"
+        if len(publish_key) > MAX_BASE_KEY_LENGTH:
+            raise HTTPException(status_code=400, detail={
+                "code": "INVALID_IDEMPOTENCY_KEY",
+                "message": f"Idempotency-Key must be at most {MAX_BASE_KEY_LENGTH} characters",
+            })
         platform = command.get("platform")
         account_key = command.get("account_key")
         if platform not in _PLATFORMS:
@@ -164,24 +199,46 @@ def install_hotspot_routes(
             raise HTTPException(status_code=400, detail={
                 "code": "INVALID_HOTSPOT_COMMAND", "message": "account_key is required",
             })
+        account_key = account_key.strip()
 
         def start() -> dict[str, Any]:
             draft = pipeline.candidates.latest_draft(org_id=org_id, hotspot_id=hotspot_id)
             if not draft:
                 raise HotspotError("DRAFT_REQUIRED",
                                    "run the pipeline before preparing a publish")
+            digest = hash_json({
+                "hotspot_id": hotspot_id, "platform": platform,
+                "account_key": account_key, "draft_id": draft["draft_id"],
+            })
+            # A retried publish must not open a second browser session.
+            prior = pipeline.candidates.pipeline_command_lookup(
+                org_id=org_id, idempotency_key=publish_key, digest=digest,
+            )
+            if prior is not None:
+                return prior
             variants = draft.get("variants") or []
             variant = next((row for row in variants if row.get("platform") == platform), None)
             if variant is None:
                 raise HotspotError("DRAFT_PLATFORM_MISSING",
                                    f"the draft has no {platform} variant")
-            return launch(platform, account_key.strip(), {
+            if platform in _VIDEO_PLATFORMS and not (
+                    draft.get("video_path") or draft.get("video_url")
+                    or variant.get("video_path") or variant.get("video_url")):
+                raise HotspotError(
+                    "PUBLISH_VIDEO_REQUIRED",
+                    f"{platform} 发布需要视频文件；当前草稿只有文字稿",
+                )
+            response = launch(platform, account_key, {
                 "content_id": draft["draft_id"],
                 "title": variant.get("title") or "",
                 "body": variant.get("body") or "",
                 "hashtags": variant.get("hashtags") or [],
                 "media_assets": variant.get("media_assets") or [],
             })
+            return pipeline.candidates.pipeline_command_save(
+                org_id=org_id, actor_id=actor_id, trace_id=current.trace_id,
+                idempotency_key=publish_key, digest=digest, response=response,
+            )
 
         return call(start)
 

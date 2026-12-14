@@ -627,9 +627,14 @@ def create_app(
     app.state._topic_grounding_gate_enabled = enable_topic_grounding_gate
 
     if hotspot_pipeline is None:
-        hotspot_db_path = CONSOLE_STATE_PATH.with_name('hotspot-desk.sqlite3') if runtime_config['authentication_required'] else ':memory:'
-        if hotspot_db_path != ':memory:':
-            Path(hotspot_db_path).parent.mkdir(parents=True, exist_ok=True)
+        # The pipeline opens one connection per service, so `:memory:` would
+        # give each service its own database and make every read-back fail.
+        # Development gets its own file rather than sharing auth-mode state.
+        hotspot_db_path = CONSOLE_STATE_PATH.with_name(
+            'hotspot-desk.sqlite3' if runtime_config['authentication_required']
+            else 'hotspot-desk-dev.sqlite3'
+        )
+        Path(hotspot_db_path).parent.mkdir(parents=True, exist_ok=True)
 
         def _hotspot_search(*, query, prompt_messages, response_schema):
             return generate_structured(messages=list(prompt_messages),

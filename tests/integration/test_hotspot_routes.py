@@ -6,7 +6,9 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from adapters.platform_browser import BrowserLaunchError
 from apps.api.main import create_app
+from integrations.langchain.model import ModelError
 from modules.hotspot.pipeline import HotspotPipeline
 
 
@@ -163,6 +165,113 @@ def test_publish_rejects_platform_without_variant(setup):
                           headers={"Idempotency-Key": str(uuid4())})
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "DRAFT_PLATFORM_MISSING"
+
+
+def test_publish_to_douyin_requires_video(setup):
+    value, _ = setup
+    hotspot_id = run(value, platforms=["抖音"]).json()["data"]["candidate"]["id"]
+    response = value.post(f"/internal/hotspots/{hotspot_id}:publish",
+                          json={"platform": "抖音", "account_key": "default"},
+                          headers={"Idempotency-Key": str(uuid4())})
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "PUBLISH_VIDEO_REQUIRED"
+    assert LAUNCH_CALLS == []
+
+
+def test_publish_is_idempotent_for_a_repeated_key(setup):
+    value, _ = setup
+    hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
+    key = str(uuid4())
+    body = {"platform": "小红书", "account_key": "default"}
+    first = value.post(f"/internal/hotspots/{hotspot_id}:publish", json=body,
+                       headers={"Idempotency-Key": key})
+    second = value.post(f"/internal/hotspots/{hotspot_id}:publish", json=body,
+                        headers={"Idempotency-Key": key})
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+    assert second.json()["data"] == first.json()["data"]
+    assert len(LAUNCH_CALLS) == 1
+
+
+def test_publish_reuses_key_for_a_different_platform_is_a_conflict(setup):
+    value, _ = setup
+    hotspot_id = run(value, platforms=["小红书", "抖音"]).json()["data"]["candidate"]["id"]
+    key = str(uuid4())
+    first = value.post(f"/internal/hotspots/{hotspot_id}:publish",
+                       json={"platform": "小红书", "account_key": "default"},
+                       headers={"Idempotency-Key": key})
+    assert first.status_code == 200, first.text
+    second = value.post(f"/internal/hotspots/{hotspot_id}:publish",
+                        json={"platform": "抖音", "account_key": "default"},
+                        headers={"Idempotency-Key": key})
+    assert second.status_code == 409
+    assert second.json()["detail"]["code"] == "IDEMPOTENCY_KEY_REUSED"
+
+
+def test_model_error_is_a_structured_502():
+    class FailingPipeline:
+        def run(self, **_kwargs):
+            raise ModelError("MODEL_UNAVAILABLE", "transport failed")
+        candidates = evidence = panels = scores = None
+        def close(self):
+            pass
+
+    app = create_app(hotspot_pipeline=FailingPipeline(), hotspot_launch=fake_launch)
+    value = TestClient(app)
+    value.headers.update({"X-Org-Id": ORG, "X-Actor-Id": ACTOR})
+    try:
+        response = run(value)
+    finally:
+        value.close()
+    assert response.status_code == 502
+    assert response.json()["detail"]["code"] == "MODEL_UNAVAILABLE"
+
+
+def test_browser_launch_error_keeps_its_code(tmp_path):
+    def failing_launch(platform, account_key, content, **options):
+        raise BrowserLaunchError("BROWSER_VIDEO_REQUIRED", "需要视频文件")
+
+    app = create_app(hotspot_pipeline=build_pipeline(tmp_path),
+                     hotspot_launch=failing_launch)
+    value = TestClient(app)
+    value.headers.update({"X-Org-Id": ORG, "X-Actor-Id": ACTOR})
+    try:
+        hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
+        response = value.post(f"/internal/hotspots/{hotspot_id}:publish",
+                              json={"platform": "小红书", "account_key": "default"},
+                              headers={"Idempotency-Key": str(uuid4())})
+    finally:
+        value.close()
+        app.state.hotspot_pipeline.close()
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "BROWSER_VIDEO_REQUIRED"
+
+
+def test_default_dev_pipeline_shares_one_file_backed_database(tmp_path, monkeypatch):
+    # No injected pipeline: exercise the composition root's dev default.
+    monkeypatch.setenv("WORKFLOW_MODE", "development")
+    monkeypatch.delenv("WORKFLOW_AUTH_REQUIRED", raising=False)
+    monkeypatch.setattr("apps.api.main.PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr("apps.api.main.CONSOLE_STATE_PATH",
+                        tmp_path / ".local" / "workflow-state.json")
+    app = create_app()
+    pipeline = app.state.hotspot_pipeline
+    try:
+        paths = {pipeline.candidates._connection.execute("PRAGMA database_list").fetchone()[2],
+                 pipeline.evidence._connection.execute("PRAGMA database_list").fetchone()[2]}
+        assert paths == {str(tmp_path / ".local" / "hotspot-desk-dev.sqlite3")}
+        # Same file means a row written by one service is visible to the other.
+        discovered = pipeline.candidates.discover(
+            org_id=ORG, actor_id=ACTOR, trace_id=str(uuid4()),
+            idempotency_key=str(uuid4()),
+            candidates=[{"title": "共享数据库", "summary": "推理提升 30%",
+                         "category": "new_model",
+                         "sources": [{"url": "https://f.test/a"}]}],
+        )["candidates"][0]
+        assert pipeline.candidates.get(org_id=ORG, hotspot_id=discovered["id"])["id"] == discovered["id"]
+        assert pipeline.evidence.list(org_id=ORG, hotspot_id=discovered["id"]) == []
+    finally:
+        pipeline.close()
 
 
 def test_reject_requires_reason(setup):
