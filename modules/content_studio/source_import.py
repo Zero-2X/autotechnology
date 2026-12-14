@@ -8,15 +8,18 @@ from becoming an SSRF proxy.
 """
 from __future__ import annotations
 
-from hashlib import sha256
-from html.parser import HTMLParser
-import ipaddress
-import socket
 from datetime import datetime, timezone
 from typing import Any
-from urllib.parse import urlparse
 
 import httpx
+
+from packages.source_fetch.public_fetch import (
+    MAX_EXCERPT_CHARS,
+    MAX_SOURCE_BYTES,
+    PublicFetchError,
+    readable_text as _shared_readable_text,
+    validate_public_url,
+)
 
 
 class SourceImportError(ValueError):
@@ -27,106 +30,21 @@ class SourceImportError(ValueError):
         self.code = code
 
 
-MAX_SOURCE_BYTES = 1_500_000
-MAX_EXCERPT_CHARS = 16_000
 _ALLOWED_CONTENT_TYPES = {"text/html", "application/xhtml+xml", "text/plain", "application/json"}
 
 
-class _ReadableTextParser(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.parts: list[str] = []
-        self.content_parts: list[str] = []
-        self.title_parts: list[str] = []
-        self._skip_depth = 0
-        self._content_depth = 0
-        self._in_title = False
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        tag = tag.lower()
-        if tag in {"script", "style", "noscript", "svg", "canvas", "template", "nav", "header", "footer", "aside", "form"}:
-            self._skip_depth += 1
-        if tag in {"article", "main"}:
-            self._content_depth += 1
-        if tag == "title":
-            self._in_title = True
-
-    def handle_endtag(self, tag: str) -> None:
-        tag = tag.lower()
-        if tag in {"script", "style", "noscript", "svg", "canvas", "template", "nav", "header", "footer", "aside", "form"} and self._skip_depth:
-            self._skip_depth -= 1
-        if tag in {"article", "main"} and self._content_depth:
-            self._content_depth -= 1
-        if tag == "title":
-            self._in_title = False
-
-    def handle_data(self, data: str) -> None:
-        if self._skip_depth:
-            return
-        normalized = " ".join(data.split())
-        if not normalized:
-            return
-        self.parts.append(normalized)
-        if self._content_depth:
-            self.content_parts.append(normalized)
-        if self._in_title:
-            self.title_parts.append(normalized)
-
-
 def _public_host(url: str) -> str:
-    parsed = urlparse(url)
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-        raise SourceImportError("INVALID_SOURCE_URL", "source_url must be an http(s) URL")
-    if parsed.username or parsed.password:
-        raise SourceImportError("INVALID_SOURCE_URL", "source_url cannot contain credentials")
     try:
-        port = parsed.port or (443 if parsed.scheme == "https" else 80)
-    except ValueError as exc:
-        raise SourceImportError("INVALID_SOURCE_URL", "source_url contains an invalid port") from exc
-    host = parsed.hostname.rstrip(".")
-    candidates: set[str] = set()
-    try:
-        candidates.add(str(ipaddress.ip_address(host)))
-    except ValueError:
-        try:
-            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-        except (OSError, socket.gaierror) as exc:
-            raise SourceImportError("SOURCE_HOST_UNRESOLVED", "source host could not be resolved") from exc
-        candidates.update(str(item[4][0]) for item in infos if item and item[4])
-    for value in candidates:
-        address = ipaddress.ip_address(value)
-        if address.is_private or address.is_loopback or address.is_link_local or address.is_multicast or address.is_reserved or address.is_unspecified:
-            raise SourceImportError("SOURCE_PRIVATE_NETWORK_BLOCKED", "source host resolves to a private or local network")
-    return host
+        return validate_public_url(url)
+    except PublicFetchError as exc:
+        raise SourceImportError(exc.code, str(exc)) from exc
 
 
 def _readable_text(content: bytes, content_type: str) -> tuple[str, str, str]:
-    if len(content) > MAX_SOURCE_BYTES:
-        raise SourceImportError("SOURCE_TOO_LARGE", "source response exceeds the 1.5 MB snapshot limit")
     try:
-        text = content.decode("utf-8", errors="replace")
-    except Exception as exc:  # pragma: no cover - bytes.decode is defensive here
-        raise SourceImportError("SOURCE_DECODE_FAILED", "source response could not be decoded") from exc
-    parser = _ReadableTextParser()
-    if content_type in {"text/html", "application/xhtml+xml"}:
-        try:
-            parser.feed(text)
-            parser.close()
-        except Exception as exc:
-            raise SourceImportError("SOURCE_PARSE_FAILED", "source HTML could not be parsed") from exc
-        title = " ".join(parser.title_parts).strip()
-        focused = " ".join(parser.content_parts).strip()
-        # Prefer the semantic article/main region when a page exposes one.
-        # Keep the document title as a useful cue for the editor while
-        # dropping navigation, footer and account chrome that otherwise
-        # pollutes the model prompt.
-        readable = " ".join(part for part in (title, focused or " ".join(parser.parts)) if part).strip()
-    else:
-        title = ""
-        readable = " ".join(text.split())
-    if not readable:
-        raise SourceImportError("SOURCE_EMPTY", "source page did not contain readable text")
-    return title[:300], readable[:MAX_EXCERPT_CHARS], sha256(content).hexdigest()
+        return _shared_readable_text(content, content_type)
+    except PublicFetchError as exc:
+        raise SourceImportError(exc.code, str(exc)) from exc
 
 
 def fetch_source_snapshot(url: str, *, transport: httpx.BaseTransport | None = None, timeout: float = 8.0) -> dict[str, Any]:
