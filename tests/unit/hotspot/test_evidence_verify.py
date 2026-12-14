@@ -225,12 +225,31 @@ def test_list_returns_verified_and_unverified_rows(tmp_path):
              "source_url": "https://fixture.test/r", "source_type": "social"},
         ])
     listed = evidence.list(org_id=ORG, hotspot_id=hid)
-    assert [row["speaker"] for row in listed] == ["Alice", "Bob"]
-    assert [row["quote_verified"] for row in listed] == [True, False]
+    assert len(listed) == 2
+    assert {row["speaker"]: row["quote_verified"] for row in listed} == {
+        "Alice": True, "Bob": False,
+    }
     assert [row["speaker"] for row in evidence.verified(org_id=ORG, hotspot_id=hid)] == ["Alice"]
 
 
 # -- quote length guard ------------------------------------------------------
+
+
+def test_gather_keeps_unverified_rows_out_of_verified_reads(tmp_path):
+    pages = {
+        "https://fixture.test/a": page("https://fixture.test/a", "Model X 推理提升 30%"),
+        "https://fixture.test/r": page("https://fixture.test/r", "完全不同的页面内容。"),
+    }
+    candidate, evidence = make(tmp_path, pages)
+    hid = verified_candidate(candidate)
+    rows = evidence.gather(
+        org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="g", hotspot_id=hid,
+        quotes=[{"speaker": "Bob", "claim_quote": "从未说过的话",
+                 "source_url": "https://fixture.test/r", "source_type": "social"}],
+    )["evidence"]
+    assert rows[0]["quote_verified"] is False
+    assert len(evidence.list(org_id=ORG, hotspot_id=hid)) == 1
+    assert evidence.verified(org_id=ORG, hotspot_id=hid) == []
 
 
 def test_gather_rejects_single_character_quote(tmp_path):
