@@ -17,6 +17,7 @@ from uuid import uuid4
 from ._store import HotspotStore
 from .domain import (
     EVIDENCE_SOURCE_TYPES,
+    PANEL_GATE_STATUSES,
     hash_json,
     now,
     optional_text,
@@ -30,7 +31,6 @@ from .ports import FetchPort
 MAX_QUOTES = 20
 MIN_QUOTE_LENGTH = 6
 MAX_QUOTE_LENGTH = 1200
-GATE_STATUSES = frozenset({"verified", "promoted"})
 _ASCII_WORD_CHAR = re.compile(r"[0-9A-Za-z_]")
 
 
@@ -199,7 +199,7 @@ class ExpertEvidenceService(HotspotStore):
         ).fetchone()
         if row is None:
             raise HotspotError("HOTSPOT_NOT_FOUND", "hotspot candidate does not exist")
-        if row["status"] not in GATE_STATUSES:
+        if row["status"] not in PANEL_GATE_STATUSES:
             raise HotspotError(
                 "PIPELINE_GATE_BLOCKED",
                 "expert evidence gathering requires a verified hotspot",

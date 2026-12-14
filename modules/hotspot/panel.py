@@ -16,6 +16,7 @@ from ._store import HotspotStore
 from .domain import (
     HOTSPOT_DIMENSIONS,
     PANEL_DISCLOSURE,
+    PANEL_GATE_STATUSES,
     hash_json,
     now,
     text,
@@ -27,7 +28,6 @@ from .ports import PanelModelPort
 SEAT_COUNT = 4
 DECIDER_SEAT_ID = "decider"
 PANEL_VERDICTS = frozenset({"pass", "warn", "reject"})
-GATE_STATUSES = frozenset({"verified", "promoted"})
 
 _PANEL_SCHEMA = {
     "type": "object",
@@ -105,6 +105,12 @@ class ExpertPanelService(HotspotStore):
             raise HotspotError(
                 "PANEL_CONFIG_INVALID", "exactly one decider seat is required",
             )
+        reviewer_ids = [seat["seat_id"] for seat in normalized
+                        if seat["seat_id"] != DECIDER_SEAT_ID]
+        if len(set(reviewer_ids)) != len(reviewer_ids):
+            raise HotspotError(
+                "PANEL_CONFIG_INVALID", "reviewer seat_ids must be unique",
+            )
         return normalized
 
     # -- commands ------------------------------------------------------------
@@ -118,22 +124,50 @@ class ExpertPanelService(HotspotStore):
         trace = text(trace_id, "trace_id", 256)
         key = text(idempotency_key, "idempotency_key", 200)
         digest = hash_json({"panel": identity})
+
+        # A replay must not call the model or take the write lock, so the
+        # read-only idempotency check runs before anything else.
+        prior = self._prior_read(tenant, key, digest)
+        if prior is not None:
+            return prior
+
+        # Reads happen without the write lock.  The model calls below can take
+        # minutes each; holding `BEGIN IMMEDIATE` across them would make every
+        # concurrent writer fail with `database is locked`.
+        candidate = self._candidate_read(tenant, identity)
+        if candidate["status"] not in PANEL_GATE_STATUSES:
+            raise HotspotError(
+                "PIPELINE_GATE_BLOCKED",
+                "panel requires a verified hotspot",
+            )
+        evidence = self._verified_evidence(tenant, identity)
+        if not evidence:
+            raise HotspotError(
+                "PANEL_EVIDENCE_REQUIRED",
+                "panel requires at least one verified expert quote",
+            )
+
+        seat_results = [
+            self._seat_result(seat, candidate, evidence) for seat in self._seats
+        ]
+        panel = self._assemble_panel(tenant, identity, evidence, seat_results)
+        snapshot_hash = panel["snapshot_hash"]
+
         with self.transaction():
             prior = self._prior(tenant, key, digest)
             if prior is not None:
                 return prior
-            candidate = self._candidate(tenant, identity)
-            evidence = self._verified_evidence(tenant, identity)
-            if not evidence:
+            live = {row["id"] for row in self._verified_evidence(tenant, identity)}
+            if not live:
                 raise HotspotError(
                     "PANEL_EVIDENCE_REQUIRED",
-                    "panel requires at least one verified expert quote",
+                    "verified evidence disappeared during panel run",
                 )
-            seat_results = [
-                self._seat_result(seat, candidate, evidence) for seat in self._seats
-            ]
-            panel = self._panel(tenant, identity, evidence, seat_results)
-            snapshot_hash = hash_json(panel)
+            if set(panel["evidence_ids"]) - live:
+                raise HotspotError(
+                    "PANEL_EVIDENCE_CHANGED",
+                    "verified evidence changed during panel run; rerun the panel",
+                )
             self._connection.execute(
                 "INSERT INTO hotspot_panels "
                 "(id, org_id, hotspot_id, snapshot_hash, payload, created_at) "
@@ -172,27 +206,30 @@ class ExpertPanelService(HotspotStore):
 
     # -- helpers -------------------------------------------------------------
 
-    def _candidate(self, tenant: str, identity: str) -> dict[str, Any]:
-        row = self._connection.execute(
-            "SELECT payload, status FROM hotspot_candidates WHERE org_id = ? AND id = ?",
-            (tenant, identity),
-        ).fetchone()
+    def _prior_read(self, org: str, key: str, digest: str) -> dict[str, Any] | None:
+        """Read-only idempotency lookup; safe to call outside a transaction."""
+        with self._lock:
+            return self._prior(org, key, digest)
+
+    def _candidate_read(self, tenant: str, identity: str) -> dict[str, Any]:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT payload, status FROM hotspot_candidates "
+                "WHERE org_id = ? AND id = ?",
+                (tenant, identity),
+            ).fetchone()
         if row is None:
             raise HotspotError("HOTSPOT_NOT_FOUND", "hotspot candidate does not exist")
-        if row["status"] not in GATE_STATUSES:
-            raise HotspotError(
-                "PIPELINE_GATE_BLOCKED",
-                "panel requires a verified hotspot",
-            )
-        return json.loads(row["payload"])
+        return {**json.loads(row["payload"]), "status": row["status"]}
 
     def _verified_evidence(self, tenant: str, identity: str) -> list[dict[str, Any]]:
-        rows = self._connection.execute(
-            "SELECT payload FROM hotspot_evidence "
-            "WHERE org_id = ? AND hotspot_id = ? AND quote_verified = 1 "
-            "ORDER BY captured_at, id",
-            (tenant, identity),
-        ).fetchall()
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT payload FROM hotspot_evidence "
+                "WHERE org_id = ? AND hotspot_id = ? AND quote_verified = 1 "
+                "ORDER BY captured_at, id",
+                (tenant, identity),
+            ).fetchall()
         return [json.loads(row["payload"]) for row in rows]
 
     def _seat_result(
@@ -204,7 +241,8 @@ class ExpertPanelService(HotspotStore):
             prompt_messages=self._messages(seat, candidate, evidence),
             response_schema=_PANEL_SCHEMA,
         )
-        if not isinstance(raw, Mapping):
+        if not isinstance(raw, Mapping) or not raw:
+            # A seat that returns nothing is absent, not a malformed verdict.
             raise HotspotError(
                 "PANEL_QUORUM_MISSING",
                 f"seat {seat['seat_id']} returned no judgement",
@@ -266,16 +304,16 @@ class ExpertPanelService(HotspotStore):
         ]
 
     @staticmethod
-    def _panel(
+    def _assemble_panel(
         tenant: str, identity: str, evidence: Sequence[Mapping[str, Any]],
         seat_results: Sequence[Mapping[str, Any]],
     ) -> dict[str, Any]:
         decider = next(
             seat for seat in seat_results if seat["seat_id"] == DECIDER_SEAT_ID
         )
-        return {
-            "id": str(uuid4()),
-            "org_id": tenant,
+        # The snapshot hash covers the judgement itself, not the row identity,
+        # so identical judgements hash identically across runs.
+        content = {
             "hotspot_id": identity,
             "evidence_ids": [row["id"] for row in evidence],
             "seats": [dict(seat) for seat in seat_results],
@@ -287,6 +325,13 @@ class ExpertPanelService(HotspotStore):
             ],
             "decider_verdict": decider["verdict"],
             "model_disclosure": PANEL_DISCLOSURE,
+        }
+        snapshot_hash = hash_json(content)
+        return {
+            **content,
+            "id": str(uuid4()),
+            "org_id": tenant,
+            "snapshot_hash": snapshot_hash,
             "created_at": now(),
         }
 

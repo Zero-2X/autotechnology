@@ -22,6 +22,7 @@ HOTSPOT_DIMENSIONS = ("novelty", "impact", "verifiability", "timing_window")
 OUTPUT_DIMENSIONS = ("accuracy", "depth", "readability", "expert_citation_density", "hook_strength")
 SCORING_VERSIONS = {"hotspot": "hotspot-score-v1", "output": "output-score-v1"}
 PANEL_DISCLOSURE = "ai_panel_not_human_experts"
+PANEL_GATE_STATUSES = frozenset({"verified", "promoted"})
 
 
 def now() -> str:

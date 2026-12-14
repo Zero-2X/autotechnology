@@ -150,6 +150,15 @@ def test_panel_config_requires_exactly_one_decider(tmp_path):
     assert info.value.code == "PANEL_CONFIG_INVALID"
 
 
+def test_panel_config_rejects_duplicate_reviewer_seat_ids(tmp_path):
+    _, _, db = wire(tmp_path)
+    duplicate = [dict(seat) for seat in SEATS]
+    duplicate[1]["seat_id"] = "critic"
+    with pytest.raises(HotspotError) as info:
+        ExpertPanelService(db, model=model_returning(good_values()), seats=duplicate)
+    assert info.value.code == "PANEL_CONFIG_INVALID"
+
+
 # -- gates -------------------------------------------------------------------
 
 
@@ -186,6 +195,18 @@ def test_panel_missing_seat_verdict_is_quorum_failure(tmp_path):
     assert svc.latest(org_id=ORG, hotspot_id=hotspot_id) is None
 
 
+def test_panel_empty_seat_mapping_is_quorum_failure(tmp_path):
+    candidate, evidence, db = wire(tmp_path)
+    hotspot_id = verified_with_evidence(candidate, evidence)
+    values = good_values()
+    values["architect"] = {}
+    svc = ExpertPanelService(db, model=model_returning(values), seats=SEATS)
+    with pytest.raises(HotspotError) as info:
+        run(svc, hotspot_id)
+    assert info.value.code == "PANEL_QUORUM_MISSING"
+    assert svc.latest(org_id=ORG, hotspot_id=hotspot_id) is None
+
+
 def test_panel_rejects_invalid_dimensions(tmp_path):
     candidate, evidence, db = wire(tmp_path)
     hotspot_id = verified_with_evidence(candidate, evidence)
@@ -202,6 +223,18 @@ def test_panel_rejects_missing_dimension(tmp_path):
     hotspot_id = verified_with_evidence(candidate, evidence)
     bad = good_values()
     bad["contrarian"]["dimensions"].pop("timing_window")
+    svc = ExpertPanelService(db, model=model_returning(bad), seats=SEATS)
+    with pytest.raises(HotspotError) as info:
+        run(svc, hotspot_id)
+    assert info.value.code == "INVALID_SCORE_COMPONENT"
+
+
+@pytest.mark.parametrize("bad_value", ["80", True])
+def test_panel_rejects_non_numeric_dimensions(tmp_path, bad_value):
+    candidate, evidence, db = wire(tmp_path)
+    hotspot_id = verified_with_evidence(candidate, evidence)
+    bad = good_values()
+    bad["critic"]["dimensions"]["impact"] = bad_value
     svc = ExpertPanelService(db, model=model_returning(bad), seats=SEATS)
     with pytest.raises(HotspotError) as info:
         run(svc, hotspot_id)
@@ -260,8 +293,13 @@ def test_panel_records_seats_consensus_and_disclosure(tmp_path):
     assert json.loads(stored[0]) == panel
     snapshot_hash = result["snapshot_hash"]
     assert stored[1] == snapshot_hash
+    assert panel["snapshot_hash"] == snapshot_hash
     assert len(snapshot_hash) == 64
-    assert hash_json(panel) == snapshot_hash
+    content = {
+        key: value for key, value in panel.items()
+        if key not in {"id", "org_id", "snapshot_hash", "created_at"}
+    }
+    assert hash_json(content) == snapshot_hash
     int(snapshot_hash, 16)
 
 
@@ -292,7 +330,38 @@ def test_panel_uses_only_verified_evidence(tmp_path):
     assert "Bob" not in joined
 
 
+# -- gate statuses -----------------------------------------------------------
+
+
+def test_panel_runs_on_a_promoted_candidate(tmp_path):
+    candidate, evidence, db = wire(tmp_path)
+    hotspot_id = verified_with_evidence(candidate, evidence)
+    connection = sqlite3.connect(db)
+    connection.execute(
+        "UPDATE hotspot_candidates SET status = 'promoted' WHERE org_id = ? AND id = ?",
+        (ORG, hotspot_id),
+    )
+    connection.commit()
+    connection.close()
+    svc = ExpertPanelService(db, model=model_returning(good_values()), seats=SEATS)
+    result = run(svc, hotspot_id)
+    assert result["panel"]["decider_verdict"] == "pass"
+    assert svc.latest(org_id=ORG, hotspot_id=hotspot_id) is not None
+
+
 # -- idempotency -------------------------------------------------------------
+
+
+def test_panel_replay_never_calls_the_model(tmp_path):
+    candidate, evidence, db = wire(tmp_path)
+    hotspot_id = verified_with_evidence(candidate, evidence)
+    model = model_returning(good_values())
+    svc = ExpertPanelService(db, model=model, seats=SEATS)
+    run(svc, hotspot_id, key="p")
+    model.seen.clear()
+    replay = run(svc, hotspot_id, key="p")
+    assert replay["panel"]["id"] is not None
+    assert model.seen == []
 
 
 def test_panel_run_is_idempotent(tmp_path):
@@ -310,6 +379,107 @@ def test_panel_run_is_idempotent(tmp_path):
         (ORG, hotspot_id),
     ).fetchone()[0]
     assert rows == 1
+
+
+# -- failures leave no row ---------------------------------------------------
+
+
+def test_panel_model_failure_propagates_and_writes_nothing(tmp_path):
+    candidate, evidence, db = wire(tmp_path)
+    hotspot_id = verified_with_evidence(candidate, evidence)
+
+    def exploding(*, seat, prompt_messages, response_schema):
+        raise RuntimeError("model backend unavailable")
+
+    svc = ExpertPanelService(db, model=exploding, seats=SEATS)
+    with pytest.raises(RuntimeError):
+        run(svc, hotspot_id)
+    assert svc.latest(org_id=ORG, hotspot_id=hotspot_id) is None
+    count = svc._connection.execute(
+        "SELECT COUNT(*) FROM hotspot_panels WHERE org_id = ? AND hotspot_id = ?",
+        (ORG, hotspot_id),
+    ).fetchone()[0]
+    assert count == 0
+    commands = svc._connection.execute(
+        "SELECT COUNT(*) FROM hotspot_commands WHERE org_id = ? AND idempotency_key = 'p'",
+        (ORG,),
+    ).fetchone()[0]
+    assert commands == 0
+
+
+def test_panel_revalidates_evidence_inside_the_transaction(tmp_path):
+    candidate, evidence, db = wire(tmp_path)
+    hotspot_id = verified_candidate(candidate)
+    evidence.gather(
+        org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="g",
+        hotspot_id=hotspot_id,
+        quotes=[
+            QUOTE,
+            {"speaker": "Carol", "claim_quote": "完全不同的页面内容",
+             "source_url": "https://fixture.test/r", "source_type": "interview"},
+        ],
+    )
+    values = good_values()
+    base = model_returning(values)
+
+    def delete_one_evidence(*, seat, prompt_messages, response_schema):
+        if not deleted:
+            connection = sqlite3.connect(db)
+            connection.execute(
+                "DELETE FROM hotspot_evidence WHERE org_id = ? AND hotspot_id = ? "
+                "AND id = ?",
+                (ORG, hotspot_id, connection.execute(
+                    "SELECT id FROM hotspot_evidence WHERE org_id = ? AND hotspot_id = ? "
+                    "ORDER BY id LIMIT 1", (ORG, hotspot_id),
+                ).fetchone()[0]),
+            )
+            connection.commit()
+            connection.close()
+            deleted.append(True)
+        return base(seat=seat, prompt_messages=prompt_messages,
+                    response_schema=response_schema)
+
+    deleted = []
+    svc = ExpertPanelService(db, model=delete_one_evidence, seats=SEATS)
+    with pytest.raises(HotspotError) as info:
+        run(svc, hotspot_id)
+    assert info.value.code == "PANEL_EVIDENCE_CHANGED"
+    assert svc.latest(org_id=ORG, hotspot_id=hotspot_id) is None
+    assert len(deleted) == 1
+
+
+# -- content-addressed snapshot hash ----------------------------------------
+
+
+def test_panel_snapshot_hash_is_content_addressed(tmp_path):
+    candidate, evidence, db = wire(tmp_path)
+    hotspot_id = verified_with_evidence(candidate, evidence)
+    first = run(
+        ExpertPanelService(db, model=model_returning(good_values()), seats=SEATS),
+        hotspot_id, key="p1",
+    )
+    second = run(
+        ExpertPanelService(db, model=model_returning(good_values()), seats=SEATS),
+        hotspot_id, key="p2",
+    )
+    assert first["panel"]["id"] != second["panel"]["id"]
+    assert first["snapshot_hash"] == second["snapshot_hash"]
+
+
+def test_panel_snapshot_hash_changes_with_the_judgement(tmp_path):
+    candidate, evidence, db = wire(tmp_path)
+    hotspot_id = verified_with_evidence(candidate, evidence)
+    first = run(
+        ExpertPanelService(db, model=model_returning(good_values()), seats=SEATS),
+        hotspot_id, key="p1",
+    )
+    different = good_values()
+    different["decider"]["verdict"] = "reject"
+    second = run(
+        ExpertPanelService(db, model=model_returning(different), seats=SEATS),
+        hotspot_id, key="p2",
+    )
+    assert first["snapshot_hash"] != second["snapshot_hash"]
 
 
 # -- event envelope ----------------------------------------------------------
