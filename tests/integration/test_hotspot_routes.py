@@ -10,6 +10,7 @@ from adapters.platform_browser import BrowserLaunchError
 from apps.api.main import create_app
 from integrations.langchain.model import ModelError
 from modules.hotspot.pipeline import HotspotPipeline
+from modules.iam.infrastructure.console_auth import ConsoleAuthStore
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -272,6 +273,73 @@ def test_default_dev_pipeline_shares_one_file_backed_database(tmp_path, monkeypa
         assert pipeline.evidence.list(org_id=ORG, hotspot_id=discovered["id"]) == []
     finally:
         pipeline.close()
+
+
+def test_publish_after_reject_is_a_conflict(setup):
+    value, _ = setup
+    hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
+    reject = value.post(f"/internal/hotspots/{hotspot_id}:reject",
+                        json={"reason": "编辑部决定不追这条"},
+                        headers={"Idempotency-Key": str(uuid4())})
+    assert reject.status_code == 200, reject.text
+    response = value.post(f"/internal/hotspots/{hotspot_id}:publish",
+                          json={"platform": "小红书", "account_key": "default"},
+                          headers={"Idempotency-Key": str(uuid4())})
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "CANDIDATE_TERMINAL"
+    assert LAUNCH_CALLS == []
+
+
+def test_same_origin_desk_post_passes_csrf_and_foreign_origin_is_rejected(tmp_path, monkeypatch):
+    # The desk is served by the API process, so its mutations carry the API's
+    # own Origin (TestClient's `http://testserver`).  CSRF is still enforced
+    # independently by the token comparison.
+    monkeypatch.setenv("WORKFLOW_MODE", "production")
+    monkeypatch.setenv("WORKFLOW_WEB_ORIGIN", "http://127.0.0.1:18766")
+    monkeypatch.setattr("apps.api.main.PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr("apps.api.main.CONSOLE_STATE_PATH",
+                        tmp_path / ".local" / "workflow-state.json")
+    auth = ConsoleAuthStore(tmp_path / "auth.sqlite3")
+    auth.create_user("owner", "synthetic hotspot password", ["owner"])
+    pipeline = build_pipeline(tmp_path)
+    app = create_app(console_auth_store=auth, hotspot_pipeline=pipeline,
+                     hotspot_launch=fake_launch)
+    value = TestClient(app)
+    try:
+        login = value.post("/internal/auth/login",
+                           json={"username": "owner",
+                                 "password": "synthetic hotspot password"},
+                           headers={"Origin": "http://127.0.0.1:18766"})
+        assert login.status_code == 200, login.text
+        token = login.json()["data"]["csrf_token"]
+
+        allowed = value.post("/internal/hotspots:run", json={"query": "AI 新模型"},
+                             headers={"Origin": "http://testserver",
+                                      "X-CSRF-Token": token,
+                                      "Idempotency-Key": str(uuid4())})
+        assert allowed.status_code == 200, allowed.text
+        assert allowed.json()["data"]["status"] == "complete"
+
+        hostile = value.post("/internal/hotspots:run", json={"query": "AI 新模型"},
+                             headers={"Origin": "http://evil.example",
+                                      "X-CSRF-Token": token,
+                                      "Idempotency-Key": str(uuid4())})
+        assert hostile.status_code == 403
+        assert hostile.json()["detail"]["code"] == "CSRF_REJECTED"
+    finally:
+        value.close()
+        pipeline.close()
+
+
+def test_model_payload_keeps_only_contract_keys():
+    from apps.api.main import _model_payload
+    result = {"candidates": [], "source": "model", "model_used": True,
+              "request_id": "x", "input_tokens": 1, "output_tokens": 1,
+              "reported_usage": {}, "provider": "openai", "model": "m",
+              "purpose": "hotspot_search"}
+    assert _model_payload(result, ["candidates"]) == {"candidates": []}
+    # A non-mapping result is passed through so the port keeps its contract.
+    assert _model_payload("not-a-mapping", ["candidates"]) == "not-a-mapping"
 
 
 def test_reject_requires_reason(setup):

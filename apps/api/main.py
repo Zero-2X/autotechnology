@@ -152,6 +152,19 @@ from packages.source_fetch.public_fetch import fetch_public_snapshot
 
 
 SERVICE_NAME = "api"
+
+
+def _model_payload(result: Any, required: list[str]) -> Any:
+    """Project a model result onto the keys the caller's schema requires.
+
+    `generate_structured` appends provider bookkeeping (source, model, usage,
+    request id, ...) to every response.  The domain contracts reject unknown
+    keys, so the composition root keeps only the schema's `required` keys and
+    never persists provider metadata inside a scored or judged payload.
+    """
+    if not isinstance(result, Mapping):
+        return result
+    return {key: result[key] for key in required if key in result}
 RUNTIME_NAME = "modular-monolith"
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONSOLE_STATE_PATH = PROJECT_ROOT / ".local" / "workflow-state.json"
@@ -637,20 +650,24 @@ def create_app(
         Path(hotspot_db_path).parent.mkdir(parents=True, exist_ok=True)
 
         def _hotspot_search(*, query, prompt_messages, response_schema):
-            return generate_structured(messages=list(prompt_messages),
-                                       schema=dict(response_schema), purpose='hotspot_search')
+            result = generate_structured(messages=list(prompt_messages),
+                                         schema=dict(response_schema), purpose='hotspot_search')
+            return _model_payload(result, ['candidates'])
 
         def _hotspot_quotes(*, prompt_messages, response_schema):
-            return generate_structured(messages=list(prompt_messages),
-                                       schema=dict(response_schema), purpose='hotspot_quotes')
+            result = generate_structured(messages=list(prompt_messages),
+                                         schema=dict(response_schema), purpose='hotspot_quotes')
+            return _model_payload(result, ['quotes'])
 
         def _hotspot_panel(*, seat, prompt_messages, response_schema):
-            return generate_structured(messages=list(prompt_messages),
-                                       schema=dict(response_schema), purpose='hotspot_panel')
+            result = generate_structured(messages=list(prompt_messages),
+                                         schema=dict(response_schema), purpose='hotspot_panel')
+            return _model_payload(result, list(response_schema.get('required') or []))
 
         def _hotspot_judge(*, judge, prompt_messages, response_schema):
-            return generate_structured(messages=list(prompt_messages),
-                                       schema=dict(response_schema), purpose='hotspot_score')
+            result = generate_structured(messages=list(prompt_messages),
+                                         schema=dict(response_schema), purpose='hotspot_score')
+            return _model_payload(result, list(response_schema.get('required') or []))
 
         def _hotspot_draft(*, hotspot, panel, evidence, platforms):
             from modules.content_studio.service import build_content_studio

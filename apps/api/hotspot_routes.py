@@ -35,6 +35,7 @@ _CONFLICT_CODES = {
     "PANEL_EVIDENCE_REQUIRED",
     "PANEL_EVIDENCE_CHANGED",
     "CANDIDATE_NOT_REVERIFIABLE",
+    "CANDIDATE_TERMINAL",
     "DRAFT_ID_CONFLICT",
     "DRAFT_PLATFORM_MISSING",
     "DRAFT_EMPTY",
@@ -206,6 +207,12 @@ def install_hotspot_routes(
         account_key = account_key.strip()
 
         def start() -> dict[str, Any]:
+            candidate = pipeline.candidates.get(org_id=org_id, hotspot_id=hotspot_id)
+            if candidate.get("status") == "rejected":
+                raise HotspotError(
+                    "CANDIDATE_TERMINAL",
+                    "this hotspot was rejected; it cannot be published",
+                )
             draft = pipeline.candidates.latest_draft(org_id=org_id, hotspot_id=hotspot_id)
             if not draft:
                 raise HotspotError("DRAFT_REQUIRED",

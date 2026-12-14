@@ -323,7 +323,9 @@ class HotspotScoreService(HotspotStore):
                 judge=judge_row, prompt_messages=prompt_messages,
                 response_schema=schema,
             )
-            if not isinstance(scored, Mapping) or set(scored) != set(dimensions):
+            # A judge port may return provider bookkeeping alongside the
+            # scores, so the requested dimensions are a required subset.
+            if not isinstance(scored, Mapping) or not set(dimensions) <= set(scored):
                 raise HotspotError(
                     "INVALID_SCORE_COMPONENT",
                     f"judge {judge_row['judge_id']} must score exactly {list(dimensions)}",

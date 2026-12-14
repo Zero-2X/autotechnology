@@ -109,6 +109,26 @@ def test_hotspot_score_uses_median_across_judges(tmp_path):
     assert {row["judge_id"] for row in score["raw_scores"]} == {"j1", "j2", "j3"}
 
 
+def test_judge_may_return_provider_envelope(tmp_path):
+    # The composition root projects provider bookkeeping away, but the domain
+    # must also tolerate a judge port that returns the whole generate_structured
+    # envelope: required dimensions are a subset of the response, not equality.
+    db = setup_db(tmp_path)
+    hid = make_candidate(db, status="verified")
+
+    def envelope_judge(*, judge, prompt_messages, response_schema):
+        return {
+            **HOTSPOT_VALUES[judge["judge_id"]],
+            "source": "model", "model_used": True, "request_id": "x",
+        }
+
+    svc = HotspotScoreService(db, judge=envelope_judge, judges=JUDGES)
+    score = score_hotspot(svc, hid)["score"]
+    assert score["aggregate"]["novelty"] == 75.0
+    for row in score["raw_scores"]:
+        assert set(row["per_dimension"]) == set(HOTSPOT_VALUES["j1"])
+
+
 def test_median_is_not_mean_or_max(tmp_path):
     db = setup_db(tmp_path)
     hid = make_candidate(db, status="verified")
