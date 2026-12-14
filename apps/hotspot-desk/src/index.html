@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="热点雷达：可回抓核验的来源、逐字可溯源的专家引用、AI 编辑部圆桌、双评分与发布前人工确认。" />
+  <title>热点雷达 · Hotspot Desk</title>
+  <link rel="stylesheet" href="/hotspot-desk/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">◎</span>
+      <div class="brand-text">
+        <h1>热点雷达</h1>
+        <p>来源回抓核验 · 逐字专家引用 · AI 编辑部圆桌 · 双评分</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="api-state" class="pill" role="status" aria-live="polite">检测中…</span>
+      <button id="run-btn" type="button" class="primary">扫描热点</button>
+      <button id="refresh-btn" type="button" class="ghost">刷新列表</button>
+    </div>
+  </header>
+
+  <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+
+  <main class="layout">
+    <section class="pane list-pane" aria-label="热点列表">
+      <div class="pane-head">
+        <h2>热点列表</h2>
+        <span id="list-count" class="muted"></span>
+      </div>
+      <div class="filters">
+        <label class="field">
+          <span>状态</span>
+          <select id="filter-status">
+            <option value="">全部状态</option>
+            <option value="detected">待核验</option>
+            <option value="verified">已核验</option>
+            <option value="unverified_source">来源未通过</option>
+            <option value="rejected">已拒绝</option>
+            <option value="promoted">已采用</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>类别</span>
+          <select id="filter-category">
+            <option value="">全部类别</option>
+            <option value="new_model">新模型</option>
+            <option value="agent_capability">Agent 能力</option>
+            <option value="landing">技术落地</option>
+            <option value="other">其他</option>
+          </select>
+        </label>
+      </div>
+      <ul id="hotspot-list" class="hotspot-list"></ul>
+    </section>
+
+    <section id="detail" class="pane detail-pane" aria-label="热点详情"></section>
+
+    <aside id="actions" class="pane action-pane" aria-label="操作面板"></aside>
+  </main>
+
+  <dialog id="run-dialog" aria-labelledby="run-dialog-title">
+    <form id="run-form">
+      <h2 id="run-dialog-title">扫描热点</h2>
+      <p class="dialog-note">扫描会调用模型检索，并在服务器端重新抓取每个来源。只有通过逐字核验的引用才会进入 AI 圆桌；任何阶段未通过都会拦截并说明原因。</p>
+      <label class="field">
+        <span>检索主题</span>
+        <input id="run-query" name="query" type="text" required maxlength="400"
+               value="近期 AI 新模型发布、Agent 能力突破、技术落地案例" />
+      </label>
+      <fieldset class="platforms">
+        <legend>目标平台</legend>
+        <label class="check"><input type="checkbox" value="小红书" checked /> 小红书</label>
+        <label class="check"><input type="checkbox" value="抖音" checked /> 抖音</label>
+      </fieldset>
+      <p id="run-error" class="error" role="alert"></p>
+      <menu class="dialog-actions">
+        <button id="run-cancel" type="button" class="ghost">取消</button>
+        <button id="run-submit" type="submit" class="primary">开始扫描</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <script src="/hotspot-desk/app.js"></script>
+</body>
+</html>

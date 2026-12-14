@@ -1,0 +1,6 @@
+{
+  "entry": "hotspot-desk",
+  "version": "0.1.0",
+  "source": "apps/hotspot-desk/src/index.html",
+  "business_runtime": false
+}
