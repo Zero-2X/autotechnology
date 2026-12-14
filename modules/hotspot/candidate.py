@@ -33,6 +33,7 @@ FetchPort = Callable[[str], Mapping[str, Any]]
 _LATIN_WORD = re.compile(r"[A-Za-z0-9_]{2,}", re.UNICODE)
 _CJK_RUN = re.compile(r"[\u4e00-\u9fff]+", re.UNICODE)
 MIN_KEYWORD_HITS = 2
+MIN_KEYWORD_COVERAGE = 0.5
 CJK_NGRAM = 3
 MAX_CANDIDATES = 50
 MAX_SOURCES = 10
@@ -325,8 +326,16 @@ class HotspotCandidateService:
                         sources.append(current)
                         continue
                     hits = len(summary_keywords & _keywords(snapshot.get("excerpt") or ""))
-                    if hits < MIN_KEYWORD_HITS:
-                        current.update(fetch_ok=False, fetch_error="SUMMARY_NOT_FOUND_IN_PAGE")
+                    coverage = (
+                        hits / len(summary_keywords) if summary_keywords else 0.0
+                    )
+                    if hits < MIN_KEYWORD_HITS or coverage < MIN_KEYWORD_COVERAGE:
+                        current.update(
+                            fetch_ok=False,
+                            fetch_error="SUMMARY_NOT_FOUND_IN_PAGE",
+                            keyword_hits=hits,
+                            coverage=round(coverage, 2),
+                        )
                         failures.append({"url": url, "code": "SUMMARY_NOT_FOUND_IN_PAGE"})
                     else:
                         current.update(

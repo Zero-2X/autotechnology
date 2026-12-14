@@ -2,7 +2,12 @@ import sqlite3
 
 import pytest
 
-from modules.hotspot.candidate import HotspotCandidateService, _keywords
+from modules.hotspot.candidate import (
+    MIN_KEYWORD_COVERAGE,
+    MIN_KEYWORD_HITS,
+    HotspotCandidateService,
+    _keywords,
+)
 from modules.hotspot.domain import (
     category,
     hash_json,
@@ -483,6 +488,78 @@ def test_verify_rejects_unrelated_chinese_page(tmp_path):
     result = verify(svc, "v", item["id"])
     assert result["hotspot"]["status"] == "unverified_source"
     assert result["hotspot"]["sources"][0]["fetch_error"] == "SUMMARY_NOT_FOUND_IN_PAGE"
+
+
+def test_verify_rejects_near_miss_page_by_coverage(tmp_path):
+    summary = "OpenAI 发布 GPT-6.2，上下文窗口扩展到 200 万 token"
+    fetcher = FakeFetcher({
+        "https://fixture.test/a": page(
+            "https://fixture.test/a",
+            "OpenAI 发布 GPT-6.2 的定价说明，输入价格下调 30%"),
+    })
+    svc = service(tmp_path, fetcher)
+    item = discover(svc, "d", title="GPT-6.2 发布", summary=summary)
+    result = verify(svc, "v", item["id"])
+    assert result["hotspot"]["status"] == "unverified_source"
+    source = result["hotspot"]["sources"][0]
+    assert source["fetch_ok"] is False
+    assert source["fetch_error"] == "SUMMARY_NOT_FOUND_IN_PAGE"
+    assert source["keyword_hits"] >= MIN_KEYWORD_HITS
+    assert source["coverage"] < MIN_KEYWORD_COVERAGE
+    assert source["coverage"] == round(
+        source["keyword_hits"] / len(_keywords(summary) | _keywords("GPT-6.2 发布")), 2)
+
+
+def test_verify_rejects_opposite_claim_page(tmp_path):
+    fetcher = FakeFetcher({
+        "https://fixture.test/a": page(
+            "https://fixture.test/a", "Agent 能力受限，需要人工逐步确认每一步操作"),
+    })
+    svc = service(tmp_path, fetcher)
+    item = discover(svc, "d", title="Agent 能力进展",
+                    summary="Agent 能力突破，可自主调用工具")
+    result = verify(svc, "v", item["id"])
+    assert result["hotspot"]["status"] == "unverified_source"
+    assert result["hotspot"]["sources"][0]["fetch_error"] == "SUMMARY_NOT_FOUND_IN_PAGE"
+
+
+def test_verify_accepts_exact_event_page(tmp_path):
+    summary = "OpenAI 发布 GPT-6.2，上下文窗口扩展到 200 万 token"
+    fetcher = FakeFetcher({
+        "https://fixture.test/a": page(
+            "https://fixture.test/a",
+            "OpenAI 今日正式发布 GPT-6.2，上下文窗口扩展到 200 万 token，支持更长文档。"),
+    })
+    svc = service(tmp_path, fetcher)
+    item = discover(svc, "d", title="GPT-6.2 发布", summary=summary)
+    assert verify(svc, "v", item["id"])["hotspot"]["status"] == "verified"
+
+
+def test_verify_accepts_paraphrased_event_page(tmp_path):
+    summary = "OpenAI 发布 GPT-6.2，上下文窗口扩展到 200 万 token"
+    fetcher = FakeFetcher({
+        "https://fixture.test/a": page(
+            "https://fixture.test/a",
+            "OpenAI 今日正式发布 GPT-6.2，上下文窗口扩展到 200 万 token，"
+            "官方博客称其可处理更长文档。"),
+    })
+    svc = service(tmp_path, fetcher)
+    item = discover(svc, "d", title="GPT-6.2 发布", summary=summary)
+    assert verify(svc, "v", item["id"])["hotspot"]["status"] == "verified"
+
+
+def test_verify_fails_closed_when_summary_has_no_keywords(tmp_path):
+    fetcher = FakeFetcher({
+        "https://fixture.test/a": page("https://fixture.test/a", "!!! ??? ---"),
+    })
+    svc = service(tmp_path, fetcher)
+    item = discover(svc, "d", title="???", summary="!!!")
+    result = verify(svc, "v", item["id"])
+    assert result["hotspot"]["status"] == "unverified_source"
+    source = result["hotspot"]["sources"][0]
+    assert source["fetch_error"] == "SUMMARY_NOT_FOUND_IN_PAGE"
+    assert source["keyword_hits"] == 0
+    assert source["coverage"] == 0.0
 
 
 # -- Important 4: BaseException rolls back -----------------------------------
