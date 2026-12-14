@@ -914,12 +914,28 @@ from .infrastructure import initialize
 
 
 FetchPort = Callable[[str], Mapping[str, Any]]
-_WORD = re.compile(r"[\w\u4e00-\u9fff]+", re.UNICODE)
+_LATIN_WORD = re.compile(r"[A-Za-z0-9_]{2,}", re.UNICODE)
+_CJK_RUN = re.compile(r"[一-鿿]+", re.UNICODE)
 MIN_KEYWORD_HITS = 2
+CJK_NGRAM = 3
 
 
 def _keywords(value: str) -> set[str]:
-    return {token.lower() for token in _WORD.findall(value) if len(token) >= 2}
+    """Latin/number tokens plus CJK n-grams.
+
+    CJK text has no spaces, so a whitespace tokenizer would treat an entire
+    sentence as one token and never match a paraphrased page.  N-grams of
+    length 3 are specific enough to avoid bigram false positives while still
+    matching exact phrases across minor edits.
+    """
+    lowered = value.lower()
+    tokens = set(_LATIN_WORD.findall(lowered))
+    for run in _CJK_RUN.findall(lowered):
+        if len(run) <= CJK_NGRAM:
+            tokens.add(run)
+        else:
+            tokens.update(run[i:i + CJK_NGRAM] for i in range(len(run) - CJK_NGRAM + 1))
+    return tokens
 
 
 class HotspotCandidateService:
@@ -1081,7 +1097,8 @@ class HotspotCandidateService:
                 results = []
                 for item in normalized:
                     existing = self._connection.execute(
-                        "SELECT id FROM hotspot_candidates WHERE org_id=? AND canonical_key=?",
+                        "SELECT id FROM hotspot_candidates WHERE org_id=? AND canonical_key=? "
+                        "AND status IN ('detected','verified','promoted')",
                         (org, item["canonical_key"]),
                     ).fetchone()
                     if existing is not None:
@@ -1171,7 +1188,7 @@ class HotspotCandidateService:
                         "fetched_at": now(), "http_status": snapshot.get("http_status"),
                     })
                     verified_sources.append(checked)
-                if not any(source["fetch_ok"] for source in verified_sources):
+                if not all(source["fetch_ok"] for source in verified_sources):
                     new_status = "unverified_source"
                 else:
                     new_status = "verified"
