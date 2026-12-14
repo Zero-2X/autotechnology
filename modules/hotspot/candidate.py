@@ -411,6 +411,58 @@ class HotspotCandidateService(HotspotStore):
         stored = json.loads(row["payload"])
         return {"draft_id": stored["draft_id"], **stored["payload"]}
 
+    # -- pipeline-level command bookkeeping ----------------------------------
+    #
+    # A pipeline run is a command in its own right: a same-key replay must not
+    # invoke the search or quote models at all.  These helpers own the SQL so
+    # the pipeline never writes to `hotspot_commands` directly.  The key carries
+    # a `pipeline:` prefix so it cannot collide with a stage-level key.
+
+    def pipeline_command_lookup(
+        self, *, org_id: object, idempotency_key: str, digest: str,
+    ) -> dict[str, Any] | None:
+        """Read-only lookup of a completed pipeline response."""
+        tenant = uuid_text(org_id, "org_id")
+        key = text(idempotency_key, "idempotency_key", 200)
+        with self._lock:
+            return self._prior(tenant, key, digest)
+
+    def pipeline_command_read(
+        self, *, org_id: object, idempotency_key: str,
+    ) -> dict[str, Any] | None:
+        """Read a stored command response without checking its digest.
+
+        Used only to route a pipeline retry: the pipeline must know whether its
+        previous attempt blocked or reached the end before it can pick the next
+        stage key.  The stored digest cannot be recomputed there (it covers the
+        model's own output), so this helper returns the response as-is.  The
+        strict digest check still governs the pipeline-level replay record.
+        """
+        tenant = uuid_text(org_id, "org_id")
+        key = text(idempotency_key, "idempotency_key", 200)
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT response FROM hotspot_commands "
+                "WHERE org_id = ? AND idempotency_key = ?",
+                (tenant, key),
+            ).fetchone()
+        return json.loads(row["response"]) if row is not None else None
+
+    def pipeline_command_save(
+        self, *, org_id: object, actor_id: object, trace_id: str,
+        idempotency_key: str, digest: str, response: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Persist a completed pipeline response in one short transaction."""
+        tenant, actor = uuid_text(org_id, "org_id"), uuid_text(actor_id, "actor_id")
+        trace = text(trace_id, "trace_id", 256)
+        key = text(idempotency_key, "idempotency_key", 200)
+        with self.transaction():
+            prior = self._prior(tenant, key, digest)
+            if prior is not None:
+                return prior
+            self._save_command(tenant, key, digest, actor, trace, dict(response))
+            return dict(response)
+
     # -- helpers -------------------------------------------------------------
 
     @staticmethod

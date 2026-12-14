@@ -135,15 +135,23 @@ class ExpertEvidenceService(HotspotStore):
                 record = self._record(tenant, identity, quote)
                 if record["verify_error"] is None:
                     self._apply_snapshot(record, snapshots[quote["source_url"]])
-                self._connection.execute(
-                    "INSERT INTO hotspot_evidence "
-                    "(id, org_id, hotspot_id, source_url, quote_verified, payload, captured_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (record["id"], tenant, identity, record["source_url"],
-                     record["quote_verified"],
-                     json.dumps(record, ensure_ascii=False, sort_keys=True),
-                     record["captured_at"]),
-                )
+                existing = None
+                if record["quote_verified"]:
+                    # A new key over the same hotspot must not duplicate an
+                    # identical verified quote: the panel would count it twice.
+                    existing = self._verified_match(tenant, identity, record)
+                if existing is not None:
+                    record = existing
+                else:
+                    self._connection.execute(
+                        "INSERT INTO hotspot_evidence "
+                        "(id, org_id, hotspot_id, source_url, quote_verified, payload, captured_at) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (record["id"], tenant, identity, record["source_url"],
+                         record["quote_verified"],
+                         json.dumps(record, ensure_ascii=False, sort_keys=True),
+                         record["captured_at"]),
+                    )
                 stored.append({**record, "quote_verified": bool(record["quote_verified"])})
             self._emit(
                 org_id=tenant, hotspot_id=identity, actor_id=actor,
@@ -191,6 +199,23 @@ class ExpertEvidenceService(HotspotStore):
         return [self._row_response(row) for row in rows]
 
     # -- helpers -------------------------------------------------------------
+
+    def _verified_match(
+        self, tenant: str, identity: str, record: Mapping[str, Any],
+    ) -> dict[str, Any] | None:
+        """Return an identical already-verified row, if one exists."""
+        rows = self._connection.execute(
+            "SELECT payload FROM hotspot_evidence "
+            "WHERE org_id = ? AND hotspot_id = ? AND quote_verified = 1",
+            (tenant, identity),
+        ).fetchall()
+        for row in rows:
+            existing = json.loads(row["payload"])
+            if (existing.get("speaker") == record["speaker"]
+                    and existing.get("claim_quote") == record["claim_quote"]
+                    and existing.get("source_url") == record["source_url"]):
+                return existing
+        return None
 
     def _candidate_version(self, tenant: str, identity: str) -> int:
         row = self._connection.execute(

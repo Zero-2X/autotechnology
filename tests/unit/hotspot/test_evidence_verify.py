@@ -275,6 +275,37 @@ def test_gather_rejects_key_reuse_with_a_different_payload(tmp_path):
     assert info.value.code == "IDEMPOTENCY_KEY_REUSED"
 
 
+def test_gather_does_not_duplicate_an_identical_verified_quote(tmp_path):
+    pages = {"https://fixture.test/a": page("https://fixture.test/a", "Model X 推理提升 30%"),
+             "https://fixture.test/q": page("https://fixture.test/q", "首席科学家说：这是范式转变。")}
+    candidate, evidence = make(tmp_path, pages)
+    hid = verified_candidate(candidate)
+    quote = {"speaker": "Alice", "claim_quote": "这是范式转变",
+             "source_url": "https://fixture.test/q", "source_type": "interview"}
+    first = evidence.gather(org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="g1",
+                            hotspot_id=hid, quotes=[quote])["evidence"][0]
+    second = evidence.gather(org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="g2",
+                             hotspot_id=hid, quotes=[quote])["evidence"][0]
+    rows = evidence.list(org_id=ORG, hotspot_id=hid)
+    assert len(rows) == 1
+    assert second["id"] == first["id"]
+    assert evidence.verified(org_id=ORG, hotspot_id=hid)[0]["id"] == first["id"]
+
+
+def test_gather_still_appends_unverified_audit_rows(tmp_path):
+    pages = {"https://fixture.test/a": page("https://fixture.test/a", "Model X 推理提升 30%"),
+             "https://fixture.test/r": page("https://fixture.test/r", "完全不同的页面内容。")}
+    candidate, evidence = make(tmp_path, pages)
+    hid = verified_candidate(candidate)
+    quote = {"speaker": "Bob", "claim_quote": "从未说过的话",
+             "source_url": "https://fixture.test/r", "source_type": "social"}
+    evidence.gather(org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="g1",
+                    hotspot_id=hid, quotes=[quote])
+    evidence.gather(org_id=ORG, actor_id=ACTOR, trace_id="t", idempotency_key="g2",
+                    hotspot_id=hid, quotes=[quote])
+    assert len(evidence.list(org_id=ORG, hotspot_id=hid)) == 2
+
+
 # -- reads -------------------------------------------------------------------
 
 

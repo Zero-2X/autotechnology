@@ -13,14 +13,23 @@ lock is held.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping, Protocol, Sequence
 
 from .candidate import HotspotCandidateService
-from .domain import PANEL_GATE_STATUSES, hash_json, text, uuid_text
+from .domain import hash_json, text, uuid_text
 from .errors import HotspotError
 from .evidence import ExpertEvidenceService
 from .panel import ExpertPanelService
 from .scoring import HotspotScoreService
+
+PIPELINE_KEY_PREFIX = "pipeline:"
+# The longest derived stage key is `{base}:output:{uuid}` (base + 44 chars), so
+# a 150-character base keeps every derived key inside the 200-character limit
+# enforced by `hotspot_commands`.  Overlong keys are rejected before any model
+# call, never halfway through a run.
+MAX_BASE_KEY_LENGTH = 150
+VERIFIED_REUSE_WINDOW = timedelta(hours=24)
 
 _SEARCH_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["candidates"],
@@ -97,6 +106,23 @@ class QuoteFinderPort(Protocol):
 
 
 class HotspotPipeline:
+    """Six-stage pipeline with run-level idempotency.
+
+    A run is a command in its own right: the response of a *complete* run is
+    stored under `pipeline:{key}` in `hotspot_commands`, so a same-key replay
+    returns it without invoking the search, quote, panel, judge, or draft
+    ports.  Per-stage keys (`{key}:discover`, `{key}:verify:{id}`, ...) still
+    exist and still provide per-stage replay.
+
+    A *blocked* run (verify or gather gate) is deliberately NOT stored at the
+    pipeline level.  Blocked means the operator may fix the source or quote and
+    retry under the same key; caching the block would pin the failure forever.
+    Instead, the block is recorded as that attempt's `:outcome` marker, and the
+    retry moves to a suffixed stage key so no cached stage row short-circuits
+    it.  A crash mid-run leaves no outcome marker, so the retry finishes the
+    same attempt by replaying the stages that already committed.
+    """
+
     def __init__(
         self,
         database: str,
@@ -126,14 +152,50 @@ class HotspotPipeline:
         self.panels.close()
         self.scores.close()
 
+    # -- pipeline-level idempotency ------------------------------------------
+
+    @staticmethod
+    def _pipeline_key(key: str) -> str:
+        return f"{PIPELINE_KEY_PREFIX}{key}"
+
+    @staticmethod
+    def _pipeline_digest(search_query: str, targets: Sequence[str]) -> str:
+        return hash_json({"query": search_query, "platforms": sorted(targets)})
+
     def run(self, *, org_id: object, actor_id: object, trace_id: str,
             idempotency_key: str, query: str,
             platforms: Sequence[str] | None = None) -> dict[str, Any]:
         org = uuid_text(org_id, "org_id")
         actor = uuid_text(actor_id, "actor_id")
-        key = text(idempotency_key, "idempotency_key", 200)
+        key = _base_key(idempotency_key)
         search_query = text(query, "query", 400)
-        targets = list(platforms or self._default_platforms)
+        targets = _platforms(platforms, self._default_platforms)
+        pipeline_key = self._pipeline_key(key)
+        digest = self._pipeline_digest(search_query, targets)
+
+        # A same-key replay is answered from the run record before any model
+        # or fetch work, so a client retry after a lost response is free.
+        prior = self.candidates.pipeline_command_lookup(
+            org_id=org, idempotency_key=pipeline_key, digest=digest,
+        )
+        if prior is not None:
+            return prior
+        # Blocked runs are not cached at the pipeline level, so a retry must
+        # not reuse the previous attempt's cached stage rows.  Walk attempts in
+        # order and stop at the first one that is either unfinished (a crash
+        # mid-run: finish it, replaying completed stages) or ran to completion
+        # (the pipeline save then happened, so this is unreachable).  An
+        # attempt that blocked moves on to the next suffix.
+        attempt = 1
+        while True:
+            outcome = self.candidates.pipeline_command_read(
+                org_id=org, idempotency_key=f"{_stage_key(key, attempt)}:outcome",
+            )
+            if outcome is None or outcome.get("status") == "complete":
+                break
+            attempt += 1
+        stage_key = _stage_key(key, attempt)
+        outcome_key = f"{stage_key}:outcome"
 
         # 1. discover: never invent candidates when the search found none.
         searched = self._search(
@@ -154,27 +216,24 @@ class HotspotPipeline:
             )
         discovered = self.candidates.discover(
             org_id=org, actor_id=actor, trace_id=trace_id,
-            idempotency_key=f"{key}:discover", candidates=raw_candidates,
+            idempotency_key=f"{stage_key}:discover", candidates=raw_candidates,
         )["candidates"]
         candidate = discovered[0]
         identity = candidate["id"]
 
-        # 2. verify (hard gate): every source must survive a re-fetch.  A retry
-        # of a blocked run dedupes to the already-verified candidate, so reuse
-        # that row instead of attempting an invalid transition.
-        if candidate["status"] in PANEL_GATE_STATUSES:
-            verified = candidate
-        else:
-            verified = self.candidates.verify(
-                org_id=org, actor_id=actor, trace_id=trace_id,
-                idempotency_key=f"{key}:verify:{identity}", hotspot_id=identity,
-            )["hotspot"]
+        # 2. verify (hard gate): every source must survive a re-fetch.  Reuse
+        # an existing verified row only while it is fresh; anything else must
+        # be re-verified, and only a `detected` row can be.
+        verified = self._verify_candidate(
+            org=org, actor=actor, trace_id=trace_id, key=stage_key,
+            candidate=candidate, identity=identity,
+        )
         if verified["status"] != "verified":
-            return {
-                "status": "blocked", "stage": "verify", "candidate": verified,
-                "evidence": [], "panel": None, "score": None, "draft": None,
-                "reason": "no model-supplied source survived re-fetch verification",
-            }
+            return self._blocked(
+                org=org, actor=actor, trace_id=trace_id, key=outcome_key,
+                stage="verify", candidate=verified, evidence=[],
+                reason="no model-supplied source survived re-fetch verification",
+            )
 
         # 3. gather: only quotes that appear verbatim on their cited page count.
         found = self._quote_finder(
@@ -190,32 +249,33 @@ class HotspotPipeline:
         if quotes:
             gathered = self.evidence.gather(
                 org_id=org, actor_id=actor, trace_id=trace_id,
-                idempotency_key=f"{key}:gather:{identity}", hotspot_id=identity,
+                idempotency_key=f"{stage_key}:gather:{identity}", hotspot_id=identity,
                 quotes=quotes,
             )["evidence"]
         verified_quotes = [row for row in gathered if row.get("quote_verified")]
         if not verified_quotes:
-            return {
-                "status": "blocked", "stage": "gather", "candidate": verified,
-                "evidence": gathered, "panel": None, "score": None, "draft": None,
-                "reason": "no expert quote appeared verbatim on its cited page",
-            }
+            return self._blocked(
+                org=org, actor=actor, trace_id=trace_id, key=outcome_key,
+                stage="gather", candidate=verified, evidence=gathered,
+                reason="no expert quote appeared verbatim on its cited page",
+            )
 
         # 4. panel: verified evidence only, always disclosed as AI.
         panel = self.panels.run(
             org_id=org, actor_id=actor, trace_id=trace_id,
-            idempotency_key=f"{key}:panel:{identity}", hotspot_id=identity,
+            idempotency_key=f"{stage_key}:panel:{identity}", hotspot_id=identity,
         )["panel"]
 
         # 5. hotspot score.
         hotspot_score = self.scores.score_hotspot(
             org_id=org, actor_id=actor, trace_id=trace_id,
-            idempotency_key=f"{key}:score:{identity}", hotspot_id=identity,
+            idempotency_key=f"{stage_key}:score:{identity}", hotspot_id=identity,
         )["score"]
 
-        # 6. draft: reuse the persisted draft on replay so the port runs once.
+        # 6. draft: reuse the persisted draft only when it was built for the
+        # same platforms; otherwise the port runs again for the new targets.
         draft = self.candidates.latest_draft(org_id=org, hotspot_id=identity)
-        if draft is None:
+        if draft is None or set(draft.get("platforms") or []) != set(targets):
             draft = self._draft(
                 hotspot=verified, panel=panel, evidence=verified_quotes,
                 platforms=targets,
@@ -223,35 +283,191 @@ class HotspotPipeline:
             if not isinstance(draft, Mapping) or not draft.get("draft_id"):
                 raise HotspotError("DRAFT_PORT_FAILED", "draft port returned no draft_id")
             draft = self.candidates.save_draft(
-                org_id=org, hotspot_id=identity, draft=draft,
+                org_id=org, hotspot_id=identity,
+                draft={**draft, "platforms": sorted(targets)},
+            )
+        variants = draft.get("variants") or []
+        if not variants:
+            raise HotspotError(
+                "DRAFT_EMPTY", "the draft port returned no platform variants",
             )
 
         # 7. output score for the first platform variant.
-        first_variant = (draft.get("variants") or [{}])[0]
-        output_score = None
-        if first_variant.get("title") and first_variant.get("body"):
-            output_score = self.scores.score_output(
-                org_id=org, actor_id=actor, trace_id=trace_id,
-                idempotency_key=f"{key}:output:{identity}",
-                hotspot_id=identity, deliverable_ref=str(draft["draft_id"]),
-                deliverable={
-                    "title": first_variant["title"],
-                    "body": first_variant["body"],
-                    "platform": first_variant.get("platform"),
-                },
-            )["score"]
+        first_variant = variants[0]
+        if not first_variant.get("title") or not first_variant.get("body"):
+            raise HotspotError(
+                "DRAFT_EMPTY", "the first draft variant has no title or body",
+            )
+        output_score = self.scores.score_output(
+            org_id=org, actor_id=actor, trace_id=trace_id,
+            idempotency_key=f"{stage_key}:output:{identity}",
+            hotspot_id=identity, deliverable_ref=str(draft["draft_id"]),
+            deliverable={
+                "title": first_variant["title"],
+                "body": first_variant["body"],
+                "platform": first_variant.get("platform"),
+            },
+        )["score"]
 
-        return {
+        response = {
             "status": "complete", "stage": "done", "candidate": verified,
             "evidence": gathered, "panel": panel,
             "score": {"hotspot": hotspot_score, "output": output_score},
             "draft": dict(draft),
-            "run_hash": hash_json({
-                "candidate": identity,
-                "panel": panel["id"],
-                "draft": draft.get("draft_id"),
+            # Content-addressed: no row ids or timestamps, so identical
+            # findings produce an identical ref across independent runs.
+            "run_ref": hash_json({
+                "candidate": {
+                    "title": verified.get("title"),
+                    "summary": verified.get("summary"),
+                    "category": verified.get("category"),
+                    "sources": sorted(
+                        source.get("url") or ""
+                        for source in verified.get("sources") or []
+                    ),
+                },
+                "evidence": sorted(
+                    [row["speaker"], row["claim_quote"], row["source_url"]]
+                    for row in gathered
+                    if row.get("quote_verified")
+                ),
+                "panel": {
+                    "decider_verdict": panel.get("decider_verdict"),
+                    "consensus": panel.get("consensus"),
+                    "seats": [
+                        {
+                            "seat_id": seat.get("seat_id"),
+                            "verdict": seat.get("verdict"),
+                            "dimensions": seat.get("dimensions"),
+                            "rationale": seat.get("rationale"),
+                            "dissent": seat.get("dissent"),
+                        }
+                        for seat in sorted(
+                            panel.get("seats") or [],
+                            key=lambda seat: seat.get("seat_id") or "",
+                        )
+                    ],
+                },
+                "draft_variants": [
+                    {
+                        "platform": variant.get("platform"),
+                        "title": variant.get("title"),
+                        "body": variant.get("body"),
+                    }
+                    for variant in variants
+                ],
             }),
         }
+        # Completed runs are cached under the pipeline key.  Every model call
+        # has already finished, so this is one short write transaction.  A
+        # crash between the last stage commit and this save is harmless: the
+        # retry replays each stage from its cached response and saves then.
+        return self.candidates.pipeline_command_save(
+            org_id=org, actor_id=actor, trace_id=trace_id,
+            idempotency_key=pipeline_key, digest=digest, response=response,
+        )
+
+    # -- stage helpers -------------------------------------------------------
+
+    def _blocked(
+        self, *, org: str, actor: str, trace_id: str, key: str, stage: str,
+        candidate: Mapping[str, Any], evidence: Sequence[Mapping[str, Any]],
+        reason: str,
+    ) -> dict[str, Any]:
+        """Return a blocked result and record it as this attempt's outcome.
+
+        The outcome row is what lets a same-key retry skip this attempt and use
+        a fresh stage key.  It is not a pipeline-level response, so the next
+        attempt still runs the models and can progress once the operator fixes
+        the source or quote.
+        """
+        result = {
+            "status": "blocked", "stage": stage, "candidate": candidate,
+            "evidence": list(evidence), "panel": None, "score": None, "draft": None,
+            "reason": reason,
+        }
+        return self.candidates.pipeline_command_save(
+            org_id=org, actor_id=actor, trace_id=trace_id,
+            idempotency_key=key, digest=hash_json({"outcome": stage}),
+            response=result,
+        )
+
+    def _verify_candidate(
+        self, *, org: str, actor: str, trace_id: str, key: str,
+        candidate: Mapping[str, Any], identity: str,
+    ) -> dict[str, Any]:
+        """Reuse a fresh verified row; otherwise re-verify a `detected` one.
+
+        Freshness is bounded so a stale verification cannot silently feed the
+        panel.  A `promoted` row and a stale `verified` row cannot be verified
+        again (the candidate service only accepts `detected`), so the operator
+        gets an explicit error instead of a confusing `blocked/verify`.
+        """
+        status = candidate["status"]
+        if status == "verified" and _is_fresh(candidate.get("verified_at")):
+            return dict(candidate)
+        if status != "detected":
+            raise HotspotError(
+                "CANDIDATE_NOT_REVERIFIABLE",
+                f"candidate is {status} and cannot be verified again; "
+                "create a new candidate or wait for a fresh discovery",
+            )
+        return self.candidates.verify(
+            org_id=org, actor_id=actor, trace_id=trace_id,
+            idempotency_key=f"{key}:verify:{identity}", hotspot_id=identity,
+        )["hotspot"]
+
+
+def _stage_key(key: str, attempt: int) -> str:
+    """Stage-key prefix for one attempt, always within the 200-char limit.
+
+    The first attempt keeps the historical `{key}:stage` form.  A retry adds a
+    six-character token (`{key}:<5 hex>`) so `MAX_BASE_KEY_LENGTH` (150) plus
+    the token (6) plus the longest stage suffix (44) is exactly 200.  The token
+    depends only on the attempt number, so a retry reuses the same stage keys.
+    """
+    if attempt == 1:
+        return key
+    return f"{key}:{hash_json(f'{key}:{attempt}')[:5]}"
+
+
+def _base_key(value: object) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value.strip()) > MAX_BASE_KEY_LENGTH:
+        raise HotspotError(
+            "INVALID_HOTSPOT_COMMAND",
+            f"idempotency_key must be nonempty and at most {MAX_BASE_KEY_LENGTH} characters",
+        )
+    return value.strip()
+
+
+def _platforms(value: object, defaults: Sequence[str]) -> list[str]:
+    if value is None:
+        return list(defaults)
+    if (isinstance(value, (str, bytes)) or not isinstance(value, Sequence)
+            or not value):
+        raise HotspotError(
+            "INVALID_HOTSPOT_COMMAND", "platforms must be a nonempty list of strings",
+        )
+    targets: list[str] = []
+    for platform in value:
+        if not isinstance(platform, str) or not platform.strip():
+            raise HotspotError(
+                "INVALID_HOTSPOT_COMMAND", "platforms must be a nonempty list of strings",
+            )
+        targets.append(platform.strip())
+    return targets
+
+
+def _is_fresh(verified_at: object) -> bool:
+    if not isinstance(verified_at, str):
+        return False
+    try:
+        parsed = datetime.fromisoformat(verified_at.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if parsed.tzinfo is None:
+        return False
+    return datetime.now(timezone.utc) - parsed <= VERIFIED_REUSE_WINDOW
 
 
 __all__ = ["HotspotPipeline", "QuoteFinderPort", "SearchPort"]
