@@ -76,16 +76,17 @@ class _ReadableTextParser(HTMLParser):
 
 
 def validate_public_url(url: str) -> str:
-    parsed = urlparse(url)
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+    try:
+        parsed = urlparse(url)
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        hostname = parsed.hostname
+    except ValueError as exc:
+        raise PublicFetchError("INVALID_SOURCE_URL", "source_url is malformed") from exc
+    if parsed.scheme not in {"http", "https"} or not hostname:
         raise PublicFetchError("INVALID_SOURCE_URL", "source_url must be an http(s) URL")
     if parsed.username or parsed.password:
         raise PublicFetchError("INVALID_SOURCE_URL", "source_url cannot contain credentials")
-    try:
-        port = parsed.port or (443 if parsed.scheme == "https" else 80)
-    except ValueError as exc:
-        raise PublicFetchError("INVALID_SOURCE_URL", "source_url contains an invalid port") from exc
-    host = parsed.hostname.rstrip(".")
+    host = hostname.rstrip(".")
     candidates: set[str] = set()
     try:
         candidates.add(str(ipaddress.ip_address(host)))
@@ -98,7 +99,8 @@ def validate_public_url(url: str) -> str:
     for value in candidates:
         address = ipaddress.ip_address(value)
         if (address.is_private or address.is_loopback or address.is_link_local
-                or address.is_multicast or address.is_reserved or address.is_unspecified):
+                or address.is_multicast or address.is_reserved or address.is_unspecified
+                or not address.is_global):
             raise PublicFetchError(
                 "SOURCE_PRIVATE_NETWORK_BLOCKED",
                 "source host resolves to a private or local network",
@@ -125,20 +127,25 @@ def readable_text(content: bytes, content_type: str) -> tuple[str, str, str]:
     return title[:300], body[:MAX_EXCERPT_CHARS], sha256(content).hexdigest()
 
 
-def fetch_public_snapshot(
+def _stream_public_body(
     url: str,
     *,
-    transport: httpx.BaseTransport | None = None,
-    timeout: float = 8.0,
-) -> dict[str, Any]:
-    """Fetch one public page and return a reviewable, hashed snapshot."""
-    host = validate_public_url(url.strip())
+    transport: httpx.BaseTransport | None,
+    timeout: float,
+    user_agent: str,
+) -> tuple[int, str, bytes, str]:
+    """Stream one public response through the shared guard.
+
+    Returns ``(http_status, content_type, body, host)``.  The URL is validated
+    before the connection opens, so no request is made for blocked targets.
+    """
+    host = validate_public_url(url)
     try:
         with httpx.Client(
             follow_redirects=False,
             timeout=timeout,
             transport=transport,
-            headers={"User-Agent": "AIContentWorkflowHotspotVerify/1.0"},
+            headers={"User-Agent": user_agent},
         ) as client:
             with client.stream("GET", url) as response:
                 if 300 <= response.status_code < 400:
@@ -170,14 +177,33 @@ def fetch_public_snapshot(
                     chunks.append(chunk)
                 status = response.status_code
                 content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
-    except httpx.HTTPError as exc:
+    except PublicFetchError:
+        raise
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
         raise PublicFetchError("SOURCE_FETCH_FAILED", "source page could not be fetched") from exc
     if content_type not in _ALLOWED_CONTENT_TYPES:
         raise PublicFetchError(
             "SOURCE_CONTENT_TYPE_UNSUPPORTED",
             "source must be HTML, plain text, or JSON",
         )
-    title, excerpt, digest = readable_text(b"".join(chunks), content_type)
+    return status, content_type, b"".join(chunks), host
+
+
+def fetch_public_snapshot(
+    url: str,
+    *,
+    transport: httpx.BaseTransport | None = None,
+    timeout: float = 8.0,
+    user_agent: str = "AIContentWorkflowPublicFetch/1.0",
+) -> dict[str, Any]:
+    """Fetch one public page and return a reviewable, hashed snapshot."""
+    url = url.strip()
+    if any(character.isspace() or ord(character) < 32 or ord(character) == 127 for character in url):
+        raise PublicFetchError("INVALID_SOURCE_URL", "source_url contains whitespace or control characters")
+    status, content_type, content, host = _stream_public_body(
+        url, transport=transport, timeout=timeout, user_agent=user_agent
+    )
+    title, excerpt, digest = readable_text(content, content_type)
     return {
         "url": url,
         "host": host,

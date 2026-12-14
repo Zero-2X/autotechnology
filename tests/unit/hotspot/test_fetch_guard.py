@@ -2,8 +2,10 @@ import httpx
 import pytest
 
 from packages.source_fetch.public_fetch import (
+    MAX_SOURCE_BYTES,
     PublicFetchError,
     fetch_public_snapshot,
+    readable_text,
     validate_public_url,
 )
 
@@ -72,8 +74,6 @@ def test_fetch_fails_closed_on_redirect_and_error():
 
 
 def test_readable_text_strips_page_chrome_when_no_semantic_region():
-    from packages.source_fetch.public_fetch import readable_text
-
     body = (b"<nav>Sign in Pricing</nav><header>Account</header>"
             b"<aside>Ads</aside><p>Real body text.</p><footer>Terms</footer>")
     title, text, _digest = readable_text(body, "text/html")
@@ -83,8 +83,6 @@ def test_readable_text_strips_page_chrome_when_no_semantic_region():
 
 
 def test_readable_text_handles_nested_skipped_regions():
-    from packages.source_fetch.public_fetch import readable_text
-
     body = b"<nav><nav><a>Home</a></nav><a>Docs</a></nav><p>Keep me.</p>"
     _title, text, _digest = readable_text(body, "text/html")
     assert text.strip() == "Keep me."
@@ -99,3 +97,115 @@ def test_fetch_rejects_malformed_content_length():
     with pytest.raises(PublicFetchError) as info:
         fetch_public_snapshot("https://93.184.216.34/bad", transport=httpx.MockTransport(handler))
     assert info.value.code == "SOURCE_FETCH_FAILED"
+
+
+def test_malformed_ipv6_url_is_coded_not_a_bare_value_error():
+    with pytest.raises(PublicFetchError) as info:
+        validate_public_url("http://[::1/x")
+    assert info.value.code == "INVALID_SOURCE_URL"
+    assert str(info.value) == "source_url is malformed"
+
+
+def test_fetch_strips_surrounding_whitespace_for_validation_and_request():
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(200, headers={"content-type": "text/plain"}, text="body")
+
+    snapshot = fetch_public_snapshot(
+        "  https://93.184.216.34/article\n", transport=httpx.MockTransport(handler)
+    )
+    assert snapshot["url"] == "https://93.184.216.34/article"
+    assert seen == ["https://93.184.216.34/article"]
+
+
+@pytest.mark.parametrize("url", ["https://93.184.216.34/a b", "https://93.184.216.34/a\tb",
+                                 "https://93.184.216.34/a\x00b", "http://127.0.0.1/a\nb"])
+def test_fetch_rejects_interior_whitespace_and_control_chars_before_network(url):
+    called: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        called.append(request)
+        return httpx.Response(200, headers={"content-type": "text/plain"}, text="body")
+
+    with pytest.raises(PublicFetchError) as info:
+        fetch_public_snapshot(url, transport=httpx.MockTransport(handler))
+    assert info.value.code == "INVALID_SOURCE_URL"
+    assert called == []
+
+
+def test_httpx_transport_errors_are_coded():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("boom", request=request)
+
+    with pytest.raises(PublicFetchError) as info:
+        fetch_public_snapshot("https://93.184.216.34/a", transport=httpx.MockTransport(handler))
+    assert info.value.code == "SOURCE_FETCH_FAILED"
+
+
+def test_httpx_invalid_url_from_transport_is_coded():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.InvalidURL("bad url")
+
+    with pytest.raises(PublicFetchError) as info:
+        fetch_public_snapshot("https://93.184.216.34/a", transport=httpx.MockTransport(handler))
+    assert info.value.code == "SOURCE_FETCH_FAILED"
+
+
+def test_validation_precedes_the_network_call():
+    called: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        called.append(request)
+        return httpx.Response(200, headers={"content-type": "text/plain"}, text="body")
+
+    with pytest.raises(PublicFetchError):
+        fetch_public_snapshot("http://127.0.0.1/x", transport=httpx.MockTransport(handler))
+    assert called == []
+
+
+def test_rejects_cgnat_shared_address_space():
+    with pytest.raises(PublicFetchError) as info:
+        validate_public_url("http://100.64.0.1/x")
+    assert info.value.code == "SOURCE_PRIVATE_NETWORK_BLOCKED"
+
+
+def test_fetch_rejects_oversized_declared_content_length():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/plain", "content-length": str(MAX_SOURCE_BYTES + 1)},
+            content=b"ignored",
+        )
+
+    with pytest.raises(PublicFetchError) as info:
+        fetch_public_snapshot("https://93.184.216.34/large", transport=httpx.MockTransport(handler))
+    assert info.value.code == "SOURCE_TOO_LARGE"
+
+
+def test_fetch_rejects_unsupported_content_type():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"content-type": "application/octet-stream"},
+                              content=b"binary")
+
+    with pytest.raises(PublicFetchError) as info:
+        fetch_public_snapshot("https://93.184.216.34/bin", transport=httpx.MockTransport(handler))
+    assert info.value.code == "SOURCE_CONTENT_TYPE_UNSUPPORTED"
+
+
+def test_user_agent_is_parameterized_and_default_is_domain_neutral():
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers["user-agent"])
+        return httpx.Response(200, headers={"content-type": "text/plain"}, text="body")
+
+    fetch_public_snapshot(
+        "https://93.184.216.34/a",
+        transport=httpx.MockTransport(handler),
+        user_agent="AIContentWorkflowCustom/1.0",
+    )
+    fetch_public_snapshot("https://93.184.216.34/a", transport=httpx.MockTransport(handler))
+    assert seen == ["AIContentWorkflowCustom/1.0", "AIContentWorkflowPublicFetch/1.0"]
+    assert "Hotspot" not in seen[1]

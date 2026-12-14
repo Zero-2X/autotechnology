@@ -1,4 +1,4 @@
-"""Public-URL fetch with an SSRF guard, shared by content studio and hotspot."""
+"""Public-URL fetch with an SSRF guard, shared by calling domain modules."""
 
 from .public_fetch import (
     MAX_EXCERPT_CHARS,
