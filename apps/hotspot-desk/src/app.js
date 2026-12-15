@@ -404,7 +404,88 @@ function panelSection(panel) {
   return section;
 }
 
-function draftSection(draft) {
+function importedCover(draft, platform) {
+  const assets = (draft && Array.isArray(draft.media_assets)) ? draft.media_assets : [];
+  return assets.find((asset) => asset
+    && asset.kind === 'cover'
+    && asset.platform === platform
+    && asset.source !== 'placeholder_svg'
+    && /^data:image\/(jpeg|png|webp);base64,/.test(String(asset.data_uri || ''))) || null;
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('图片读取失败'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const bitmap = new Image();
+    const url = URL.createObjectURL(file);
+    bitmap.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, 1600 / Math.max(bitmap.naturalWidth, bitmap.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.naturalHeight * scale));
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(async (blob) => {
+        if (!blob) {
+          reject(new Error('图片处理失败'));
+          return;
+        }
+        try {
+          resolve(await readFileAsDataUrl(blob));
+        } catch (error) {
+          reject(error);
+        }
+      }, 'image/jpeg', 0.85);
+    };
+    bitmap.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('图片无法解码'));
+    };
+    bitmap.src = url;
+  });
+}
+
+function coverImportRow(hotspot, draft, platform) {
+  const row = h('div', { class: 'cover-row' });
+  const existing = importedCover(draft, platform);
+  const status = h('span', { class: 'muted' },
+    existing ? '已导入配图' : '未导入配图（发布前需要）');
+  const input = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true });
+  const button = h('button', { type: 'button', class: 'tiny' }, existing ? '更换配图' : '导入配图');
+  const error = h('span', { class: 'error' });
+  row.append(h('strong', {}, platform), status, button, input, error);
+  button.addEventListener('click', () => input.click());
+  input.addEventListener('change', async () => {
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    button.disabled = true;
+    error.textContent = '';
+    try {
+      const dataUri = await compressImage(file);
+      await request(`/internal/hotspots/${encodeURIComponent(hotspot.id)}:cover`, {
+        method: 'POST',
+        body: { platform, data_uri: dataUri, source: 'operator_import' },
+      });
+      showNotice(`已导入 ${platform} 配图。`, 'ok');
+      await selectHotspot(hotspot.id);
+    } catch (failure) {
+      error.textContent = failure.message;
+      button.disabled = false;
+    }
+  });
+  return row;
+}
+
+function draftSection(hotspot, draft) {
   const section = h('section', { class: 'section' }, h('h3', {}, '产出稿'));
   if (!draft || !Array.isArray(draft.variants) || !draft.variants.length) {
     section.append(h('p', { class: 'empty' }, '暂无产出稿。'));
@@ -413,12 +494,21 @@ function draftSection(draft) {
   section.append(h('p', { class: 'section-note' },
     `草稿 ${draft.draft_id || ''} · 平台：${(draft.platforms || []).join(' / ') || '—'}`));
   for (const variant of draft.variants) {
+    const cover = importedCover(draft, variant.platform);
+    const coverBlock = h('div', { class: 'cover' });
+    if (cover) {
+      coverBlock.append(h('img', {
+        src: cover.data_uri, alt: cover.alt || `${variant.platform} 配图`, class: 'cover-preview',
+      }));
+    }
+    coverBlock.append(coverImportRow(hotspot, draft, variant.platform));
     section.append(h('div', { class: 'variant' },
       h('div', { class: 'variant-head' },
         h('strong', {}, variant.platform || '未标注平台'),
         variant.title ? h('span', { class: 'muted' }, variant.title) : null,
       ),
       h('div', { class: 'body' }, variant.body || ''),
+      coverBlock,
     ));
   }
   return section;
@@ -449,7 +539,7 @@ function renderDetail() {
   pane.append(sourceSection(Array.isArray(hotspot.sources) ? hotspot.sources : []));
   pane.append(quoteSection(evidence));
   pane.append(panelSection(data.panel));
-  pane.append(draftSection(data.draft));
+  pane.append(draftSection(hotspot, data.draft));
 }
 
 // -- actions ---------------------------------------------------------------
@@ -517,11 +607,14 @@ function publishBlock(hotspot, draft) {
   const section = h('div', { class: 'action-block' }, h('h3', {}, '一键发布（停在人工点发布前）'));
   const variants = (draft && Array.isArray(draft.variants)) ? draft.variants : [];
   const hasDraft = variants.length > 0;
-  // Both platforms stay selectable so the operator sees the server's structured
-  // error (PUBLISH_VIDEO_REQUIRED / DRAFT_PLATFORM_MISSING) instead of a
-  // silently missing option.
+  // Only platforms that exist in the current draft are selectable; showing
+  // a platform with no variant would just produce DRAFT_PLATFORM_MISSING.
+  const draftPlatforms = Array.isArray(draft && draft.platforms) && draft.platforms.length
+    ? draft.platforms
+    : variants.map((item) => item.platform);
+  const platformOptions = (draftPlatforms.length ? draftPlatforms : PLATFORMS);
   const platform = h('select', { 'aria-label': '发布平台' },
-    ...PLATFORMS.map((name) => h('option', { value: name }, name)));
+    ...platformOptions.map((name) => h('option', { value: name }, name)));
   const account = h('input', {
     type: 'text', value: 'default', maxlength: '200', 'aria-label': '账号键',
     placeholder: '账号键（本地浏览器 profile）',
@@ -563,7 +656,7 @@ function publishBlock(hotspot, draft) {
         h('label', { class: 'field' }, h('span', {}, '账号键'), account),
       ),
       h('p', { class: 'publish-hint' },
-        '发布会在本机打开官方创作者中心并填入内容，不会自动点发布。抖音需要先有视频文件。'),
+        '发布会在本机打开官方创作者中心并填入内容，不会自动点发布。小红书需要先在「产出稿」里导入配图；抖音需要先有视频文件。'),
       button,
     ),
     result,

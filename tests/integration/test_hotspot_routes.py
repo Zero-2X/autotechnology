@@ -104,6 +104,18 @@ def run(value, *, platforms=None, key=None):
                       headers={"Idempotency-Key": key or str(uuid4())})
 
 
+# A 1x1 PNG data URI with valid magic bytes.
+PNG_DATA_URI = ("data:image/png;base64,"
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+
+
+def upload_cover(value, hotspot_id, platform="小红书", *, data_uri=PNG_DATA_URI,
+                 source="operator_import", key=None):
+    return value.post(f"/internal/hotspots/{hotspot_id}:cover",
+                      json={"platform": platform, "data_uri": data_uri, "source": source},
+                      headers={"Idempotency-Key": key or str(uuid4())})
+
+
 def test_run_then_read_back(setup):
     value, _ = setup
     response = run(value, platforms=["小红书"])
@@ -143,6 +155,8 @@ def test_unknown_hotspot_is_404(setup):
 def test_publish_prepares_draft_without_clicking(setup):
     value, _ = setup
     hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
+    cover = upload_cover(value, hotspot_id)
+    assert cover.status_code == 200, cover.text
     response = value.post(f"/internal/hotspots/{hotspot_id}:publish",
                           json={"platform": "小红书", "account_key": "default"},
                           headers={"Idempotency-Key": str(uuid4())})
@@ -156,6 +170,8 @@ def test_publish_prepares_draft_without_clicking(setup):
     assert LAUNCH_CALLS[0]["account_key"] == "default"
     assert LAUNCH_CALLS[0]["auto_publish"] is not True
     assert LAUNCH_CALLS[0]["content"]["content_id"] == "draft-x1"
+    assert LAUNCH_CALLS[0]["content"]["cover_data_uri"] == PNG_DATA_URI
+    assert LAUNCH_CALLS[0]["content"]["media_assets"][0]["data_uri"] == PNG_DATA_URI
 
 
 def test_publish_rejects_platform_without_variant(setup):
@@ -182,6 +198,7 @@ def test_publish_to_douyin_requires_video(setup):
 def test_publish_is_idempotent_for_a_repeated_key(setup):
     value, _ = setup
     hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
+    assert upload_cover(value, hotspot_id).status_code == 200
     key = str(uuid4())
     body = {"platform": "小红书", "account_key": "default"}
     first = value.post(f"/internal/hotspots/{hotspot_id}:publish", json=body,
@@ -197,6 +214,7 @@ def test_publish_is_idempotent_for_a_repeated_key(setup):
 def test_publish_reuses_key_for_a_different_platform_is_a_conflict(setup):
     value, _ = setup
     hotspot_id = run(value, platforms=["小红书", "抖音"]).json()["data"]["candidate"]["id"]
+    assert upload_cover(value, hotspot_id).status_code == 200
     key = str(uuid4())
     first = value.post(f"/internal/hotspots/{hotspot_id}:publish",
                        json={"platform": "小红书", "account_key": "default"},
@@ -238,6 +256,7 @@ def test_browser_launch_error_keeps_its_code(tmp_path):
     value.headers.update({"X-Org-Id": ORG, "X-Actor-Id": ACTOR})
     try:
         hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
+        assert upload_cover(value, hotspot_id).status_code == 200
         response = value.post(f"/internal/hotspots/{hotspot_id}:publish",
                               json={"platform": "小红书", "account_key": "default"},
                               headers={"Idempotency-Key": str(uuid4())})
@@ -373,3 +392,26 @@ def test_static_url_module_served(setup):
         "default-src 'self'; object-src 'none'; base-uri 'none'; "
         "frame-ancestors 'none'; form-action 'self'"
     )
+
+
+def test_cover_import_rejects_placeholder_svg_and_unknown_source(setup):
+    value, _ = setup
+    hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
+    svg = "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3C%2Fsvg%3E"
+    response = upload_cover(value, hotspot_id, data_uri=svg)
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] in {"INVALID_MEDIA", "INVALID_HOTSPOT_COMMAND"}
+    response = upload_cover(value, hotspot_id, source="elsewhere")
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "INVALID_MEDIA"
+
+
+def test_publish_without_cover_is_a_structured_conflict(setup):
+    value, _ = setup
+    hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
+    response = value.post(f"/internal/hotspots/{hotspot_id}:publish",
+                          json={"platform": "小红书", "account_key": "default"},
+                          headers={"Idempotency-Key": str(uuid4())})
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "PUBLISH_COVER_REQUIRED"
+    assert LAUNCH_CALLS == []

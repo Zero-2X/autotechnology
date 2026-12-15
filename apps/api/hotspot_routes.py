@@ -17,6 +17,7 @@ from adapters.platform_browser import BrowserLaunchError
 from integrations.langchain.model import ModelError
 from modules.hotspot import HotspotError
 from modules.hotspot.domain import hash_json
+from modules.hotspot.media import cover_from_draft
 from modules.hotspot.pipeline import MAX_BASE_KEY_LENGTH
 
 
@@ -40,6 +41,7 @@ _CONFLICT_CODES = {
     "DRAFT_PLATFORM_MISSING",
     "DRAFT_EMPTY",
     "PUBLISH_VIDEO_REQUIRED",
+    "PUBLISH_COVER_REQUIRED",
 }
 _UPSTREAM_CODES = {"SEARCH_RETURNED_NOTHING"}
 # Server-side misconfiguration: the request is fine, so it is not a 4xx.
@@ -230,8 +232,10 @@ def install_hotspot_routes(
             variants = draft.get("variants") or []
             variant = next((row for row in variants if row.get("platform") == platform), None)
             if variant is None:
-                raise HotspotError("DRAFT_PLATFORM_MISSING",
-                                   f"the draft has no {platform} variant")
+                raise HotspotError(
+                    "DRAFT_PLATFORM_MISSING",
+                    f"当前草稿没有「{platform}」平台的文案；请用包含该平台的扫描重新生成草稿",
+                )
             if platform in _VIDEO_PLATFORMS and not (
                     draft.get("video_path") or draft.get("video_url")
                     or variant.get("video_path") or variant.get("video_url")):
@@ -239,19 +243,46 @@ def install_hotspot_routes(
                     "PUBLISH_VIDEO_REQUIRED",
                     f"{platform} 发布需要视频文件；当前草稿只有文字稿",
                 )
-            response = launch(platform, account_key, {
+            cover = None
+            if platform not in _VIDEO_PLATFORMS:
+                cover = cover_from_draft(draft, platform)
+                if cover is None:
+                    raise HotspotError(
+                        "PUBLISH_COVER_REQUIRED",
+                        f"{platform} 发布需要先导入一张 JPEG/PNG/WebP 配图；占位图不能发布",
+                    )
+            payload: dict[str, Any] = {
                 "content_id": draft["draft_id"],
                 "title": variant.get("title") or "",
                 "body": variant.get("body") or "",
                 "hashtags": variant.get("hashtags") or [],
-                "media_assets": variant.get("media_assets") or [],
-            })
+                "media_assets": [cover] if cover else [],
+            }
+            if cover is not None:
+                payload["cover_data_uri"] = cover.get("data_uri") or ""
+            response = launch(platform, account_key, payload)
             return pipeline.candidates.pipeline_command_save(
                 org_id=org_id, actor_id=actor_id, trace_id=current.trace_id,
                 idempotency_key=publish_key, digest=digest, response=response,
             )
 
         return call(start)
+
+    @app.post("/internal/hotspots/{hotspot_id}:cover", include_in_schema=False)
+    def import_cover(hotspot_id: str, command: dict[str, Any],
+                     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
+        org_id, _, _ = context()
+        require_key(idempotency_key)
+        platform = command.get("platform")
+        if platform not in _PLATFORMS:
+            raise HTTPException(status_code=400, detail={
+                "code": "INVALID_HOTSPOT_COMMAND",
+                "message": "platform must be 小红书 or 抖音",
+            })
+        return call(lambda: pipeline.candidates.attach_draft_cover(
+            org_id=org_id, hotspot_id=hotspot_id, platform=platform,
+            data_uri=command.get("data_uri"), source=command.get("source"),
+        ))
 
     @app.post("/internal/hotspots/{hotspot_id}:reject", include_in_schema=False)
     def reject_hotspot(hotspot_id: str, command: dict[str, Any],
