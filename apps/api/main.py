@@ -649,15 +649,34 @@ def create_app(
         )
         Path(hotspot_db_path).parent.mkdir(parents=True, exist_ok=True)
 
+        _hotspot_search_timeout = float(os.getenv('HOTSPOT_SEARCH_TIMEOUT_SECONDS', '600'))
+        _hotspot_search_attempts = max(1, int(os.getenv('HOTSPOT_SEARCH_ATTEMPTS', '3')))
+
         def _hotspot_search(*, query, prompt_messages, response_schema):
-            result = generate_structured(messages=list(prompt_messages),
-                                         schema=dict(response_schema), purpose='hotspot_search')
-            return _model_payload(result, ['candidates'])
+            payload: dict[str, Any] = {}
+            for _attempt in range(_hotspot_search_attempts):
+                result = generate_structured(
+                    messages=list(prompt_messages), schema=dict(response_schema),
+                    purpose='hotspot_search', tools=[{'type': 'web_search'}],
+                    timeout=_hotspot_search_timeout,
+                )
+                payload = _model_payload(result, ['candidates'])
+                if isinstance(payload, Mapping) and payload.get('candidates'):
+                    break
+            return payload
 
         def _hotspot_quotes(*, prompt_messages, response_schema):
-            result = generate_structured(messages=list(prompt_messages),
-                                         schema=dict(response_schema), purpose='hotspot_quotes')
-            return _model_payload(result, ['quotes'])
+            payload: dict[str, Any] = {}
+            for _attempt in range(_hotspot_search_attempts):
+                result = generate_structured(
+                    messages=list(prompt_messages), schema=dict(response_schema),
+                    purpose='hotspot_quotes', tools=[{'type': 'web_search'}],
+                    timeout=_hotspot_search_timeout,
+                )
+                payload = _model_payload(result, ['quotes'])
+                if isinstance(payload, Mapping) and payload.get('quotes'):
+                    break
+            return payload
 
         def _hotspot_panel(*, seat, prompt_messages, response_schema):
             result = generate_structured(messages=list(prompt_messages),

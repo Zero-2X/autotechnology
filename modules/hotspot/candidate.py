@@ -56,6 +56,35 @@ def _keywords(value: str) -> set[str]:
     return tokens
 
 
+def _has_cjk(value: str) -> bool:
+    return bool(_CJK_RUN.search(value))
+
+
+def _match_score(summary_keywords: set[str], body: str) -> tuple[int, float]:
+    """Return (hits, coverage) for a candidate keyword set against a page.
+
+    Cross-language sources are common: a Chinese summary often cites an
+    English official page.  CJK trigrams cannot match an English page, so when
+    the candidate text contains Latin tokens and the page contains no CJK,
+    compare on those tokens only.  The relative view keeps the near-miss guard
+    working because an unrelated English page still misses the product names.
+    """
+    page_keywords = _keywords(body)
+    hits = len(summary_keywords & page_keywords)
+    coverage = hits / len(summary_keywords) if summary_keywords else 0.0
+    if not _has_cjk(body):
+        latin = {token for token in summary_keywords if token.isascii()}
+        if latin:
+            latin_hits = len(latin & page_keywords)
+            latin_coverage = latin_hits / len(latin)
+            # Compare on Latin tokens only when they carry the match; keep the
+            # CJK-based coverage otherwise so a page that happens to contain a
+            # common word does not pass on its own.
+            if latin_hits > hits or latin_coverage > coverage:
+                hits, coverage = latin_hits, latin_coverage
+    return hits, coverage
+
+
 class HotspotCandidateService(HotspotStore):
     def __init__(self, database: str, *, fetcher: FetchPort) -> None:
         self._fetcher = fetcher
@@ -240,9 +269,8 @@ class HotspotCandidateService(HotspotStore):
                 failures.append({"url": url, "code": code})
                 sources.append(current)
                 continue
-            hits = len(summary_keywords & _keywords(snapshot.get("excerpt") or ""))
-            coverage = (
-                hits / len(summary_keywords) if summary_keywords else 0.0
+            hits, coverage = _match_score(
+                summary_keywords, snapshot.get("excerpt") or "",
             )
             if hits < MIN_KEYWORD_HITS or coverage < MIN_KEYWORD_COVERAGE:
                 current.update(

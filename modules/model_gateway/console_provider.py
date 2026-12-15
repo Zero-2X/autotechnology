@@ -36,7 +36,8 @@ def model_config() -> dict[str, Any]:
 
 
 def generate_structured(*, messages: list[Mapping[str, str]], schema: dict[str, Any],
-                        purpose: str) -> dict[str, Any]:
+                        purpose: str, tools: list[dict[str, Any]] | None = None,
+                        timeout: float | None = None) -> dict[str, Any]:
     """Call the configured Responses endpoint and return the parsed object."""
     config = model_config()
     if not config["configured"]:
@@ -45,10 +46,14 @@ def generate_structured(*, messages: list[Mapping[str, str]], schema: dict[str, 
         base_url=config["base_url"],
         api_key=os.environ["OPENAI_API_KEY"],
         # Real generation requests through the configured proxy can take close
-        # to a minute even when the short connectivity probe is fast.
-        timeout=float(os.getenv("MODEL_TIMEOUT_SECONDS", "60")),
+        # to a minute even when the short connectivity probe is fast.  Web
+        # search calls can take several minutes on a slow provider.
+        timeout=float(timeout) if timeout is not None else float(os.getenv("MODEL_TIMEOUT_SECONDS", "60")),
     )
-    result = provider(messages=messages, model=config["model"], response_schema=schema)
+    if tools:
+        result = provider(messages=messages, model=config["model"], response_schema=schema, tools=tools)
+    else:
+        result = provider(messages=messages, model=config["model"], response_schema=schema)
     output = result.get("output")
     if not isinstance(output, dict):
         raise ModelError("MODEL_RESPONSE_INVALID", "model output must be an object")

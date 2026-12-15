@@ -763,3 +763,56 @@ def test_hotspot_events_are_appended_for_discover_and_verify(tmp_path):
         (ORG, item["id"]),
     ).fetchone()[0]
     assert count == 2
+
+
+def test_timestamp_accepts_a_bare_calendar_date_as_utc_midnight():
+    assert timestamp("2026-12-14", "event_date") == "2026-12-14T00:00:00.000000Z"
+    assert timestamp("2026-12-14", "event_date", optional=True) == "2026-12-14T00:00:00.000000Z"
+    with pytest.raises(HotspotError) as info:
+        timestamp("2026-13-40", "event_date")
+    assert info.value.code == "INVALID_TIMESTAMP"
+
+
+def test_verify_matches_chinese_summary_against_english_official_page(tmp_path):
+    fetcher = FakeFetcher({
+        "https://fixture.test/a": page(
+            "https://fixture.test/a",
+            "Meet Skydive. OpenAI introduces Skydive, a new agent for macOS "
+            "that turns words into actions on your computer."),
+    })
+    svc = service(tmp_path, fetcher)
+    item = discover(
+        svc, "d", title="OpenAI Skydive：从网页 Agent 走向通用桌面操作",
+        summary="OpenAI 发布 macOS 桌面操作 Agent Skydive，可实时观察并操作电脑应用。",
+    )
+    assert verify(svc, "v", item["id"])["hotspot"]["status"] == "verified"
+
+
+def test_verify_rejects_english_page_about_different_product(tmp_path):
+    fetcher = FakeFetcher({
+        "https://fixture.test/a": page(
+            "https://fixture.test/a",
+            "A cooking recipe with pasta, tomato and basil."),
+    })
+    svc = service(tmp_path, fetcher)
+    item = discover(
+        svc, "d", title="OpenAI Skydive：从网页 Agent 走向通用桌面操作",
+        summary="OpenAI 发布 macOS 桌面操作 Agent Skydive，可实时观察并操作电脑应用。",
+    )
+    result = verify(svc, "v", item["id"])
+    assert result["hotspot"]["status"] == "unverified_source"
+
+
+def test_verify_english_near_miss_is_documented_cross_language_tradeoff(tmp_path):
+    """Same-language near-miss stays rejected; a cross-language page that
+    contains every Latin product name is accepted because CJK trigrams cannot
+    match an English page.  This pins the tradeoff."""
+    chinese_summary = "OpenAI 发布 GPT-6.2，上下文窗口扩展到 200 万 token"
+    fetcher = FakeFetcher({
+        "https://fixture.test/a": page(
+            "https://fixture.test/a",
+            "OpenAI 发布 GPT-6.2 的定价说明，输入价格下调 30%"),
+    })
+    svc = service(tmp_path, fetcher)
+    item = discover(svc, "d", title="GPT-6.2 发布", summary=chinese_summary)
+    assert verify(svc, "v", item["id"])["hotspot"]["status"] == "unverified_source"

@@ -87,3 +87,87 @@ def test_provider_timeout_has_a_safe_distinct_error_code():
     with pytest.raises(ModelError) as error:provider(messages=[],model='test')
     assert error.value.code=='MODEL_TIMEOUT' and error.value.retryable
     assert 'private' not in str(error.value) and 'test-secret' not in str(error.value)
+
+
+def test_tools_are_forwarded_to_the_provider_payload():
+    captured = {}
+
+    def handle(request):
+        captured.update(json.loads(request.content))
+        return httpx.Response(200, json=completed('{"ok":true}'))
+
+    provider = ResponsesProvider(
+        base_url="https://proxy.example/v1",
+        api_key="test-secret",
+        transport=httpx.MockTransport(handle),
+    )
+    provider(
+        messages=[{"role": "user", "content": "test"}],
+        model="test",
+        response_schema={"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]},
+        tools=[{"type": "web_search"}],
+    )
+    assert captured["tools"] == [{"type": "web_search"}]
+
+
+def test_no_tools_key_when_tools_not_requested():
+    captured = {}
+
+    def handle(request):
+        captured.update(json.loads(request.content))
+        return httpx.Response(200, json=completed('{"ok":true}'))
+
+    provider = ResponsesProvider(
+        base_url="https://proxy.example/v1",
+        api_key="test-secret",
+        transport=httpx.MockTransport(handle),
+    )
+    provider(messages=[{"role": "user", "content": "test"}], model="test")
+    assert "tools" not in captured
+
+
+def test_multiple_message_items_pick_the_richest_schema_valid_text():
+    def handle(request):
+        return httpx.Response(200, json={
+            'status': 'completed',
+            'output': [
+                {'type': 'reasoning'},
+                {'type': 'message', 'content': [{'type': 'output_text', 'text': '{"ok":false}'}]},
+                {'type': 'message', 'content': [{'type': 'output_text', 'text': '{"ok":true,"note":"full"}'}]},
+            ],
+            'usage': {'input_tokens': 1, 'output_tokens': 1},
+        })
+
+    provider = ResponsesProvider(
+        base_url="https://proxy.example/v1",
+        api_key="test-secret",
+        transport=httpx.MockTransport(handle),
+    )
+    schema = {
+        "type": "object", "additionalProperties": False, "required": ["ok", "note"],
+        "properties": {"ok": {"type": "boolean"}, "note": {"type": "string"}},
+    }
+    result = provider(messages=[{"role": "user", "content": "x"}], model="test", response_schema=schema)
+    assert result["output"] == {"ok": True, "note": "full"}
+
+
+def test_multiple_message_items_with_no_valid_json_still_raise():
+    def handle(request):
+        return httpx.Response(200, json={
+            'status': 'completed',
+            'output': [
+                {'type': 'message', 'content': [{'type': 'output_text', 'text': '{"wrong":1}'}]},
+                {'type': 'message', 'content': [{'type': 'output_text', 'text': 'not json'}]},
+            ],
+            'usage': {},
+        })
+
+    provider = ResponsesProvider(
+        base_url="https://proxy.example/v1",
+        api_key="test-secret",
+        transport=httpx.MockTransport(handle),
+    )
+    schema = {"type": "object", "required": ["ok"], "properties": {"ok": {"type": "boolean"}}}
+    with pytest.raises(ModelError) as error:
+        provider(messages=[{"role": "user", "content": "x"}], model="test", response_schema=schema)
+    assert error.value.code == "MODEL_RESPONSE_INVALID"

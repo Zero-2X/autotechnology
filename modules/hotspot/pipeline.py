@@ -38,7 +38,7 @@ _SEARCH_SCHEMA = {
             "type": "array", "maxItems": 20,
             "items": {
                 "type": "object", "additionalProperties": False,
-                "required": ["title", "summary", "category", "sources"],
+                "required": ["title", "summary", "category", "event_date", "sources"],
                 "properties": {
                     "title": {"type": "string", "minLength": 1, "maxLength": 200},
                     "summary": {"type": "string", "minLength": 1, "maxLength": 2000},
@@ -48,7 +48,7 @@ _SEARCH_SCHEMA = {
                         "type": "array", "minItems": 1, "maxItems": 10,
                         "items": {
                             "type": "object", "additionalProperties": False,
-                            "required": ["url"],
+                            "required": ["url", "title"],
                             "properties": {"url": {"type": "string"},
                                            "title": {"type": "string"}},
                         },
@@ -66,7 +66,8 @@ _QUOTE_SCHEMA = {
             "type": "array", "maxItems": 20,
             "items": {
                 "type": "object", "additionalProperties": False,
-                "required": ["speaker", "claim_quote", "source_url", "source_type"],
+                "required": ["speaker", "speaker_role", "speaker_org", "claim_quote",
+                             "source_url", "source_type", "published_at"],
                 "properties": {
                     "speaker": {"type": "string", "minLength": 1, "maxLength": 120},
                     "speaker_role": {"type": "string", "maxLength": 160},

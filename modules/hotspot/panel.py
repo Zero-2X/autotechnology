@@ -32,7 +32,7 @@ PANEL_VERDICTS = frozenset({"pass", "warn", "reject"})
 _PANEL_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["verdict", "dimensions", "rationale", "dissent"],
+    "required": ["verdict", "dimensions", "rationale", "dissent", "consensus"],
     "properties": {
         "verdict": {"enum": ["pass", "warn", "reject"]},
         "dimensions": {

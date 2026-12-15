@@ -69,8 +69,19 @@ def timestamp(value: object, name: str, *, optional: bool = False) -> str | None
         raise HotspotError("INVALID_TIMESTAMP", f"{name} must be a UTC timestamp")
     if not isinstance(value, str):
         raise HotspotError("INVALID_TIMESTAMP", f"{name} must be a UTC timestamp")
+    raw = value.strip()
+    # Calendar dates (``2026-12-14``) are accepted as UTC midnight: models
+    # routinely return a date for an event_date/published_at field, and a bare
+    # date has no timezone ambiguity.
+    if len(raw) == 10 and raw[4] == "-" and raw[7] == "-":
+        try:
+            date_only = datetime.strptime(raw, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        except ValueError:
+            date_only = None
+        if date_only is not None:
+            return date_only.isoformat(timespec="microseconds").replace("+00:00", "Z")
     try:
-        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
     except ValueError as exc:
         raise HotspotError("INVALID_TIMESTAMP", f"{name} must be a UTC timestamp") from exc
     if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
