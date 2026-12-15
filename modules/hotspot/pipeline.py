@@ -30,6 +30,9 @@ PIPELINE_KEY_PREFIX = "pipeline:"
 # call, never halfway through a run.
 MAX_BASE_KEY_LENGTH = 150
 VERIFIED_REUSE_WINDOW = timedelta(hours=24)
+# Bump when the published body or cover format changes so an existing draft is
+# rebuilt instead of reused.
+DRAFT_FORMAT = "hotspot-draft-v2"
 
 _SEARCH_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["candidates"],
@@ -274,9 +277,12 @@ class HotspotPipeline:
         )["score"]
 
         # 6. draft: reuse the persisted draft only when it was built for the
-        # same platforms; otherwise the port runs again for the new targets.
+        # same platforms and the current draft format; otherwise the port runs
+        # again for the new targets (and regenerates body/cover).
         draft = self.candidates.latest_draft(org_id=org, hotspot_id=identity)
-        if draft is None or set(draft.get("platforms") or []) != set(targets):
+        if (draft is None
+                or set(draft.get("platforms") or []) != set(targets)
+                or draft.get("draft_format") != DRAFT_FORMAT):
             draft = self._draft(
                 hotspot=verified, panel=panel, evidence=verified_quotes,
                 platforms=targets,
@@ -285,7 +291,7 @@ class HotspotPipeline:
                 raise HotspotError("DRAFT_PORT_FAILED", "draft port returned no draft_id")
             draft = self.candidates.save_draft(
                 org_id=org, hotspot_id=identity,
-                draft={**draft, "platforms": sorted(targets)},
+                draft={**draft, "platforms": sorted(targets), "draft_format": DRAFT_FORMAT},
             )
         variants = draft.get("variants") or []
         if not variants:

@@ -1,11 +1,4 @@
-from apps.api.hotspot_draft import (
-    EXPERT_SECTION_HEADING,
-    PANEL_SECTION_HEADING,
-    compose_sections,
-    expert_section,
-    generate_draft,
-    panel_section,
-)
+from apps.api.hotspot_draft import clean_published_body, generate_draft, strip_source_footer
 
 HOTSPOT = {"title": "OpenAI 发布 Skydive", "summary": "桌面操作 Agent", "category": "agent_capability",
            "sources": [{"url": "https://openai.com/index/meet-skydive/", "fetch_ok": True}]}
@@ -19,55 +12,45 @@ EVIDENCE = [
 PANEL = {"consensus": "谨慎通过：核心事实有官方证据支持。", "decider_verdict": "warn",
          "dissent": [{"seat_id": "contrarian", "note": "标题中效率数据未被引文验证"}]}
 
-
-def test_expert_section_keeps_verbatim_quote_and_url():
-    section = expert_section(EVIDENCE)
-    assert EXPERT_SECTION_HEADING in section
-    assert "We are releasing Skydive today." in section
-    assert "https://openai.com/index/meet-skydive/" in section
-    assert "Sam Altman" in section
-    assert "Ghost" not in section
+BODY = ("OpenAI 发布面向 macOS 的 Skydive，可通过语音或文字操控桌面应用。\n\n"
+        "它与普通截图操作不同：模型持续接收全桌面画面。\n\n"
+        "来源：OpenAI《Meet Skydive》\n"
+        "https://openai.com/index/meet-skydive/\n\n"
+        "#OpenAI #Skydive")
 
 
-def test_panel_section_is_disclosed_as_ai():
-    section = panel_section(PANEL)
-    assert PANEL_SECTION_HEADING in section
-    assert "AI 生成" in section and "非真实专家" in section
-    assert "谨慎通过" in section
-    assert "contrarian" in section
+def test_strip_source_footer_drops_source_lines_and_bare_urls():
+    cleaned = strip_source_footer(BODY)
+    assert "来源：" not in cleaned
+    assert "https://" not in cleaned
+    assert "OpenAI 发布面向 macOS 的 Skydive" in cleaned
+    assert "#OpenAI #Skydive" in cleaned
 
 
-def test_compose_sections_appends_both_blocks_after_model_body():
-    body = compose_sections("这是模型写的主稿。", evidence=EVIDENCE, panel=PANEL)
-    assert body.startswith("这是模型写的主稿。")
-    assert body.index(EXPERT_SECTION_HEADING) < body.index(PANEL_SECTION_HEADING)
-    assert "We are releasing Skydive today." in body
-    assert "谨慎通过" in body
+def test_clean_published_body_is_just_the_article():
+    cleaned = clean_published_body(BODY)
+    for marker in ("专家观点", "编辑部圆桌", "AI 生成", "非真实专家", "原文：", "来源：", "https://"):
+        assert marker not in cleaned
+    assert "OpenAI 发布面向 macOS 的 Skydive" in cleaned
 
 
-def test_generate_draft_composes_sections_into_every_variant():
-    calls = []
-
+def test_generate_draft_produces_article_only_bodies():
     def model(*, messages, schema, purpose):
-        calls.append(purpose)
         return {
-            "canonical": {"title": "OpenAI Skydive 落地", "body": "主稿正文，讲清楚事实与影响。"},
+            "canonical": {"title": "OpenAI Skydive 落地", "body": BODY},
             "variants": [
-                {"platform": "小红书", "title": "小红书标题", "body": "小红书正文，讲清楚事实与影响。"},
-                {"platform": "抖音", "title": "抖音标题", "body": "抖音口播正文，讲清楚事实与影响。"},
+                {"platform": "小红书", "title": "小红书标题", "body": BODY},
+                {"platform": "抖音", "title": "抖音标题", "body": BODY},
             ],
         }
 
     result = generate_draft(hotspot=HOTSPOT, panel=PANEL, evidence=EVIDENCE,
                             platforms=["小红书", "抖音"], model=model)
-    assert calls == ["hotspot_draft"]
-    assert result["canonical"]["body"].startswith("主稿正文")
-    assert EXPERT_SECTION_HEADING in result["canonical"]["body"]
-    assert PANEL_SECTION_HEADING in result["canonical"]["body"]
+    assert result["canonical"]["body"].startswith("OpenAI 发布面向 macOS 的 Skydive")
+    for body in [result["canonical"]["body"]] + [v["body"] for v in result["variants"]]:
+        for marker in ("专家观点", "编辑部圆桌", "AI 生成", "非真实专家", "来源：", "原文：", "https://"):
+            assert marker not in body
     assert [item["platform"] for item in result["variants"]] == ["小红书", "抖音"]
-    for variant in result["variants"]:
-        assert "We are releasing Skydive today." in variant["body"]
-        assert "AI 生成" in variant["body"]
 
 
 def test_generate_draft_retries_when_a_platform_is_missing():

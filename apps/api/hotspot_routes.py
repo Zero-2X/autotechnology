@@ -253,10 +253,26 @@ def install_hotspot_routes(
             if platform not in _VIDEO_PLATFORMS:
                 cover = cover_from_draft(draft, platform)
                 if cover is None:
-                    raise HotspotError(
-                        "PUBLISH_COVER_REQUIRED",
-                        f"{platform} 发布需要先导入一张 JPEG/PNG/WebP 配图；占位图不能发布",
+                    # No usable cover yet (old draft or only a flat placeholder):
+                    # render a topic-related illustration and store it on the
+                    # draft so the published note never ships a blank image.
+                    from modules.hotspot.cover import generate_topic_cover
+                    generated = generate_topic_cover(
+                        candidate.get("title") or "",
+                        candidate.get("category") or "other",
+                        platform=platform,
                     )
+                    pipeline.candidates.attach_draft_cover(
+                        org_id=org_id, hotspot_id=hotspot_id, platform=platform,
+                        data_uri=generated["data_uri"], source="auto_illustration",
+                    )
+                    draft = pipeline.candidates.latest_draft(org_id=org_id, hotspot_id=hotspot_id) or draft
+                    cover = cover_from_draft(draft, platform)
+                    if cover is None:
+                        raise HotspotError(
+                            "PUBLISH_COVER_REQUIRED",
+                            f"{platform} 发布需要一张非纯色配图；自动主题配图生成失败",
+                        )
             payload: dict[str, Any] = {
                 # Hotspot drafts are not console workflow-state contents.  The
                 # browser scripts validate `content_id` against that list when

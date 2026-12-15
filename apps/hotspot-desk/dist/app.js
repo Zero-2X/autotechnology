@@ -457,7 +457,7 @@ function coverImportRow(hotspot, draft, platform) {
   const row = h('div', { class: 'cover-row' });
   const existing = importedCover(draft, platform);
   const status = h('span', { class: 'muted' },
-    existing ? '已导入配图' : '未导入配图（发布前需要）');
+    existing ? '已导入配图' : '将由系统生成主题配图（可手动更换）');
   const input = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true });
   const button = h('button', { type: 'button', class: 'tiny' }, existing ? '更换配图' : '导入配图');
   const error = h('span', { class: 'error' });
@@ -693,7 +693,7 @@ function publishBlock(hotspot, draft) {
       ),
       coverSlot,
       h('p', { class: 'publish-hint' },
-        '发布会在本机打开官方创作者中心并填入内容，不会自动点发布。小红书需要先导入一张配图；抖音需要先有视频文件，且草稿里要有该平台文案。若提示账号需要登录，先点「打开账号窗口（登录）」。'),
+        '发布会在本机打开官方创作者中心并填入内容，不会自动点发布。小红书会自动生成主题配图（也可手动导入）；抖音需要先有视频文件，且草稿里要有该平台文案。若提示账号需要登录，先点「打开账号窗口（登录）」。'),
       h('div', { class: 'row' }, openAccount, button),
       accountResult,
     ),

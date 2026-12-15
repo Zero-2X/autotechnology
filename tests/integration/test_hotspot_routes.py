@@ -105,9 +105,22 @@ def run(value, *, platforms=None, key=None):
                       headers={"Idempotency-Key": key or str(uuid4())})
 
 
-# A 1x1 PNG data URI with valid magic bytes.
-PNG_DATA_URI = ("data:image/png;base64,"
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+def _multi_colour_png() -> str:
+    import base64 as _b64
+    import io as _io
+    from PIL import Image as _Image
+    image = _Image.new("RGB", (96, 120), "#f7efe3")
+    for index, colour in enumerate(("#2563eb", "#112033", "#f4b183", "#67e8f9", "#e11d48", "#0f766e")):
+        x = 4 + (index % 3) * 30
+        y = 6 + (index // 3) * 56
+        image.paste(_Image.new("RGB", (24, 40), colour), (x, y))
+    buffer = _io.BytesIO()
+    image.save(buffer, format="PNG")
+    return "data:image/png;base64," + _b64.b64encode(buffer.getvalue()).decode()
+
+
+# A multi-colour PNG data URI with valid magic bytes (solid colour is rejected).
+PNG_DATA_URI = _multi_colour_png()
 
 
 def upload_cover(value, hotspot_id, platform="小红书", *, data_uri=PNG_DATA_URI,
@@ -408,15 +421,24 @@ def test_cover_import_rejects_placeholder_svg_and_unknown_source(setup):
     assert response.json()["detail"]["code"] == "INVALID_MEDIA"
 
 
-def test_publish_without_cover_is_a_structured_conflict(setup):
+def test_publish_without_imported_cover_generates_a_topic_illustration(setup):
     value, _ = setup
     hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
     response = value.post(f"/internal/hotspots/{hotspot_id}:publish",
                           json={"platform": "小红书", "account_key": "default"},
                           headers={"Idempotency-Key": str(uuid4())})
-    assert response.status_code == 409, response.text
-    assert response.json()["detail"]["code"] == "PUBLISH_COVER_REQUIRED"
-    assert LAUNCH_CALLS == []
+    assert response.status_code == 200, response.text
+    assert len(LAUNCH_CALLS) == 1
+    content = LAUNCH_CALLS[0]["content"]
+    assert content["cover_data_uri"].startswith("data:image/png;base64,")
+    # The generated illustration is stored on the draft and is not flat.
+    detail = value.get(f"/internal/hotspots/{hotspot_id}").json()["data"]
+    covers = [a for a in (detail["draft"].get("media_assets") or [])
+              if a.get("platform") == "小红书" and a.get("source") != "placeholder_svg"]
+    assert covers and covers[0]["source"] == "auto_illustration"
+    from modules.hotspot.media import validate_cover_data_uri
+    validated = validate_cover_data_uri(covers[0]["data_uri"])
+    assert validated["mime_type"] == "image/png"
 
 
 def test_operation_blocked_from_launch_is_a_structured_conflict(tmp_path):

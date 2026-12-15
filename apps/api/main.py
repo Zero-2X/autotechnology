@@ -718,6 +718,29 @@ def create_app(
                 studio = build_content_studio(command, model_result=generated or None)
             except Exception as exc:
                 raise HotspotError("DRAFT_PORT_FAILED", str(exc)) from exc
+            # Replace the studio's placeholder SVG with a topic-related cover
+            # illustration so a text-only hotspot still ships with a real
+            # themed image instead of a blank or solid-colour block.
+            try:
+                from modules.hotspot.cover import generate_topic_cover
+                from modules.hotspot.media import COVER_PLATFORMS
+                covers = [
+                    generate_topic_cover(
+                        hotspot.get('title') or '', hotspot.get('category') or 'other',
+                        platform=platform,
+                    )
+                    for platform in platforms if platform in COVER_PLATFORMS
+                ]
+                if covers:
+                    existing = [
+                        asset for asset in (studio.get('media_assets') or [])
+                        if not (isinstance(asset, Mapping)
+                                and asset.get('platform') in {c['platform'] for c in covers}
+                                and asset.get('kind') == 'cover')
+                    ]
+                    studio = {**studio, 'media_assets': existing + covers}
+            except Exception:
+                pass
             # The studio names its result `project_id`; the hotspot draft
             # contract needs a stable `draft_id` (unique per studio build).
             return {**studio, 'draft_id': studio['project_id']}

@@ -1,26 +1,25 @@
 """Draft composition for the hotspot desk.
 
 The model writes the article body from the verified hotspot, verified expert
-quotes, and the AI panel's consensus.  Two sections are then appended
-deterministically so the exported draft always keeps real, traceable expert
-quotes separate from the AI roundtable judgment:
-
-    专家观点（逐字引用，附原文链接）
-    编辑部圆桌（AI 生成，非真实专家）
-
-The model never writes those sections, so a quote cannot be paraphrased or a
-link dropped by generation.
+quotes, and the AI panel's consensus.  The published body is just the model's
+article: verified quotes stay in the draft's evidence list and the AI panel
+stays in its own field, so they are shown in the desk but never printed in the
+published copy.  A trailing source footer is stripped from the body as well.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Mapping, Sequence
 
-EXPERT_SECTION_HEADING = "专家观点（逐字引用，附原文链接）"
-PANEL_SECTION_HEADING = "编辑部圆桌（AI 生成，非真实专家）"
-
 SUPPORTED_PLATFORMS = ("小红书", "抖音", "YouTube", "TikTok", "X", "LinkedIn")
+
+_SOURCE_LINE = re.compile(
+    r"^\s*(?:来源|原文|参考|参考链接|信源|资料|出处|Source|Sources|URL|Link)\s*[:：]",
+    re.IGNORECASE,
+)
+_BARE_URL = re.compile(r"^\s*https?://\S+\s*$", re.IGNORECASE)
 
 _DRAFT_SCHEMA = {
     "type": "object",
@@ -55,42 +54,21 @@ _DRAFT_SCHEMA = {
 }
 
 
-def expert_section(evidence: Sequence[Mapping[str, Any]]) -> str:
-    """Verbatim verified quotes with attribution and the original URL."""
-    lines = [f"## {EXPERT_SECTION_HEADING}", ""]
-    for row in evidence:
-        if not row.get("quote_verified"):
+def strip_source_footer(body: str) -> str:
+    """Drop source attribution lines and bare URLs from the published body."""
+    kept = []
+    for line in str(body or "").replace("\r\n", "\n").split("\n"):
+        if _SOURCE_LINE.match(line) or _BARE_URL.match(line):
             continue
-        who = str(row.get("speaker") or "").strip()
-        role = str(row.get("speaker_role") or "").strip()
-        org = str(row.get("speaker_org") or "").strip()
-        suffix = "，".join(part for part in (role, org) if part)
-        speaker = f"{who}（{suffix}）" if suffix else who
-        lines.append(f"- {speaker}：{str(row.get('claim_quote') or '').strip()}")
-        lines.append(f"  原文：{str(row.get('source_url') or '').strip()}")
-    lines.append("")
-    return "\n".join(lines)
+        kept.append(line)
+    cleaned = "\n".join(kept)
+    cleaned = re.sub(r"\n{3,}", "\\n", cleaned)
+    return cleaned.strip()
 
 
-def panel_section(panel: Mapping[str, Any]) -> str:
-    """The AI roundtable's consensus and dissent, explicitly marked as AI."""
-    lines = [f"## {PANEL_SECTION_HEADING}", ""]
-    lines.append(f"共识：{str(panel.get('consensus') or '').strip()}")
-    for item in panel.get("dissent") or []:
-        note = str(item.get("note") or "").strip()
-        if note:
-            lines.append(f"分歧（{item.get('seat_id')}）：{note}")
-    lines.append("")
-    return "\n".join(lines)
-
-
-def compose_sections(body: str, *, evidence: Sequence[Mapping[str, Any]],
-                     panel: Mapping[str, Any]) -> str:
-    """Append the two deterministic sections to a model-written body."""
-    base = str(body or "").rstrip()
-    return "\n\n".join(part for part in (
-        base, expert_section(evidence).rstrip(), panel_section(panel).rstrip(),
-    ) if part)
+def clean_published_body(body: str) -> str:
+    """The body that goes into the published copy: no source footer."""
+    return strip_source_footer(body)
 
 
 def draft_prompt(hotspot: Mapping[str, Any], panel: Mapping[str, Any],
@@ -117,8 +95,8 @@ def draft_prompt(hotspot: Mapping[str, Any], panel: Mapping[str, Any],
             "You write an original Chinese technical article about a verified AI "
             "industry hotspot. Use only the supplied verified facts and quotes; do "
             "not invent numbers, dates, or claims. Write one canonical article and "
-            "one variant per requested platform. Do not write a separate quotes or "
-            "roundtable section; the server appends those from verified data."
+            "one variant per requested platform. Do not write a source list, a "
+            "separate quotes section, or a roundtable section in the body."
         )},
         {"role": "user", "content": json.dumps(subject, ensure_ascii=False)},
     ]
@@ -128,7 +106,7 @@ def generate_draft(*, hotspot: Mapping[str, Any], panel: Mapping[str, Any],
                    evidence: Sequence[Mapping[str, Any]],
                    platforms: Sequence[str], model,
                    attempts: int = 3) -> Mapping[str, Any]:
-    """Ask the model for canonical + per-platform copy, then append sections.
+    """Ask the model for canonical + per-platform copy, then clean the body.
 
     `model` is a callable matching `generate_structured`'s keyword shape:
     `model(messages=..., schema=..., purpose=...) -> Mapping`.
@@ -157,14 +135,13 @@ def generate_draft(*, hotspot: Mapping[str, Any], panel: Mapping[str, Any],
             continue
         composed_canonical = {
             "title": str(canonical["title"]).strip(),
-            "body": compose_sections(str(canonical["body"]), evidence=evidence, panel=panel),
+            "body": clean_published_body(str(canonical["body"])),
         }
         composed_variants = [
             {
                 "platform": platform,
                 "title": str(by_platform[platform]["title"]).strip(),
-                "body": compose_sections(str(by_platform[platform]["body"]),
-                                         evidence=evidence, panel=panel),
+                "body": clean_published_body(str(by_platform[platform]["body"])),
             }
             for platform in wanted
         ]
