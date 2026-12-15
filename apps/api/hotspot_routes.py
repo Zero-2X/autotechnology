@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from adapters.platform_browser import BrowserLaunchError
 from integrations.langchain.model import ModelError
 from modules.hotspot import HotspotError
+from modules.operations.account_health import OperationBlocked
 from modules.hotspot.domain import hash_json
 from modules.hotspot.media import cover_from_draft
 from modules.hotspot.pipeline import MAX_BASE_KEY_LENGTH
@@ -111,6 +112,11 @@ def install_hotspot_routes(
         except BrowserLaunchError as exc:
             raise HTTPException(status_code=409, detail={
                 "code": exc.code, "message": str(exc),
+            }) from exc
+        except OperationBlocked as exc:
+            raise HTTPException(status_code=409, detail={
+                "code": "OPERATION_BLOCKED",
+                "message": f"{exc}（请先在弹出的官方浏览器窗口完成登录/验证后重试）",
             }) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail={

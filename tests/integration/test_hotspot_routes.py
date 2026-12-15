@@ -415,3 +415,28 @@ def test_publish_without_cover_is_a_structured_conflict(setup):
     assert response.status_code == 409, response.text
     assert response.json()["detail"]["code"] == "PUBLISH_COVER_REQUIRED"
     assert LAUNCH_CALLS == []
+
+
+def test_operation_blocked_from_launch_is_a_structured_conflict(tmp_path):
+    from modules.operations.account_health import OperationBlocked
+
+    def blocked_launch(platform, account_key, content, **options):
+        raise OperationBlocked("浏览器显示登录页")
+
+    app = create_app(hotspot_pipeline=build_pipeline(tmp_path),
+                     hotspot_launch=blocked_launch)
+    value = TestClient(app)
+    value.headers.update({"X-Org-Id": ORG, "X-Actor-Id": ACTOR})
+    try:
+        hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
+        assert upload_cover(value, hotspot_id).status_code == 200
+        response = value.post(f"/internal/hotspots/{hotspot_id}:publish",
+                              json={"platform": "小红书", "account_key": "default"},
+                              headers={"Idempotency-Key": str(uuid4())})
+    finally:
+        value.close()
+        app.state.hotspot_pipeline.close()
+    assert response.status_code == 409
+    detail = response.json()["detail"]
+    assert detail["code"] == "OPERATION_BLOCKED"
+    assert "浏览器显示登录页" in detail["message"]
