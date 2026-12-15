@@ -607,14 +607,14 @@ function publishBlock(hotspot, draft) {
   const section = h('div', { class: 'action-block' }, h('h3', {}, '一键发布（停在人工点发布前）'));
   const variants = (draft && Array.isArray(draft.variants)) ? draft.variants : [];
   const hasDraft = variants.length > 0;
-  // Only platforms that exist in the current draft are selectable; showing
-  // a platform with no variant would just produce DRAFT_PLATFORM_MISSING.
-  const draftPlatforms = Array.isArray(draft && draft.platforms) && draft.platforms.length
-    ? draft.platforms
-    : variants.map((item) => item.platform);
-  const platformOptions = (draftPlatforms.length ? draftPlatforms : PLATFORMS);
+  // Both platforms stay selectable so the operator can see the structured
+  // reason (DRAFT_PLATFORM_MISSING / PUBLISH_VIDEO_REQUIRED) instead of a
+  // silently missing option.  Each option is annotated when the draft lacks
+  // that platform's variant.
+  const variantPlatforms = new Set(variants.map((item) => item.platform));
   const platform = h('select', { 'aria-label': '发布平台' },
-    ...platformOptions.map((name) => h('option', { value: name }, name)));
+    ...PLATFORMS.map((name) => h('option', { value: name },
+      variantPlatforms.has(name) ? name : `${name}（当前草稿无此平台文案）`)));
   const account = h('input', {
     type: 'text', value: 'default', maxlength: '200', 'aria-label': '账号键',
     placeholder: '账号键（本地浏览器 profile）',
@@ -630,6 +630,19 @@ function publishBlock(hotspot, draft) {
     section.append(h('p', { class: 'empty' }, '当前没有产出稿；发布前需要一次完整扫描。'));
     button.disabled = true;
   }
+  // 小红书 needs an imported raster cover before a publish can run.  Show the
+  // status and the import control right next to the publish button so the
+  // operator does not have to hunt for it in 产出稿.
+  const coverSlot = h('div', { class: 'publish-cover' });
+  const refreshCoverSlot = () => {
+    coverSlot.replaceChildren();
+    const selected = platform.value;
+    if (selected === '小红书') {
+      coverSlot.append(coverImportRow(hotspot, draft, '小红书'));
+    }
+  };
+  platform.addEventListener('change', refreshCoverSlot);
+  refreshCoverSlot();
   button.addEventListener('click', async () => {
     button.disabled = true;
     showResult('正在打开官方创作者中心…', 'info');
@@ -655,8 +668,9 @@ function publishBlock(hotspot, draft) {
         h('label', { class: 'field' }, h('span', {}, '平台'), platform),
         h('label', { class: 'field' }, h('span', {}, '账号键'), account),
       ),
+      coverSlot,
       h('p', { class: 'publish-hint' },
-        '发布会在本机打开官方创作者中心并填入内容，不会自动点发布。小红书需要先在「产出稿」里导入配图；抖音需要先有视频文件。'),
+        '发布会在本机打开官方创作者中心并填入内容，不会自动点发布。小红书需要先导入一张配图；抖音需要先有视频文件，且草稿里要有该平台文案。'),
       button,
     ),
     result,
