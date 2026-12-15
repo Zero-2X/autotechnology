@@ -46,3 +46,9 @@ def test_judge_schemas_are_strict_compliant():
 
     _assert_strict(_judge_schema(HOTSPOT_DIMENSIONS), "hotspot_judge")
     _assert_strict(_judge_schema(OUTPUT_DIMENSIONS), "output_judge")
+
+
+def test_draft_schema_is_strict_compliant():
+    from apps.api.hotspot_draft import _DRAFT_SCHEMA
+
+    _assert_strict(_DRAFT_SCHEMA, "draft")

@@ -690,10 +690,19 @@ def create_app(
 
         def _hotspot_draft(*, hotspot, panel, evidence, platforms):
             from modules.content_studio.service import build_content_studio
+            from apps.api.hotspot_draft import generate_draft
+
+            def _draft_model(*, messages, schema, purpose):
+                return generate_structured(messages=messages, schema=dict(schema), purpose=purpose)
+
+            generated = generate_draft(
+                hotspot=hotspot, panel=panel, evidence=evidence,
+                platforms=platforms, model=_draft_model,
+            )
             quotes_block = "\n".join(
                 f"{row['speaker']}（{row.get('speaker_role') or row.get('speaker_org') or '专家'}）："
                 f"{row['claim_quote']}（{row['source_url']}）"
-                for row in evidence
+                for row in evidence if row.get('quote_verified')
             )
             command = {
                 'topic': hotspot['title'],
@@ -706,7 +715,7 @@ def create_app(
                 'editorial_angle': f"编辑部圆桌结论：{panel['consensus']}",
             }
             try:
-                studio = build_content_studio(command)
+                studio = build_content_studio(command, model_result=generated or None)
             except Exception as exc:
                 raise HotspotError("DRAFT_PORT_FAILED", str(exc)) from exc
             # The studio names its result `project_id`; the hotspot draft
