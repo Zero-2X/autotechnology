@@ -170,7 +170,8 @@ def test_publish_prepares_draft_without_clicking(setup):
     assert LAUNCH_CALLS[0]["platform"] == "小红书"
     assert LAUNCH_CALLS[0]["account_key"] == "default"
     assert LAUNCH_CALLS[0]["auto_publish"] is not True
-    assert LAUNCH_CALLS[0]["content"]["content_id"] == "draft-x1"
+    assert LAUNCH_CALLS[0]["content"]["content_id"] == ""
+    assert LAUNCH_CALLS[0]["content"]["hotspot_draft_id"] == "draft-x1"
     assert LAUNCH_CALLS[0]["content"]["cover_data_uri"] == PNG_DATA_URI
     assert LAUNCH_CALLS[0]["content"]["media_assets"][0]["data_uri"] == PNG_DATA_URI
 

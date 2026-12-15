@@ -258,7 +258,12 @@ def install_hotspot_routes(
                         f"{platform} 发布需要先导入一张 JPEG/PNG/WebP 配图；占位图不能发布",
                     )
             payload: dict[str, Any] = {
-                "content_id": draft["draft_id"],
+                # Hotspot drafts are not console workflow-state contents.  The
+                # browser scripts validate `content_id` against that list when
+                # the policy revision is non-zero, so leave it empty and carry
+                # the hotspot draft id in its own field.
+                "content_id": "",
+                "hotspot_draft_id": draft["draft_id"],
                 "title": variant.get("title") or "",
                 "body": variant.get("body") or "",
                 "hashtags": variant.get("hashtags") or [],
