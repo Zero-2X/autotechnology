@@ -477,3 +477,30 @@ def test_open_account_window_targets_home_and_never_publishes(setup):
     assert LAUNCH_CALLS[0]["target"] == "home"
     assert LAUNCH_CALLS[0]["auto_publish"] is not True
     assert LAUNCH_CALLS[0]["content"] == {}
+
+
+def test_publish_body_has_no_appendix_or_source_footer(setup):
+    value, _ = setup
+    hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
+    # The fake draft stores a body carrying an old-style appendix; publish must
+    # strip it even if a stored draft still has one.
+    detail = value.get(f"/internal/hotspots/{hotspot_id}").json()["data"]
+    draft = detail["draft"]
+    draft["variants"][0]["body"] = (
+        "正文第一段。\n\n"
+        "## 专家观点（逐字引用，附原文链接）\n\n"
+        "- Alice：这是范式转变\n  原文：https://f.test/q\n\n"
+        "## 编辑部圆桌（AI 生成，非真实专家）\n\n共识：值得写\n分歧（critic）：未复现\n\n"
+        "来源：OpenAI\nhttps://f.test/a"
+    )
+    from modules.hotspot.pipeline import HotspotPipeline
+    pipeline = value.app.state.hotspot_pipeline
+    pipeline.candidates.save_draft(org_id=ORG, hotspot_id=hotspot_id, draft=draft)
+    response = value.post(f"/internal/hotspots/{hotspot_id}:publish",
+                          json={"platform": "小红书", "account_key": "default"},
+                          headers={"Idempotency-Key": str(uuid4())})
+    assert response.status_code == 200, response.text
+    body = LAUNCH_CALLS[-1]["content"]["body"]
+    assert body.startswith("正文第一段。")
+    for marker in ("专家观点", "编辑部圆桌", "AI 生成", "非真实专家", "来源：", "原文：", "https://"):
+        assert marker not in body

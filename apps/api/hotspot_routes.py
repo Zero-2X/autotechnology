@@ -273,6 +273,7 @@ def install_hotspot_routes(
                             "PUBLISH_COVER_REQUIRED",
                             f"{platform} 发布需要一张非纯色配图；自动主题配图生成失败",
                         )
+            from apps.api.hotspot_draft import clean_published_body
             payload: dict[str, Any] = {
                 # Hotspot drafts are not console workflow-state contents.  The
                 # browser scripts validate `content_id` against that list when
@@ -281,7 +282,9 @@ def install_hotspot_routes(
                 "content_id": "",
                 "hotspot_draft_id": draft["draft_id"],
                 "title": variant.get("title") or "",
-                "body": variant.get("body") or "",
+                # Old drafts may still carry the 专家观点 / 编辑部圆桌 appendix
+                # and source footer; publish always ships the clean article.
+                "body": clean_published_body(variant.get("body") or ""),
                 "hashtags": variant.get("hashtags") or [],
                 "media_assets": [cover] if cover else [],
             }
