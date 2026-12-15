@@ -619,6 +619,29 @@ function publishBlock(hotspot, draft) {
     type: 'text', value: 'default', maxlength: '200', 'aria-label': '账号键',
     placeholder: '账号键（本地浏览器 profile）',
   });
+  const openAccount = h('button', { type: 'button', class: 'tiny' }, '打开账号窗口（登录）');
+  const accountResult = h('div', { class: 'result', hidden: true });
+  openAccount.addEventListener('click', async () => {
+    openAccount.disabled = true;
+    accountResult.hidden = true;
+    try {
+      const key = account.value.trim();
+      const job = await request(`/internal/hotspots/accounts/${encodeURIComponent(key)}:open`, {
+        method: 'POST',
+        body: { platform: platform.value },
+      });
+      accountResult.className = 'result info';
+      accountResult.textContent =
+        `已打开 ${platform.value} 官方窗口（任务 ${(job && job.job_id) || '—'}）。请在窗口里完成登录/验证，然后回到这里再点「打开发布页」。`;
+      accountResult.hidden = false;
+    } catch (failure) {
+      accountResult.className = 'result bad';
+      accountResult.textContent = failure.message;
+      accountResult.hidden = false;
+    } finally {
+      openAccount.disabled = false;
+    }
+  });
   const button = h('button', { type: 'button', class: 'primary' }, '打开发布页');
   const result = h('div', { class: 'result', hidden: true });
   const showResult = (text, kind) => {
@@ -670,8 +693,9 @@ function publishBlock(hotspot, draft) {
       ),
       coverSlot,
       h('p', { class: 'publish-hint' },
-        '发布会在本机打开官方创作者中心并填入内容，不会自动点发布。小红书需要先导入一张配图；抖音需要先有视频文件，且草稿里要有该平台文案。'),
-      button,
+        '发布会在本机打开官方创作者中心并填入内容，不会自动点发布。小红书需要先导入一张配图；抖音需要先有视频文件，且草稿里要有该平台文案。若提示账号需要登录，先点「打开账号窗口（登录）」。'),
+      h('div', { class: 'row' }, openAccount, button),
+      accountResult,
     ),
     result,
   );

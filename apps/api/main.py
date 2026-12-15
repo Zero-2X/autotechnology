@@ -6235,15 +6235,16 @@ def create_app(
             raise replay_error(exc) from exc
         return success_response(decision.as_contract())
 
-    def _default_hotspot_launch(platform: str, account_key: str, content: dict[str, Any]) -> dict[str, Any]:
+    def _default_hotspot_launch(platform: str, account_key: str, content: dict[str, Any], *,
+                                target: str = 'publish') -> dict[str, Any]:
         # Never auto-publish: the operator finishes on the official page.
         if platform == '小红书':
             return launch_operator_session(
-                account_key, target='publish', content=content,
+                account_key, target=target, content=content or None,
                 auto_publish=False, root=PROJECT_ROOT,
             )
         return launch_platform_session(
-            platform, account_key, target='publish', content=content,
+            platform, account_key, target=target, content=content or None,
             auto_publish=False, root=PROJECT_ROOT,
             resolve_registered_video=lambda path, video: media_workspace().resolve_registered_video(path, video),
         )

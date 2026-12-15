@@ -71,10 +71,11 @@ def build_pipeline(tmp_path):
 
 def fake_launch(platform, account_key, content, **options):
     LAUNCH_CALLS.append({"platform": platform, "account_key": account_key,
-                         "content": content, "auto_publish": options.get("auto_publish")})
+                         "content": content, "auto_publish": options.get("auto_publish"),
+                         "target": options.get("target", "publish")})
     return {"job_id": "job-1", "platform": platform, "account_key": account_key,
             "status": "browser_starting", "auto_publish": options.get("auto_publish") is True,
-            "title": content["title"]}
+            "title": (content or {}).get("title", "")}
 
 
 @pytest.fixture
@@ -440,3 +441,16 @@ def test_operation_blocked_from_launch_is_a_structured_conflict(tmp_path):
     detail = response.json()["detail"]
     assert detail["code"] == "OPERATION_BLOCKED"
     assert "浏览器显示登录页" in detail["message"]
+
+
+def test_open_account_window_targets_home_and_never_publishes(setup):
+    value, _ = setup
+    response = value.post("/internal/hotspots/accounts/default:open",
+                          json={"platform": "小红书"},
+                          headers={"Idempotency-Key": str(uuid4())})
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["job_id"] == "job-1"
+    assert len(LAUNCH_CALLS) == 1
+    assert LAUNCH_CALLS[0]["target"] == "home"
+    assert LAUNCH_CALLS[0]["auto_publish"] is not True
+    assert LAUNCH_CALLS[0]["content"] == {}

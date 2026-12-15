@@ -116,7 +116,7 @@ def install_hotspot_routes(
         except OperationBlocked as exc:
             raise HTTPException(status_code=409, detail={
                 "code": "OPERATION_BLOCKED",
-                "message": f"{exc}（请先在弹出的官方浏览器窗口完成登录/验证后重试）",
+                "message": f"{exc}。请先点「打开账号窗口」在官方页面完成登录/验证，再回来点打发布页。",
             }) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail={
@@ -273,6 +273,24 @@ def install_hotspot_routes(
             )
 
         return call(start)
+
+    @app.post("/internal/hotspots/accounts/{account_key}:open", include_in_schema=False)
+    def open_account_window(account_key: str, command: dict[str, Any] | None = None,
+                            idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
+        org_id, _, _ = context()
+        require_key(idempotency_key)
+        platform = (command or {}).get("platform", "小红书")
+        if platform not in _PLATFORMS:
+            raise HTTPException(status_code=400, detail={
+                "code": "INVALID_HOTSPOT_COMMAND",
+                "message": "platform must be 小红书 or 抖音",
+            })
+        key = account_key.strip()
+        if not key:
+            raise HTTPException(status_code=400, detail={
+                "code": "INVALID_HOTSPOT_COMMAND", "message": "account_key is required",
+            })
+        return call(lambda: launch(platform, key, {}, target="home"))
 
     @app.post("/internal/hotspots/{hotspot_id}:cover", include_in_schema=False)
     def import_cover(hotspot_id: str, command: dict[str, Any],
