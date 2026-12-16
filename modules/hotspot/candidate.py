@@ -437,7 +437,14 @@ class HotspotCandidateService(HotspotStore):
         if row is None:
             return None
         stored = json.loads(row["payload"])
-        return {"draft_id": stored["draft_id"], **stored["payload"]}
+        draft = {"draft_id": stored["draft_id"], **stored["payload"]}
+        # Hide placeholder or flat single-colour covers from readers so the
+        # desk never shows them as an imported cover.  The stored row is left
+        # untouched; publish replaces an unusable cover with a topic one.
+        if "media_assets" in draft:
+            from .media import usable_media_assets
+            draft["media_assets"] = usable_media_assets(draft.get("media_assets"))
+        return draft
 
     def attach_draft_cover(
         self, *, org_id: str, hotspot_id: str, platform: str, data_uri: object,

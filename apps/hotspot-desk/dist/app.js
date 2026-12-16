@@ -649,6 +649,62 @@ function publishBlock(hotspot, draft) {
     result.className = `result ${kind}`;
     result.hidden = false;
   };
+  const PUBLISH_PENDING = new Set([
+    'command_queued', 'browser_starting', 'browser_running', 'preparing',
+    'retrying_publish_surface', 'dispatching',
+  ]);
+  const PUBLISH_TERMINAL = new Set([
+    'draft_prepared', 'operator_action_required', 'login_required', 'failed',
+    'publish_submitted', 'submitted_unknown', 'verified',
+  ]);
+  const launchStatusPath = (platformName, jobId) => (
+    platformName === '小红书'
+      ? `/internal/xhs/launches/${encodeURIComponent(jobId)}`
+      : `/internal/platforms/${encodeURIComponent(platformName)}/browser/launches/${encodeURIComponent(jobId)}`
+  );
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const watchPublishJob = async (platformName, jobId) => {
+    if (!jobId) return;
+    const started = Date.now();
+    for (;;) {
+      let status = null;
+      let error = '';
+      try {
+        status = await request(launchStatusPath(platformName, jobId));
+        error = (status && status.error) || '';
+      } catch (failure) {
+        error = failure.message;
+      }
+      const state = status && status.status ? status.status : '';
+      const waited = Math.round((Date.now() - started) / 1000);
+      if (status && status.error && PUBLISH_TERMINAL.has(state)) {
+        showResult(`需要人工处理（${state}）：${status.error}。任务 ${jobId} · ${platformName}`, 'bad');
+        return;
+      }
+      if (state === 'draft_prepared') {
+        showResult(`已填入标题、正文与配图（等待 ${waited} 秒）。请到已打开的官方窗口核对后手动点「发布」。任务 ${jobId} · ${platformName}`, 'ok');
+        return;
+      }
+      if (state === 'publish_submitted' || state === 'submitted_unknown' || state === 'verified') {
+        showResult(`已提交「${platformName}」发布（状态 ${state}），请到平台回查结果。任务 ${jobId}`, 'ok');
+        return;
+      }
+      if (PUBLISH_TERMINAL.has(state)) {
+        showResult(`需要人工处理（${state}）${error ? `：${error}` : ''}。任务 ${jobId} · ${platformName}`, 'bad');
+        return;
+      }
+      if (state && !PUBLISH_PENDING.has(state) && error) {
+        showResult(`任务异常（${state}）：${error}。任务 ${jobId}`, 'bad');
+        return;
+      }
+      if (waited > 240) {
+        showResult(`浏览器仍在填写中（已等待 ${waited} 秒）。请查看官方窗口；任务 ${jobId}`, 'info');
+        return;
+      }
+      showResult(`正在打开官方窗口并填写标题、正文与配图…（已等待 ${waited} 秒，任务 ${jobId}）`, 'info');
+      await sleep(2000);
+    }
+  };
   if (!hasDraft) {
     section.append(h('p', { class: 'empty' }, '当前没有产出稿；发布前需要一次完整扫描。'));
     button.disabled = true;
@@ -674,11 +730,9 @@ function publishBlock(hotspot, draft) {
         method: 'POST',
         body: { platform: platform.value, account_key: account.value.trim() },
       });
-      const id = job && job.job_id ? job.job_id : '—';
-      showResult(
-        `已打开创作者中心，内容已填入，请手动点发布。\n任务 ${id} · ${platform.value} · 状态 ${(job && job.status) || '已准备'}`,
-        'ok',
-      );
+      const id = job && job.job_id ? job.job_id : '';
+      showResult('发布任务已排队，正在打开官方创作者中心并填写内容…', 'info');
+      await watchPublishJob(platform.value, id);
     } catch (failure) {
       showResult(failure.message, 'bad');
     } finally {

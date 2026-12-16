@@ -120,3 +120,30 @@ def cover_from_draft(draft: dict[str, Any], platform: str) -> dict[str, Any] | N
             continue
         return asset
     return None
+
+
+def usable_media_assets(assets: object) -> list[dict[str, Any]]:
+    """Return draft media assets with unusable covers removed.
+
+    Keeps every non-cover asset; a cover must be a valid non-flat raster data
+    URI.  Placeholder SVGs and flat single-colour images are dropped so the
+    desk never presents them as an imported cover.
+    """
+    result: list[dict[str, Any]] = []
+    if not isinstance(assets, list):
+        return result
+    for asset in assets:
+        if not isinstance(asset, dict):
+            continue
+        if asset.get("kind") != "cover":
+            result.append(asset)
+            continue
+        if asset.get("source") == "placeholder_svg":
+            continue
+        data_uri = str(asset.get("data_uri") or "")
+        try:
+            validate_cover_data_uri(data_uri)
+        except HotspotError:
+            continue
+        result.append(asset)
+    return result
