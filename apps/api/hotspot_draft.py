@@ -10,16 +10,12 @@ published copy.  A trailing source footer is stripped from the body as well.
 from __future__ import annotations
 
 import json
-import re
 from typing import Any, Mapping, Sequence
+
+from modules.hotspot.body import clean_published_body, strip_source_footer
 
 SUPPORTED_PLATFORMS = ("小红书", "抖音", "YouTube", "TikTok", "X", "LinkedIn")
 
-_SOURCE_LINE = re.compile(
-    r"^\s*(?:来源|原文|参考|参考链接|信源|资料|出处|Source|Sources|URL|Link)\s*[:：]",
-    re.IGNORECASE,
-)
-_BARE_URL = re.compile(r"^\s*https?://\S+\s*$", re.IGNORECASE)
 
 _DRAFT_SCHEMA = {
     "type": "object",
@@ -52,47 +48,6 @@ _DRAFT_SCHEMA = {
         },
     },
 }
-
-
-def strip_source_footer(body: str) -> str:
-    """Drop source attribution lines and bare URLs from the published body."""
-    kept = []
-    for line in str(body or "").replace("\r\n", "\n").split("\n"):
-        if _SOURCE_LINE.match(line) or _BARE_URL.match(line):
-            continue
-        kept.append(line)
-    cleaned = "\n".join(kept)
-    cleaned = re.sub(r"\n{3,}", "\\n", cleaned)
-    return cleaned.strip()
-
-
-_SECTION_HEADINGS = re.compile(
-    r"^\s*#{1,3}\s*(?:专家观点|编辑部圆桌)",
-)
-
-
-def strip_appendix_sections(body: str) -> str:
-    """Drop any appended 专家观点 / 编辑部圆桌 appendix from a stored body."""
-    kept: list[str] = []
-    skipping = False
-    for line in str(body or "").replace("\r\n", "\n").split("\n"):
-        if _SECTION_HEADINGS.match(line):
-            skipping = True
-            continue
-        if skipping:
-            stripped = line.strip()
-            if stripped and not line.lstrip().startswith(("-", "原文", "分歧", "共识")):
-                skipping = False
-            else:
-                continue
-        kept.append(line)
-    return "\n".join(kept)
-
-
-def clean_published_body(body: str) -> str:
-    """The body that goes into the published copy: just the article."""
-    without_sections = strip_appendix_sections(body)
-    return strip_source_footer(without_sections)
 
 
 def draft_prompt(hotspot: Mapping[str, Any], panel: Mapping[str, Any],
@@ -171,3 +126,6 @@ def generate_draft(*, hotspot: Mapping[str, Any], panel: Mapping[str, Any],
         ]
         return {"canonical": composed_canonical, "variants": composed_variants}
     return {}
+
+
+__all__ = ["clean_published_body", "generate_draft", "strip_source_footer"]

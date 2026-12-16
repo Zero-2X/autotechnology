@@ -32,7 +32,7 @@ MAX_BASE_KEY_LENGTH = 150
 VERIFIED_REUSE_WINDOW = timedelta(hours=24)
 # Bump when the published body or cover format changes so an existing draft is
 # rebuilt instead of reused.
-DRAFT_FORMAT = "hotspot-draft-v2"
+DRAFT_FORMAT = "hotspot-draft-v3"
 
 _SEARCH_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["candidates"],
@@ -372,6 +372,85 @@ class HotspotPipeline:
         return self.candidates.pipeline_command_save(
             org_id=org, actor_id=actor, trace_id=trace_id,
             idempotency_key=pipeline_key, digest=digest, response=response,
+        )
+
+    def expand_draft(
+        self, *, org_id: object, actor_id: object, trace_id: str,
+        idempotency_key: str, hotspot_id: object,
+        platforms: Sequence[str],
+    ) -> dict[str, Any]:
+        """Add model-written variants for platforms missing from the draft.
+
+        The stored draft keeps its existing variants and draft id; only the
+        missing platforms are generated and merged in.  Idempotent per key.
+        """
+        org = uuid_text(org_id, "org_id")
+        actor = uuid_text(actor_id, "actor_id")
+        identity = uuid_text(hotspot_id, "hotspot_id")
+        key = text(idempotency_key, "idempotency_key", 200)
+        targets = _platforms(platforms, ())
+        digest = hash_json({"expand": identity, "platforms": sorted(targets)})
+        command_key = f"{PIPELINE_KEY_PREFIX}expand:{key}"
+        prior = self.candidates.pipeline_command_lookup(
+            org_id=org, idempotency_key=command_key, digest=digest,
+        )
+        if prior is not None:
+            return prior
+        candidate = self.candidates.get(org_id=org, hotspot_id=identity)
+        if candidate.get("status") == "rejected":
+            raise HotspotError("CANDIDATE_TERMINAL", "this hotspot was rejected")
+        draft = self.candidates.latest_draft(org_id=org, hotspot_id=identity)
+        if draft is None:
+            raise HotspotError("DRAFT_REQUIRED", "run the pipeline before expanding a draft")
+        existing_variants = list(draft.get("variants") or [])
+        existing_platforms = {
+            str(variant.get("platform")) for variant in existing_variants
+            if isinstance(variant, Mapping) and variant.get("platform")
+        }
+        missing = [platform for platform in targets if platform not in existing_platforms]
+        if not missing:
+            response = {"draft": draft, "added": []}
+            return self.candidates.pipeline_command_save(
+                org_id=org, actor_id=actor, trace_id=trace_id,
+                idempotency_key=command_key, digest=digest, response=response,
+            )
+        panel = self.panels.latest(org_id=org, hotspot_id=identity)
+        if panel is None:
+            raise HotspotError("PANEL_REQUIRED", "the draft needs a completed panel first")
+        evidence = self.evidence.verified(org_id=org, hotspot_id=identity)
+        generated = self._draft(
+            hotspot=candidate, panel=panel, evidence=evidence, platforms=missing,
+        )
+        if not isinstance(generated, Mapping) or not generated.get("variants"):
+            raise HotspotError("DRAFT_PORT_FAILED", "draft port returned no platform variants")
+        new_variants = [variant for variant in generated["variants"]
+                        if str(variant.get("platform")) in missing]
+        if len(new_variants) != len(missing):
+            raise HotspotError("DRAFT_PORT_FAILED", "draft port returned incomplete variants")
+        merged = dict(draft)
+        merged["draft_id"] = draft["draft_id"]
+        merged["variants"] = existing_variants + new_variants
+        merged["platforms"] = sorted(existing_platforms | set(missing))
+        merged["draft_format"] = DRAFT_FORMAT
+        existing_assets = [asset for asset in (draft.get("media_assets") or [])
+                           if not (isinstance(asset, Mapping)
+                                   and asset.get("platform") in set(missing)
+                                   and asset.get("kind") == "cover")]
+        merged["media_assets"] = existing_assets + list(generated.get("media_assets") or [])
+        merged["image_requests"] = (
+            list(draft.get("image_requests") or [])
+            + list(generated.get("image_requests") or [])
+        )
+        saved = self.candidates.save_draft(
+            org_id=org, hotspot_id=identity,
+            draft={key: value for key, value in merged.items() if key != "draft_id"} | {
+                "draft_id": draft["draft_id"],
+            },
+        )
+        response = {"draft": saved, "added": missing}
+        return self.candidates.pipeline_command_save(
+            org_id=org, actor_id=actor, trace_id=trace_id,
+            idempotency_key=command_key, digest=digest, response=response,
         )
 
     # -- stage helpers -------------------------------------------------------

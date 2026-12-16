@@ -98,6 +98,11 @@ def validate_cover_data_uri(value: object) -> dict[str, Any]:
     }
 
 
+def _current_cover_version() -> str:
+    from .cover import COVER_STYLE_VERSION
+    return COVER_STYLE_VERSION
+
+
 def cover_from_draft(draft: dict[str, Any], platform: str) -> dict[str, Any] | None:
     """Return the publishable raster cover for a platform, or None.
 
@@ -110,6 +115,11 @@ def cover_from_draft(draft: dict[str, Any], platform: str) -> dict[str, Any] | N
         if asset.get("platform") != platform or asset.get("kind") != "cover":
             continue
         if asset.get("source") == "placeholder_svg":
+            continue
+        if (asset.get("source") == "auto_illustration"
+                and asset.get("cover_version") != _current_cover_version()):
+            # An illustration rendered by an older cover layout is replaced,
+            # not published.
             continue
         data_uri = str(asset.get("data_uri") or "")
         if not _COVER_URI.fullmatch(data_uri):
@@ -139,6 +149,9 @@ def usable_media_assets(assets: object) -> list[dict[str, Any]]:
             result.append(asset)
             continue
         if asset.get("source") == "placeholder_svg":
+            continue
+        if (asset.get("source") == "auto_illustration"
+                and asset.get("cover_version") != _current_cover_version()):
             continue
         data_uri = str(asset.get("data_uri") or "")
         try:

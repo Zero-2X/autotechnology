@@ -238,10 +238,25 @@ def install_hotspot_routes(
             variants = draft.get("variants") or []
             variant = next((row for row in variants if row.get("platform") == platform), None)
             if variant is None:
-                raise HotspotError(
-                    "DRAFT_PLATFORM_MISSING",
-                    f"当前草稿没有「{platform}」平台的文案；请用包含该平台的扫描重新生成草稿",
-                )
+                # The draft was generated for another platform; fill in the
+                # missing platform's copy on demand instead of failing.
+                try:
+                    expanded = pipeline.expand_draft(
+                        org_id=org_id, actor_id=actor_id, trace_id=current.trace_id,
+                        idempotency_key=f"expand:{key}:{platform}",
+                        hotspot_id=hotspot_id, platforms=[platform],
+                    )
+                    draft = expanded.get("draft") or pipeline.candidates.latest_draft(
+                        org_id=org_id, hotspot_id=hotspot_id) or draft
+                    variants = draft.get("variants") or []
+                    variant = next((row for row in variants if row.get("platform") == platform), None)
+                except HotspotError:
+                    variant = None
+                if variant is None:
+                    raise HotspotError(
+                        "DRAFT_PLATFORM_MISSING",
+                        f"当前草稿没有「{platform}」平台的文案；请用包含该平台的扫描重新生成草稿",
+                    )
             if platform in _VIDEO_PLATFORMS and not (
                     draft.get("video_path") or draft.get("video_url")
                     or variant.get("video_path") or variant.get("video_url")):
@@ -315,6 +330,23 @@ def install_hotspot_routes(
                 "code": "INVALID_HOTSPOT_COMMAND", "message": "account_key is required",
             })
         return call(lambda: launch(platform, key, {}, target="home"))
+
+    @app.post("/internal/hotspots/{hotspot_id}:expand", include_in_schema=False)
+    def expand_draft(hotspot_id: str, command: dict[str, Any],
+                     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
+        org_id, actor_id, current = context()
+        key = require_key(idempotency_key)
+        platforms = command.get("platforms")
+        if (not isinstance(platforms, list) or not platforms
+                or any(not isinstance(item, str) or not item.strip() for item in platforms)):
+            raise HTTPException(status_code=400, detail={
+                "code": "INVALID_HOTSPOT_COMMAND",
+                "message": "platforms must be a nonempty list of strings",
+            })
+        return call(lambda: pipeline.expand_draft(
+            org_id=org_id, actor_id=actor_id, trace_id=current.trace_id,
+            idempotency_key=key, hotspot_id=hotspot_id, platforms=platforms,
+        ))
 
     @app.post("/internal/hotspots/{hotspot_id}:cover", include_in_schema=False)
     def import_cover(hotspot_id: str, command: dict[str, Any],

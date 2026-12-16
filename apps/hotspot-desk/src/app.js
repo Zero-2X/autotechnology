@@ -502,14 +502,41 @@ function draftSection(hotspot, draft) {
       }));
     }
     coverBlock.append(coverImportRow(hotspot, draft, variant.platform));
+    const tags = Array.isArray(variant.hashtags) ? variant.hashtags.filter(Boolean) : [];
+    const tagBlock = tags.length
+      ? h('div', { class: 'tags' }, tags.map((tag) => h('span', { class: 'tag-chip' },
+          String(tag).startsWith('#') ? tag : `#${tag}`)).join(' '))
+      : null;
     section.append(h('div', { class: 'variant' },
       h('div', { class: 'variant-head' },
         h('strong', {}, variant.platform || '未标注平台'),
         variant.title ? h('span', { class: 'muted' }, variant.title) : null,
       ),
       h('div', { class: 'body' }, variant.body || ''),
+      tagBlock,
       coverBlock,
     ));
+  }
+  const missingPlatforms = PLATFORMS.filter(
+    (name) => !(draft.platforms || []).includes(name)
+      && !draft.variants.some((variant) => variant.platform === name));
+  if (missingPlatforms.length) {
+    const expandButton = h('button', { type: 'button', class: 'tiny' },
+      `补充 ${missingPlatforms.join(' / ')} 文案`);
+    expandButton.addEventListener('click', async () => {
+      expandButton.disabled = true;
+      try {
+        await request(`/internal/hotspots/${encodeURIComponent(hotspot.id)}:expand`, {
+          method: 'POST', body: { platforms: missingPlatforms },
+        });
+        showNotice(`已补充 ${missingPlatforms.join(' / ')} 文案。`, 'ok');
+        await selectHotspot(hotspot.id);
+      } catch (failure) {
+        showNotice(failure.message, 'bad');
+        expandButton.disabled = false;
+      }
+    });
+    section.append(expandButton);
   }
   return section;
 }

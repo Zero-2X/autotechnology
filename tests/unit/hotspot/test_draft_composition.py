@@ -24,7 +24,10 @@ def test_strip_source_footer_drops_source_lines_and_bare_urls():
     assert "来源：" not in cleaned
     assert "https://" not in cleaned
     assert "OpenAI 发布面向 macOS 的 Skydive" in cleaned
-    assert "#OpenAI #Skydive" in cleaned
+    # Hashtag-only lines are removed from the body: topics are added as
+    # platform topic chips, never as plain body text.
+    assert "#OpenAI #Skydive" not in cleaned
+    assert "#OpenAI" not in cleaned
 
 
 def test_clean_published_body_is_just_the_article():

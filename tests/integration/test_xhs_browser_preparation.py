@@ -1,5 +1,4 @@
 import asyncio
-from pathlib import Path
 
 import pytest
 
@@ -109,3 +108,64 @@ def test_publish_click_error_is_result_unknown():
     page.button.click = click_error
     with pytest.raises(PublishSubmissionUnknown, match='PUBLISH_CLICK_OUTCOME_UNKNOWN'):
         asyncio.run(XiaohongshuDraftPreparer().submit_publish(page=page))
+
+
+class TopicControl(Control):
+    async def click(self):
+        self.clicked = True
+
+
+class MissingControl(Control):
+    async def count(self):
+        return 0
+
+
+class TopicPage(Page):
+    """Page fake exposing the topic button and suggestion popup."""
+
+    def __init__(self, *, with_button=True):
+        super().__init__()
+        self.with_button = with_button
+        self.keyboard = self
+        self.inserted = []
+        self.clicked = []
+
+    def locator(self, selector):
+        if ('topic' in selector or 'mention' in selector or '话题' in selector
+                or selector.startswith('text=')):
+            return self.controls.get(selector, MissingControl())
+        return self.controls.setdefault(selector, TopicControl())
+
+    async def insert_text(self, value):
+        self.inserted.append(value)
+        suggestion = '.mention-suggest-mount-dom >> text="#' + value + '"'
+        self.controls[suggestion] = TopicControl()
+        if not self.with_button:
+            self.controls.pop('button.contentBtn.topic-btn', None)
+
+    async def press(self, key):
+        self.clicked.append(('press', key))
+
+
+def test_preparation_inserts_hashtags_through_topic_picker(tmp_path):
+    page = TopicPage()
+    page.controls['button.contentBtn.topic-btn'] = TopicControl()
+    (tmp_path / 'test.png').write_bytes(b'fixture')
+    item = ImageNote('account-1', 'title', 'body', (tmp_path / 'test.png',), ('#OpenAI', '#Skydive'))
+    asyncio.run(XiaohongshuDraftPreparer().prepare(
+        page=page, note=item, bound_account_key='account-1'))
+    # hashtags are selected as topic chips, never appended to the body text
+    assert page.inserted == ['OpenAI', 'Skydive']
+    body_control = (page.controls.get('.ql-editor')
+                    or page.controls.get('div[contenteditable="true"]'))
+    assert body_control.value == 'body'
+    assert '#OpenAI' not in body_control.value
+
+
+def test_preparation_reports_missing_topic_control(tmp_path):
+    page = TopicPage(with_button=False)
+    (tmp_path / 'test.png').write_bytes(b'fixture')
+    item = ImageNote('account-1', 'title', 'body', (tmp_path / 'test.png',), ('#OpenAI',))
+    with pytest.raises(BrowserPreparationError, match='TOPIC_CONTROL_AMBIGUOUS'):
+        asyncio.run(XiaohongshuDraftPreparer().prepare(
+            page=page, note=item, bound_account_key='account-1'))

@@ -189,14 +189,35 @@ def test_publish_prepares_draft_without_clicking(setup):
     assert LAUNCH_CALLS[0]["content"]["media_assets"][0]["data_uri"] == PNG_DATA_URI
 
 
-def test_publish_rejects_platform_without_variant(setup):
+def test_publish_expands_missing_variant_then_requires_video(setup):
+    # The draft was generated for 小红书 only.  Publishing to 抖音 fills in the
+    # missing 抖音 copy on demand, then still blocks on the video requirement.
     value, _ = setup
     hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
     response = value.post(f"/internal/hotspots/{hotspot_id}:publish",
                           json={"platform": "抖音", "account_key": "default"},
                           headers={"Idempotency-Key": str(uuid4())})
-    assert response.status_code == 409
-    assert response.json()["detail"]["code"] == "DRAFT_PLATFORM_MISSING"
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == "PUBLISH_VIDEO_REQUIRED"
+    detail = value.get(f"/internal/hotspots/{hotspot_id}").json()["data"]
+    assert "抖音" in detail["draft"]["platforms"]
+    assert {v["platform"] for v in detail["draft"]["variants"]} == {"小红书", "抖音"}
+
+
+def test_expand_route_adds_missing_platform_variant(setup):
+    value, _ = setup
+    hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
+    response = value.post(f"/internal/hotspots/{hotspot_id}:expand",
+                          json={"platforms": ["抖音"]},
+                          headers={"Idempotency-Key": str(uuid4())})
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["added"] == ["抖音"]
+    assert {v["platform"] for v in data["draft"]["variants"]} == {"小红书", "抖音"}
+    assert data["draft"]["draft_id"]
+    # Existing variant is kept, not regenerated.
+    xhs = next(v for v in data["draft"]["variants"] if v["platform"] == "小红书")
+    assert xhs["body"] == "足够长的正文内容"
 
 
 def test_publish_to_douyin_requires_video(setup):

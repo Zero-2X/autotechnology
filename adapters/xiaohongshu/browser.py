@@ -29,6 +29,7 @@ class ImageNote:
     title: str
     body: str
     images: tuple[Path, ...]
+    hashtags: tuple[str, ...] = ()
 
     def validate(self) -> None:
         if not self.account_key.strip() or not self.title.strip() or not self.body.strip():
@@ -39,10 +40,19 @@ class ImageNote:
             if not path.is_file() or path.suffix.lower() not in {'.png', '.jpg', '.jpeg', '.webp'}:
                 raise ValueError('Each image must be an existing supported local image')
 
+    def normalized_hashtags(self) -> tuple[str, ...]:
+        result: list[str] = []
+        for item in self.hashtags:
+            value = str(item).strip().lstrip('#').strip()
+            if value and value not in result:
+                result.append(value)
+        return tuple(result)
+
     def fingerprint(self) -> str:
         self.validate()
         value = {'account': self.account_key, 'title': self.title, 'body': self.body,
-                 'images': [sha256(p.read_bytes()).hexdigest() for p in self.images]}
+                 'images': [sha256(p.read_bytes()).hexdigest() for p in self.images],
+                 'hashtags': list(self.normalized_hashtags())}
         return sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
@@ -126,6 +136,8 @@ class XiaohongshuDraftPreparer:
             pass
         await title.fill(note.title)
         await body.fill(note.body)
+        if note.normalized_hashtags():
+            await self._insert_topics(page, note.normalized_hashtags())
         actual_title = await title.input_value()
         actual_body = (await body.inner_text()).strip()
         normalize = lambda value: re.sub(r'\s+', ' ', value.replace('\r\n', '\n').replace('\xa0', ' ')).strip()
@@ -147,6 +159,60 @@ class XiaohongshuDraftPreparer:
                 'content_hash': fingerprint, 'platform_post_id': None,
                 'published': False, 'images_require_visual_check': True,
                 'account_identity_requires_visual_check': True}
+
+    async def _first_visible(self, page: Any, selectors: tuple[str, ...], *, attempts: int = 1):
+        for _ in range(attempts):
+            for selector in selectors:
+                candidates = page.locator(selector)
+                try:
+                    count = await candidates.count()
+                except Exception:
+                    continue
+                for index in range(count):
+                    candidate = candidates if count == 1 else candidates.nth(index)
+                    try:
+                        visible = await candidate.is_visible() if hasattr(candidate, 'is_visible') else True
+                    except Exception:
+                        continue
+                    if visible:
+                        return candidate
+            if attempts > 1:
+                await asyncio.sleep(1)
+        return None
+
+    async def _insert_topics(self, page: Any, topics: tuple[str, ...]) -> None:
+        """Pick each hashtag from Xiaohongshu's topic picker so it becomes a
+        clickable blue topic node, never plain body text."""
+        for topic in topics:
+            button = await self._first_visible(page, (
+                'button.contentBtn.topic-btn',
+                'button.topic-btn',
+                '[class*="topic-btn"]',
+                'button:has-text("话题")',
+            ), attempts=3)
+            if button is None:
+                raise BrowserPreparationError('TOPIC_CONTROL_AMBIGUOUS')
+            await button.click()
+            await asyncio.sleep(0.3)
+            await page.keyboard.insert_text(topic)
+            suggestion = None
+            for _ in range(12):
+                suggestion = await self._first_visible(page, (
+                    f'.mention-suggest-mount-dom >> text="#{topic}"',
+                    f'.mention-suggest-mount-dom >> text={topic}',
+                    f'text="#{topic}"',
+                ))
+                if suggestion is not None:
+                    break
+                await asyncio.sleep(0.4)
+            if suggestion is None:
+                try:
+                    await page.keyboard.press('Escape')
+                except Exception:
+                    pass
+                raise BrowserPreparationError('TOPIC_SUGGESTION_MISSING')
+            await suggestion.click()
+            await asyncio.sleep(0.7)
 
     async def _click_shadow_publish_button(self, *, page: Any, before_click=None) -> bool:
         """Click a visible publish button exposed only through a shadow root."""

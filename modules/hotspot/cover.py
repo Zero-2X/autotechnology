@@ -2,9 +2,8 @@
 
 The desk never asks an image API.  When a draft has no operator-imported
 raster cover, the server renders a deterministic illustration from the
-hotspot's own title and category (theme colours, abstract shapes, category
-badge, wrapped title), so a published note never ships with a blank or
-solid-colour image.
+hotspot's own title and category (theme colours, abstract shapes, wrapped
+title), so a published note never ships with a blank or solid-colour image.
 """
 
 from __future__ import annotations
@@ -21,6 +20,8 @@ from .errors import HotspotError
 
 COVER_WIDTH = 900
 COVER_HEIGHT = 1200
+# Bump when the cover artwork changes so stored auto covers are regenerated.
+COVER_STYLE_VERSION = "cover-v2"
 _FONT_CANDIDATES = (
     "C:/Windows/Fonts/msyh.ttc",
     "C:/Windows/Fonts/simhei.ttf",
@@ -33,13 +34,6 @@ _PALETTES = {
     "agent_capability": ((24, 24, 44), (124, 58, 237), (244, 114, 182), (253, 224, 71)),
     "landing": ((14, 38, 34), (13, 148, 136), (110, 231, 183), (251, 146, 60)),
     "other": ((28, 29, 33), (37, 99, 235), (147, 197, 253), (251, 191, 36)),
-}
-
-_CATEGORY_LABELS = {
-    "new_model": "新模型发布",
-    "agent_capability": "Agent 能力突破",
-    "landing": "技术落地",
-    "other": "AI 资讯",
 }
 
 
@@ -80,8 +74,8 @@ def generate_topic_cover(title: str, category: str = "other", *,
     """Render a deterministic, topic-related PNG cover and return an asset dict.
 
     The visual uses the hotspot title and category: theme colours selected by
-    category, a seeded abstract composition, a category badge, the wrapped
-    title, and a small footer.  Same title+category+platform -> same PNG.
+    category, a seeded abstract composition, and the wrapped title.  Same
+    title+category+platform -> same PNG.
     """
     from PIL import Image, ImageDraw
 
@@ -125,29 +119,20 @@ def generate_topic_cover(title: str, category: str = "other", *,
                    width, height * (0.30 + index * 0.13) - offset % 30),
                   fill=tuple(int(c * 0.55 + accent[i] * 0.45) for i, c in enumerate(highlight)), width=2)
 
-    # Header badge with the category label.
-    badge = _CATEGORY_LABELS.get(category, _CATEGORY_LABELS["other"])
-    badge_font = _font(34)
-    badge_box = draw.textbbox((0, 0), badge, font=badge_font)
-    badge_width = badge_box[2] - badge_box[0] + 48
-    draw.rounded_rectangle((70, 84, 70 + badge_width, 84 + 66), radius=33, fill=(255, 255, 255))
-    draw.text((70 + 24, 84 + 14), badge, font=badge_font, fill=background)
-
-    # Wrapped title; size shrinks for long titles.
-    title_font_size = 82 if len(clean_title) <= 22 else 68 if len(clean_title) <= 34 else 58
+    # Wrapped title; size shrinks for long titles.  The cover is intentionally
+    # title-only: no category badge or footer microcopy.
+    title_font_size = 92 if len(clean_title) <= 18 else 78 if len(clean_title) <= 28 else 64
     title_font = _font(title_font_size)
-    lines = _wrap(clean_title, max(8, int(width * 0.80 / (title_font_size * 0.62))))
-    y = int(height * 0.30)
+    lines = _wrap(clean_title, max(6, int(width * 0.82 / (title_font_size * 0.62))))
+    line_height = int(title_font_size * 1.28)
+    block_height = max(0, len(lines) - 1) * line_height + title_font_size
+    y = int((height - block_height) / 2)
     for line in lines:
         draw.text((78, y), line, font=title_font, fill=(255, 255, 255))
-        y += int(title_font_size * 1.28)
+        y += line_height
 
-    # Accent underline + footer so the image carries topic context.
-    draw.rounded_rectangle((78, y + 18, 78 + 180, y + 30), radius=6, fill=warm)
-    footer_font = _font(30)
-    draw.text((78, height - 110), "热点雷达 · AI 资讯", font=footer_font, fill=(255, 255, 255))
-    draw.text((78, height - 66), "证据回查 · 人工确认", font=_font(24),
-              fill=tuple(min(255, c + 40) for c in highlight))
+    # A single decorative underline; no additional text.
+    draw.rounded_rectangle((78, y + 24, 78 + 180, y + 36), radius=6, fill=warm)
 
     buffer = io.BytesIO()
     image.save(buffer, format="PNG", optimize=True)
@@ -159,6 +144,7 @@ def generate_topic_cover(title: str, category: str = "other", *,
         "kind": "cover",
         "platform": platform,
         "source": "auto_illustration",
+        "cover_version": COVER_STYLE_VERSION,
         "mime_type": "image/png",
         "data_uri": f"data:image/png;base64,{encoded}",
         "alt": clean_title[:120],

@@ -494,6 +494,9 @@ class HotspotCandidateService(HotspotStore):
                 "model_confirmed": False,
                 **validated,
             }
+            if cover_source == "auto_illustration":
+                from .cover import COVER_STYLE_VERSION
+                asset["cover_version"] = COVER_STYLE_VERSION
             assets = [item for item in (content.get("media_assets") or [])
                       if not (isinstance(item, Mapping)
                               and item.get("platform") == platform
