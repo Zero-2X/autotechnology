@@ -116,11 +116,15 @@ def generate_draft(*, hotspot: Mapping[str, Any], panel: Mapping[str, Any],
             "title": str(canonical["title"]).strip(),
             "body": clean_published_body(str(canonical["body"])),
         }
+        from modules.hotspot.topics import topic_seeds
+        seeds = list(topic_seeds(hotspot.get("title") or "",
+                                 hotspot.get("category") or "other"))
         composed_variants = [
             {
                 "platform": platform,
                 "title": str(by_platform[platform]["title"]).strip(),
                 "body": clean_published_body(str(by_platform[platform]["body"])),
+                "hashtags": seeds,
             }
             for platform in wanted
         ]

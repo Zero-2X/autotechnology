@@ -741,6 +741,19 @@ def create_app(
                     studio = {**studio, 'media_assets': existing + covers}
             except Exception:
                 pass
+            # Hashtags for hotspot drafts are search seeds derived from the
+            # hotspot title/category, not invented final tags: the browser
+            # picks real popular topics from the platform's own suggestion
+            # list using these seeds.
+            from modules.hotspot.topics import topic_seeds
+            seeds = list(topic_seeds(hotspot.get('title') or '', hotspot.get('category') or 'other'))
+            studio = {
+                **studio,
+                'variants': [
+                    {**variant, 'hashtags': seeds}
+                    for variant in (studio.get('variants') or [])
+                ],
+            }
             # The studio names its result `project_id`; the hotspot draft
             # contract needs a stable `draft_id` (unique per studio build).
             return {**studio, 'draft_id': studio['project_id']}

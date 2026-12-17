@@ -19,6 +19,7 @@ from modules.hotspot import HotspotError
 from modules.operations.account_health import OperationBlocked
 from modules.hotspot.domain import hash_json
 from modules.hotspot.media import cover_from_draft
+from modules.hotspot.topics import topic_seeds
 from modules.hotspot.pipeline import MAX_BASE_KEY_LENGTH
 
 
@@ -300,7 +301,13 @@ def install_hotspot_routes(
                 # Old drafts may still carry the 专家观点 / 编辑部圆桌 appendix
                 # and source footer; publish always ships the clean article.
                 "body": clean_published_body(variant.get("body") or ""),
-                "hashtags": variant.get("hashtags") or [],
+                # Topic search seeds, not final tags: the XHS browser picks
+                # real topics from the platform's own suggestion list using
+                # these seeds.  Derived from the candidate so old drafts are
+                # fixed on publish too.
+                "hashtags": list(topic_seeds(
+                    candidate.get("title") or "", candidate.get("category") or "other",
+                )),
                 "media_assets": [cover] if cover else [],
             }
             if cover is not None:

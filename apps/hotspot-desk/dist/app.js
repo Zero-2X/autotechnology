@@ -504,8 +504,10 @@ function draftSection(hotspot, draft) {
     coverBlock.append(coverImportRow(hotspot, draft, variant.platform));
     const tags = Array.isArray(variant.hashtags) ? variant.hashtags.filter(Boolean) : [];
     const tagBlock = tags.length
-      ? h('div', { class: 'tags' }, tags.map((tag) => h('span', { class: 'tag-chip' },
-          String(tag).startsWith('#') ? tag : `#${tag}`)).join(' '))
+      ? h('div', { class: 'tags' },
+          h('span', { class: 'muted' }, '话题检索词（发布时从小红书候选中选真实热门话题）：'),
+          ...tags.map((tag) => h('span', { class: 'tag-chip' },
+            String(tag).startsWith('#') ? tag : `#${tag}`)))
       : null;
     section.append(h('div', { class: 'variant' },
       h('div', { class: 'variant-head' },

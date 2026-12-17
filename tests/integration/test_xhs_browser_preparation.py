@@ -111,8 +111,15 @@ def test_publish_click_error_is_result_unknown():
 
 
 class TopicControl(Control):
+    def __init__(self, text=''):
+        super().__init__()
+        self.value = text
+
     async def click(self):
         self.clicked = True
+
+    async def inner_text(self):
+        return self.value
 
 
 class MissingControl(Control):
@@ -120,52 +127,110 @@ class MissingControl(Control):
         return 0
 
 
-class TopicPage(Page):
-    """Page fake exposing the topic button and suggestion popup."""
+class TopicList:
+    """Locator whose count/nth expose a list of suggestion labels."""
 
-    def __init__(self, *, with_button=True):
+    def __init__(self, labels):
+        self.labels = labels
+        self.clicked = []
+
+    async def count(self):
+        return len(self.labels)
+
+    async def inner_text(self):
+        return self.labels[0] if len(self.labels) == 1 else "\n".join(self.labels)
+
+    async def click(self):
+        self.clicked.append(self.labels[0] if self.labels else "")
+
+    def nth(self, index):
+        outer = self
+
+        class Item(TopicControl):
+            async def click(self_item):
+                outer.clicked.append(self_item.value)
+
+        return Item(self.labels[index])
+
+
+class SuggestionRoot:
+    def __init__(self, labels):
+        self.list = TopicList(labels)
+
+    async def count(self):
+        return 1
+
+    async def is_visible(self):
+        return True
+
+    def locator(self, selector):
+        return self.list
+
+
+class TopicPage(Page):
+    """Page fake exposing the topic button and Xiaohongshu suggestion popup."""
+
+    def __init__(self, *, suggestions=None, with_button=True):
         super().__init__()
         self.with_button = with_button
         self.keyboard = self
         self.inserted = []
-        self.clicked = []
+        self.pressed = []
+        self.suggestions = suggestions or {
+            'OpenAI': ['#OpenAI\n12.3万浏览', '#OpenAI开发者'],
+            'Skydive': ['#Skydive\n2.1万浏览'],
+        }
+        self.current = None
 
     def locator(self, selector):
-        if ('topic' in selector or 'mention' in selector or '话题' in selector
+        if 'mention-suggest' in selector or 'topic-suggest' in selector:
+            return SuggestionRoot(self.suggestions.get(self.current, []))
+        if ('btn' in selector or '话题' in selector or 'topic' in selector
                 or selector.startswith('text=')):
             return self.controls.get(selector, MissingControl())
         return self.controls.setdefault(selector, TopicControl())
 
     async def insert_text(self, value):
         self.inserted.append(value)
-        suggestion = '.mention-suggest-mount-dom >> text="#' + value + '"'
-        self.controls[suggestion] = TopicControl()
-        if not self.with_button:
-            self.controls.pop('button.contentBtn.topic-btn', None)
+        self.current = value
 
     async def press(self, key):
-        self.clicked.append(('press', key))
+        self.pressed.append(key)
 
 
-def test_preparation_inserts_hashtags_through_topic_picker(tmp_path):
+def test_preparation_inserts_real_platform_topics_only(tmp_path):
     page = TopicPage()
     page.controls['button.contentBtn.topic-btn'] = TopicControl()
     (tmp_path / 'test.png').write_bytes(b'fixture')
-    item = ImageNote('account-1', 'title', 'body', (tmp_path / 'test.png',), ('#OpenAI', '#Skydive'))
-    asyncio.run(XiaohongshuDraftPreparer().prepare(
+    item = ImageNote('account-1', 'title', 'body', (tmp_path / 'test.png',), ('OpenAI', 'Skydive', '不存在的词'))
+    result = asyncio.run(XiaohongshuDraftPreparer().prepare(
         page=page, note=item, bound_account_key='account-1'))
-    # hashtags are selected as topic chips, never appended to the body text
-    assert page.inserted == ['OpenAI', 'Skydive']
+    assert page.inserted == ['OpenAI', 'Skydive', '不存在的词']
+    # Selected labels come from the suggestion list, not invented strings.
+    assert result['topics'] == ['OpenAI', 'Skydive']
     body_control = (page.controls.get('.ql-editor')
                     or page.controls.get('div[contenteditable="true"]'))
     assert body_control.value == 'body'
     assert '#OpenAI' not in body_control.value
 
 
+def test_preparation_skips_a_seed_without_a_suggestion(tmp_path):
+    page = TopicPage(suggestions={'OpenAI': []})
+    page.controls['button.contentBtn.topic-btn'] = TopicControl()
+    (tmp_path / 'test.png').write_bytes(b'fixture')
+    item = ImageNote('account-1', 'title', 'body', (tmp_path / 'test.png',), ('OpenAI',))
+    result = asyncio.run(XiaohongshuDraftPreparer().prepare(
+        page=page, note=item, bound_account_key='account-1'))
+    assert result['topics'] == []
+    assert 'Escape' in page.pressed
+    # Typed seed text must be cleaned up so body is not corrupted.
+    assert 'Backspace' in page.pressed
+
+
 def test_preparation_reports_missing_topic_control(tmp_path):
     page = TopicPage(with_button=False)
     (tmp_path / 'test.png').write_bytes(b'fixture')
-    item = ImageNote('account-1', 'title', 'body', (tmp_path / 'test.png',), ('#OpenAI',))
+    item = ImageNote('account-1', 'title', 'body', (tmp_path / 'test.png',), ('OpenAI',))
     with pytest.raises(BrowserPreparationError, match='TOPIC_CONTROL_AMBIGUOUS'):
         asyncio.run(XiaohongshuDraftPreparer().prepare(
             page=page, note=item, bound_account_key='account-1'))

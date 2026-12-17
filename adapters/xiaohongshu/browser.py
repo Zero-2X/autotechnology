@@ -136,8 +136,9 @@ class XiaohongshuDraftPreparer:
             pass
         await title.fill(note.title)
         await body.fill(note.body)
+        chosen_topics: list[str] = []
         if note.normalized_hashtags():
-            await self._insert_topics(page, note.normalized_hashtags())
+            chosen_topics = await self._insert_topics(page, note.normalized_hashtags(), body)
         actual_title = await title.input_value()
         actual_body = (await body.inner_text()).strip()
         normalize = lambda value: re.sub(r'\s+', ' ', value.replace('\r\n', '\n').replace('\xa0', ' ')).strip()
@@ -158,7 +159,8 @@ class XiaohongshuDraftPreparer:
         return {'status': 'awaiting_operator_review', 'account_key': note.account_key,
                 'content_hash': fingerprint, 'platform_post_id': None,
                 'published': False, 'images_require_visual_check': True,
-                'account_identity_requires_visual_check': True}
+                'account_identity_requires_visual_check': True,
+                'topics': chosen_topics}
 
     async def _first_visible(self, page: Any, selectors: tuple[str, ...], *, attempts: int = 1):
         for _ in range(attempts):
@@ -180,10 +182,68 @@ class XiaohongshuDraftPreparer:
                 await asyncio.sleep(1)
         return None
 
-    async def _insert_topics(self, page: Any, topics: tuple[str, ...]) -> None:
-        """Pick each hashtag from Xiaohongshu's topic picker so it becomes a
-        clickable blue topic node, never plain body text."""
-        for topic in topics:
+    async def _topic_candidates(self, page: Any) -> list[tuple[str, str]]:
+        """Read the topic picker's own suggestions: [(label, text), ...]."""
+        root = await self._first_visible(page, (
+            '.mention-suggest-mount-dom',
+            '[class*="mention-suggest"]',
+            '[class*="topic-suggest"]',
+        ))
+        if root is None:
+            return []
+        result: list[tuple[str, str]] = []
+        for selector in ('[class*="tag-"]', 'li', '[role="option"]'):
+            items = root.locator(selector)
+            try:
+                count = await items.count()
+            except Exception:
+                continue
+            for index in range(count):
+                item = items if count == 1 else items.nth(index)
+                try:
+                    text = str(await item.inner_text()).strip()
+                except Exception:
+                    continue
+                if text and text not in [row[0] for row in result]:
+                    result.append((text, text))
+            if result:
+                break
+        return result
+
+    @staticmethod
+    def _topic_name(label: str) -> str:
+        """First line of a suggestion, without the leading '#' or heat text."""
+        text = str(label or "").strip()
+        first = text.split("\n")[0].strip()
+        return first.lstrip("#").strip()
+
+    async def _focus_editor_end(self, page: Any, body: Any) -> None:
+        """Put the caret at the end of the body before inserting a topic."""
+        try:
+            await body.click()
+            await page.keyboard.press("Control+End")
+            await asyncio.sleep(0.2)
+        except Exception:
+            pass
+
+    async def _remove_typed_text(self, page: Any, count: int) -> None:
+        try:
+            for _ in range(max(0, count)):
+                await page.keyboard.press("Backspace")
+        except Exception:
+            pass
+
+    async def _insert_topics(self, page: Any, seeds: tuple[str, ...], body: Any = None) -> list[str]:
+        """Pick real topics from Xiaohongshu's own suggestion list.
+
+        Only suggestions the platform returns are selected, so tags are
+        existing popular topics rather than invented words.  A seed with no
+        matching suggestion has its typed text removed and is skipped.
+        """
+        chosen: list[str] = []
+        for seed in seeds:
+            if body is not None:
+                await self._focus_editor_end(page, body)
             button = await self._first_visible(page, (
                 'button.contentBtn.topic-btn',
                 'button.topic-btn',
@@ -193,26 +253,67 @@ class XiaohongshuDraftPreparer:
             if button is None:
                 raise BrowserPreparationError('TOPIC_CONTROL_AMBIGUOUS')
             await button.click()
-            await asyncio.sleep(0.3)
-            await page.keyboard.insert_text(topic)
-            suggestion = None
-            for _ in range(12):
-                suggestion = await self._first_visible(page, (
-                    f'.mention-suggest-mount-dom >> text="#{topic}"',
-                    f'.mention-suggest-mount-dom >> text={topic}',
-                    f'text="#{topic}"',
-                ))
-                if suggestion is not None:
+            await asyncio.sleep(0.4)
+            await page.keyboard.insert_text(seed)
+            match = None
+            for _ in range(15):
+                candidates = await self._topic_candidates(page)
+                for label, _text in candidates:
+                    name = self._topic_name(label)
+                    if name == seed or (name and name.lower() == seed.lower()):
+                        match = label
+                        break
+                if match is None:
+                    for label, _text in candidates:
+                        name = self._topic_name(label)
+                        if name and (seed.lower() in name.lower() or name.lower() in seed.lower()):
+                            match = label
+                            break
+                if match is not None:
                     break
                 await asyncio.sleep(0.4)
-            if suggestion is None:
+            if match is None:
                 try:
                     await page.keyboard.press('Escape')
                 except Exception:
                     pass
-                raise BrowserPreparationError('TOPIC_SUGGESTION_MISSING')
-            await suggestion.click()
+                await asyncio.sleep(0.2)
+                # Remove the typed seed (and the "#" the button may have
+                # inserted) so the body text is never left corrupted.
+                await self._remove_typed_text(page, len(seed) + 1)
+                await asyncio.sleep(0.2)
+                continue
+            root = await self._first_visible(page, (
+                '.mention-suggest-mount-dom',
+                '[class*="mention-suggest"]',
+                '[class*="topic-suggest"]',
+            ))
+            target = None
+            if root is not None:
+                for selector in ('[class*="tag-"]', 'li', '[role="option"]'):
+                    items = root.locator(selector)
+                    try:
+                        count = await items.count()
+                    except Exception:
+                        continue
+                    for index in range(count):
+                        item = items if count == 1 else items.nth(index)
+                        try:
+                            if str(await item.inner_text()).strip() == match:
+                                target = item
+                                break
+                        except Exception:
+                            continue
+                    if target is not None:
+                        break
+            if target is not None:
+                await target.click()
+            else:
+                suggestion = page.locator(f'text="{match}"').first
+                await suggestion.click()
             await asyncio.sleep(0.7)
+            chosen.append(self._topic_name(match))
+        return chosen
 
     async def _click_shadow_publish_button(self, *, page: Any, before_click=None) -> bool:
         """Click a visible publish button exposed only through a shadow root."""
