@@ -135,14 +135,18 @@ class XiaohongshuDraftPreparer:
         except Exception:
             pass
         await title.fill(note.title)
-        await body.fill(note.body)
+        # ProseMirror turns each newline into a new paragraph, so blank lines in
+        # the markdown body would render as a big gap; collapse to single lines.
+        clean_body = re.sub(r"\n{2,}", "\n", note.body)
+        await body.fill(clean_body)
         chosen_topics: list[str] = []
         if note.normalized_hashtags():
-            chosen_topics = await self._insert_topics(page, note.normalized_hashtags(), body)
+            chosen_topics = await self._insert_topics(
+                page, note.normalized_hashtags(), body, base_text=clean_body)
         actual_title = await title.input_value()
         actual_body = (await body.inner_text()).strip()
         normalize = lambda value: re.sub(r'\s+', ' ', value.replace('\r\n', '\n').replace('\xa0', ' ')).strip()
-        expected_text = normalize(note.body)
+        expected_text = normalize(re.sub(r"\n{2,}", "\n", note.body))
         actual_text = normalize(actual_body)
         # The creator editor may append topic suggestions as hashtag tokens
         # after the text. They are platform UI metadata, so accept them only
@@ -182,7 +186,7 @@ class XiaohongshuDraftPreparer:
                 await asyncio.sleep(1)
         return None
 
-    _TOPIC_SCAN_JS = """
+    _TOPIC_SCAN_JS = r"""
     () => {
       const out = [];
       const containers = Array.from(document.querySelectorAll(
@@ -302,6 +306,13 @@ class XiaohongshuDraftPreparer:
         except Exception:
             pass
 
+    async def _restore_body(self, body: Any, text: str) -> None:
+        """Re-fill the editor with the saved article text after a failed seed."""
+        try:
+            await body.fill(text)
+        except Exception:
+            pass
+
     async def _click_topic_suggestion(self, page: Any, match: str) -> None:
         """Click one suggestion by its visible text."""
         name = self._topic_name(match)
@@ -326,7 +337,7 @@ class XiaohongshuDraftPreparer:
                 pass
         raise BrowserPreparationError('TOPIC_SUGGESTION_NOT_CLICKABLE')
 
-    _PAGE_TOPIC_CHIPS_JS = """
+    _PAGE_TOPIC_CHIPS_JS = r"""
     () => {
       const out = [];
       const seen = new Set();
@@ -373,7 +384,8 @@ class XiaohongshuDraftPreparer:
                     matched.append(label)
         return matched
 
-    async def _insert_topics(self, page: Any, seeds: tuple[str, ...], body: Any = None) -> list[str]:
+    async def _insert_topics(self, page: Any, seeds: tuple[str, ...], body: Any = None,
+                             base_text: str = "") -> list[str]:
         """Pick real topics from Xiaohongshu's own suggestion list.
 
         Only suggestions the platform returns are selected, so tags are
@@ -381,14 +393,16 @@ class XiaohongshuDraftPreparer:
         topic chips are clicked first; the topic picker is the fallback.
         """
         chosen: list[str] = []
-        base_text = ""
-        if body is not None:
-            try:
-                base_text = str(await body.inner_text()).strip()
-            except Exception:
-                base_text = ""
-        chips = await self._page_topic_chips(page)
+        typed_in_body = False
+        chips: list[str] = []
+        for _ in range(10):
+            chips = await self._page_topic_chips(page)
+            if chips:
+                break
+            await asyncio.sleep(0.5)
         if chips:
+            if body is not None:
+                await self._focus_editor_end(page, body)
             matches = self._match_topics(seeds, chips)
             if not matches:
                 # The row is truncated behind 「更多」; expand it and re-read.
@@ -432,7 +446,6 @@ class XiaohongshuDraftPreparer:
             # The picker may list hot topics immediately or open a search input
             # first.  Prefer that input so typing never touches the article body.
             field = await self._topic_search_input(page)
-            typed_in_body = False
             if field is not None:
                 try:
                     await field.fill(seed)
@@ -443,6 +456,10 @@ class XiaohongshuDraftPreparer:
                     except Exception:
                         field = None
             if field is None:
+                # Xiaohongshu's picker is a typeahead inside the editor: the
+                # 话题 button inserts "#" at the caret and typed text drives
+                # the suggestion popup.  Put the caret at the real end first
+                # (JS range, because click() lands mid-text in ProseMirror).
                 if body is not None:
                     await self._focus_editor_end(page, body)
                 await page.keyboard.insert_text(seed)
@@ -470,27 +487,18 @@ class XiaohongshuDraftPreparer:
                 except Exception:
                     pass
                 await asyncio.sleep(0.2)
-                if typed_in_body and body is not None and base_text:
-                    # Backspace is unreliable inside ProseMirror; restore the
-                    # exact article text instead of leaving a broken # seed.
-                    try:
-                        await body.fill(base_text)
-                        await asyncio.sleep(0.2)
-                    except Exception:
+                if typed_in_body and body is not None:
+                    # Restore the exact article text so a missed seed never
+                    # leaves "#seed" inside the body.
+                    if base_text:
+                        await self._restore_body(body, base_text)
+                    else:
                         await self._remove_typed_text(page, len(seed) + 1)
-                        await asyncio.sleep(0.2)
-                elif typed_in_body:
-                    await self._remove_typed_text(page, len(seed) + 1)
                     await asyncio.sleep(0.2)
                 continue
             await self._click_topic_suggestion(page, match)
             await asyncio.sleep(0.7)
             chosen.append(self._topic_name(match))
-            if body is not None:
-                try:
-                    base_text = str(await body.inner_text()).strip() or base_text
-                except Exception:
-                    pass
             if field is not None:
                 try:
                     await page.keyboard.press('Escape')

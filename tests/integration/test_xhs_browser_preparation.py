@@ -325,3 +325,15 @@ def test_topic_seed_longer_than_30_chars_is_truncated(tmp_path):
         page=page, note=item, bound_account_key='account-1'))
     assert page.inserted == ['x' * 30]
     assert all(len(seed) <= 30 for seed in page.inserted)
+
+
+def test_preparation_collapses_blank_lines_in_body(tmp_path):
+    page = Page()
+    (tmp_path / 'test.png').write_bytes(b'fixture')
+    item = ImageNote('account-1', 'title', 'para one\n\npara two\n\n\npara three', (tmp_path / 'test.png',))
+    asyncio.run(XiaohongshuDraftPreparer().prepare(
+        page=page, note=item, bound_account_key='account-1'))
+    body_control = (page.controls.get('.ql-editor')
+                    or page.controls.get('div[contenteditable="true"]'))
+    assert '\n\n' not in body_control.value
+    assert body_control.value == 'para one\npara two\npara three'
