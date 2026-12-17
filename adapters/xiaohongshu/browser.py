@@ -182,8 +182,33 @@ class XiaohongshuDraftPreparer:
                 await asyncio.sleep(1)
         return None
 
+    _TOPIC_SCAN_JS = """
+    () => {
+      const out = [];
+      const containers = Array.from(document.querySelectorAll(
+        '.mention-suggest-mount-dom, [class*="mention-suggest"], [class*="topic-suggest"], [class*="topic-list"], [class*="suggest"]'
+      ));
+      const roots = containers.length ? containers : [];
+      for (const root of roots) {
+        for (const el of root.querySelectorAll('*')) {
+          if (el.children.length) continue;
+          const text = (el.innerText || el.textContent || '').trim();
+          if (text.startsWith('#') && text.length >= 2 && text.length <= 80) out.push(text);
+        }
+      }
+      return Array.from(new Set(out)).slice(0, 30);
+    }
+    """
+
     async def _topic_candidates(self, page: Any) -> list[tuple[str, str]]:
         """Read the topic picker's own suggestions: [(label, text), ...]."""
+        if hasattr(page, 'evaluate'):
+            try:
+                texts = await page.evaluate(self._TOPIC_SCAN_JS)
+            except Exception:
+                texts = None
+            if texts:
+                return [(str(text), str(text)) for text in texts]
         root = await self._first_visible(page, (
             '.mention-suggest-mount-dom',
             '[class*="mention-suggest"]',
@@ -217,6 +242,39 @@ class XiaohongshuDraftPreparer:
         first = text.split("\n")[0].strip()
         return first.lstrip("#").strip()
 
+    async def _topic_search_input(self, page: Any):
+        """Visible search input inside the opened topic picker, if any."""
+        containers = await self._first_visible(page, (
+            '.mention-suggest-mount-dom',
+            '[class*="mention-suggest"]',
+            '[class*="topic-suggest"]',
+            '[class*="topic-list"]',
+            '[class*="suggest"]',
+        ))
+        candidates = (
+            'input[placeholder*="话题"]', 'input[placeholder*="搜索"]',
+            'input[placeholder*="topic"]', 'input[type="search"]',
+        )
+        if containers is not None:
+            for selector in candidates:
+                try:
+                    field = containers.locator(selector)
+                    count = await field.count()
+                except Exception:
+                    continue
+                visible = await field.is_visible() if hasattr(field, 'is_visible') else True
+                if count and visible:
+                    return field if count == 1 else getattr(field, 'first', field)
+        for selector in candidates:
+            field = page.locator(selector)
+            try:
+                visible = await field.is_visible() if hasattr(field, 'is_visible') else True
+                if await field.count() and visible:
+                    return field if await field.count() == 1 else getattr(field, 'first', field)
+            except Exception:
+                continue
+        return None
+
     async def _focus_editor_end(self, page: Any, body: Any) -> None:
         """Put the caret at the end of the body before inserting a topic."""
         try:
@@ -233,17 +291,99 @@ class XiaohongshuDraftPreparer:
         except Exception:
             pass
 
+    async def _click_topic_suggestion(self, page: Any, match: str) -> None:
+        """Click one suggestion by its visible text."""
+        name = self._topic_name(match)
+        for selector in (
+            f'.mention-suggest-mount-dom >> text="{match}"',
+            f'[class*="mention-suggest"] >> text="{match}"',
+            f'text="{match}"',
+            f'text="#{name}"',
+        ):
+            target = await self._first_visible(page, (selector,))
+            if target is not None:
+                await target.click()
+                return
+        if hasattr(page, 'get_by_text'):
+            try:
+                target = page.get_by_text(name, exact=True).first
+                await target.click()
+                return
+            except Exception:
+                pass
+        raise BrowserPreparationError('TOPIC_SUGGESTION_NOT_CLICKABLE')
+
+    _PAGE_TOPIC_CHIPS_JS = """
+    () => {
+      const out = [];
+      const seen = new Set();
+      const skip = (el) => el.closest('input, textarea, [contenteditable="true"], [contenteditable=""]');
+      const nodes = document.querySelectorAll(
+        '[class*="topic"], [class*="tag"], [class*="recommend"], [class*="suggest"], [role="option"], li, button, span'
+      );
+      for (const el of nodes) {
+        if (el.children.length > 2) continue;
+        if (skip(el)) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) continue;
+        const text = (el.innerText || el.textContent || '').trim();
+        if (!text.startsWith('#') || text.length < 2 || text.length > 40) continue;
+        if (text.includes('
+')) continue;
+        if (!seen.has(text)) { seen.add(text); out.push(text); }
+      }
+      return out.slice(0, 40);
+    }
+    """
+
+    async def _page_topic_chips(self, page: Any) -> list[str]:
+        """Visible platform-provided topic chips on the creator page."""
+        if not hasattr(page, 'evaluate'):
+            return []
+        try:
+            texts = await page.evaluate(self._PAGE_TOPIC_CHIPS_JS)
+        except Exception:
+            return []
+        return [str(text) for text in (texts or []) if str(text).startswith('#')]
+
+    @staticmethod
+    def _match_topics(seeds: tuple[str, ...], labels: list[str]) -> list[str]:
+        """Pick labels matching seeds: exact first, then substring."""
+        matched: list[str] = []
+        for seed in seeds:
+            low = seed.lower()
+            for label in labels:
+                name = XiaohongshuDraftPreparer._topic_name(label).lower()
+                if name and name == low and label not in matched:
+                    matched.append(label)
+            for label in labels:
+                name = XiaohongshuDraftPreparer._topic_name(label).lower()
+                if name and (low in name or name in low) and label not in matched:
+                    matched.append(label)
+        return matched
+
     async def _insert_topics(self, page: Any, seeds: tuple[str, ...], body: Any = None) -> list[str]:
         """Pick real topics from Xiaohongshu's own suggestion list.
 
         Only suggestions the platform returns are selected, so tags are
-        existing popular topics rather than invented words.  A seed with no
-        matching suggestion has its typed text removed and is skipped.
+        existing popular topics rather than invented words.  Page-provided
+        topic chips are clicked first; the topic picker is the fallback.
         """
         chosen: list[str] = []
-        for seed in seeds:
+        chips = await self._page_topic_chips(page)
+        if chips:
             if body is not None:
                 await self._focus_editor_end(page, body)
+            for label in self._match_topics(seeds, chips)[:4]:
+                try:
+                    await self._click_topic_suggestion(page, label)
+                    await asyncio.sleep(0.6)
+                    chosen.append(self._topic_name(label))
+                except Exception:
+                    continue
+            if chosen:
+                return chosen
+        for seed in seeds:
             button = await self._first_visible(page, (
                 'button.contentBtn.topic-btn',
                 'button.topic-btn',
@@ -253,8 +393,25 @@ class XiaohongshuDraftPreparer:
             if button is None:
                 raise BrowserPreparationError('TOPIC_CONTROL_AMBIGUOUS')
             await button.click()
-            await asyncio.sleep(0.4)
-            await page.keyboard.insert_text(seed)
+            await asyncio.sleep(0.5)
+            # The picker may list hot topics immediately or open a search input
+            # first.  Prefer that input so typing never touches the article body.
+            field = await self._topic_search_input(page)
+            typed_in_body = False
+            if field is not None:
+                try:
+                    await field.fill(seed)
+                except Exception:
+                    try:
+                        await field.click()
+                        await page.keyboard.insert_text(seed)
+                    except Exception:
+                        field = None
+            if field is None:
+                if body is not None:
+                    await self._focus_editor_end(page, body)
+                await page.keyboard.insert_text(seed)
+                typed_in_body = True
             match = None
             for _ in range(15):
                 candidates = await self._topic_candidates(page)
@@ -278,41 +435,29 @@ class XiaohongshuDraftPreparer:
                 except Exception:
                     pass
                 await asyncio.sleep(0.2)
-                # Remove the typed seed (and the "#" the button may have
-                # inserted) so the body text is never left corrupted.
-                await self._remove_typed_text(page, len(seed) + 1)
-                await asyncio.sleep(0.2)
+                if typed_in_body:
+                    # Remove the typed seed (and the "#" the button may have
+                    # inserted) so the body text is never left corrupted.
+                    await self._remove_typed_text(page, len(seed) + 1)
+                    await asyncio.sleep(0.2)
                 continue
-            root = await self._first_visible(page, (
-                '.mention-suggest-mount-dom',
-                '[class*="mention-suggest"]',
-                '[class*="topic-suggest"]',
-            ))
-            target = None
-            if root is not None:
-                for selector in ('[class*="tag-"]', 'li', '[role="option"]'):
-                    items = root.locator(selector)
-                    try:
-                        count = await items.count()
-                    except Exception:
-                        continue
-                    for index in range(count):
-                        item = items if count == 1 else items.nth(index)
-                        try:
-                            if str(await item.inner_text()).strip() == match:
-                                target = item
-                                break
-                        except Exception:
-                            continue
-                    if target is not None:
-                        break
-            if target is not None:
-                await target.click()
-            else:
-                suggestion = page.locator(f'text="{match}"').first
-                await suggestion.click()
+            await self._click_topic_suggestion(page, match)
             await asyncio.sleep(0.7)
             chosen.append(self._topic_name(match))
+            if field is not None:
+                try:
+                    await page.keyboard.press('Escape')
+                except Exception:
+                    pass
+                await asyncio.sleep(0.2)
+        if not chosen and hasattr(page, 'content'):
+            try:
+                root = Path(__file__).resolve().parents[2] / '.local'
+                root.mkdir(parents=True, exist_ok=True)
+                (root / 'xhs-topic-debug.html').write_text(
+                    await page.content(), encoding='utf-8')
+            except Exception:
+                pass
         return chosen
 
     async def _click_shadow_publish_button(self, *, page: Any, before_click=None) -> bool:
