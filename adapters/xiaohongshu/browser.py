@@ -276,7 +276,18 @@ class XiaohongshuDraftPreparer:
         return None
 
     async def _focus_editor_end(self, page: Any, body: Any) -> None:
-        """Put the caret at the end of the body before inserting a topic."""
+        """Put the caret at the real end of the body (JS range, not a click)."""
+        if hasattr(body, 'evaluate'):
+            try:
+                await body.evaluate(
+                    "el => { el.focus(); const r = document.createRange(); "
+                    "r.selectNodeContents(el); r.collapse(false); "
+                    "const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }"
+                )
+                await asyncio.sleep(0.15)
+                return
+            except Exception:
+                pass
         try:
             await body.click()
             await page.keyboard.press("Control+End")
@@ -295,6 +306,8 @@ class XiaohongshuDraftPreparer:
         """Click one suggestion by its visible text."""
         name = self._topic_name(match)
         for selector in (
+            f'.recommend-topic-wrapper .tag-group:not(.tag-group-measure) .tag:text-is("{match}")',
+            f'.recommend-topic-wrapper .tag:text-is("{match}")',
             f'.mention-suggest-mount-dom >> text="{match}"',
             f'[class*="mention-suggest"] >> text="{match}"',
             f'text="{match}"',
@@ -317,19 +330,15 @@ class XiaohongshuDraftPreparer:
     () => {
       const out = [];
       const seen = new Set();
-      const skip = (el) => el.closest('input, textarea, [contenteditable="true"], [contenteditable=""]');
-      const nodes = document.querySelectorAll(
-        '[class*="topic"], [class*="tag"], [class*="recommend"], [class*="suggest"], [role="option"], li, button, span'
-      );
+      const nodes = document.querySelectorAll('.recommend-topic-wrapper .tag, [class*="recommend-topic"] [class*="tag"]');
       for (const el of nodes) {
-        if (el.children.length > 2) continue;
-        if (skip(el)) continue;
+        if (el.closest('.tag-group-measure')) continue;
+        if (el.closest('input, textarea, [contenteditable="true"], [contenteditable=""]')) continue;
         const rect = el.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) continue;
         const text = (el.innerText || el.textContent || '').trim();
-        if (!text.startsWith('#') || text.length < 2 || text.length > 40) continue;
-        if (text.includes('
-')) continue;
+        if (!text.startsWith('#') || text.length < 2 || text.length > 30) continue;
+        if (text.includes('\n')) continue;
         if (!seen.has(text)) { seen.add(text); out.push(text); }
       }
       return out.slice(0, 40);
@@ -351,7 +360,9 @@ class XiaohongshuDraftPreparer:
         """Pick labels matching seeds: exact first, then substring."""
         matched: list[str] = []
         for seed in seeds:
-            low = seed.lower()
+            low = str(seed or '').strip().lstrip('#').strip()[:30].lower()
+            if not low:
+                continue
             for label in labels:
                 name = XiaohongshuDraftPreparer._topic_name(label).lower()
                 if name and name == low and label not in matched:
@@ -370,11 +381,30 @@ class XiaohongshuDraftPreparer:
         topic chips are clicked first; the topic picker is the fallback.
         """
         chosen: list[str] = []
+        base_text = ""
+        if body is not None:
+            try:
+                base_text = str(await body.inner_text()).strip()
+            except Exception:
+                base_text = ""
         chips = await self._page_topic_chips(page)
         if chips:
-            if body is not None:
-                await self._focus_editor_end(page, body)
-            for label in self._match_topics(seeds, chips)[:4]:
+            matches = self._match_topics(seeds, chips)
+            if not matches:
+                # The row is truncated behind 「更多」; expand it and re-read.
+                more = await self._first_visible(page, (
+                    '.recommend-topic-wrapper .tag:has-text("更多")',
+                    '.recommend-topic-wrapper >> text=更多',
+                ))
+                if more is not None:
+                    try:
+                        await more.click()
+                        await asyncio.sleep(0.5)
+                        chips = await self._page_topic_chips(page)
+                        matches = self._match_topics(seeds, chips)
+                    except Exception:
+                        pass
+            for label in matches[:3]:
                 try:
                     await self._click_topic_suggestion(page, label)
                     await asyncio.sleep(0.6)
@@ -383,7 +413,12 @@ class XiaohongshuDraftPreparer:
                     continue
             if chosen:
                 return chosen
-        for seed in seeds:
+        for raw_seed in seeds:
+            # Xiaohongshu rejects topic input over 30 characters; never type a
+            # longer seed (a picker insert would surface "话题最多只可输入30个字符").
+            seed = str(raw_seed or '').strip().lstrip('#').strip()[:30]
+            if not seed:
+                continue
             button = await self._first_visible(page, (
                 'button.contentBtn.topic-btn',
                 'button.topic-btn',
@@ -435,15 +470,27 @@ class XiaohongshuDraftPreparer:
                 except Exception:
                     pass
                 await asyncio.sleep(0.2)
-                if typed_in_body:
-                    # Remove the typed seed (and the "#" the button may have
-                    # inserted) so the body text is never left corrupted.
+                if typed_in_body and body is not None and base_text:
+                    # Backspace is unreliable inside ProseMirror; restore the
+                    # exact article text instead of leaving a broken # seed.
+                    try:
+                        await body.fill(base_text)
+                        await asyncio.sleep(0.2)
+                    except Exception:
+                        await self._remove_typed_text(page, len(seed) + 1)
+                        await asyncio.sleep(0.2)
+                elif typed_in_body:
                     await self._remove_typed_text(page, len(seed) + 1)
                     await asyncio.sleep(0.2)
                 continue
             await self._click_topic_suggestion(page, match)
             await asyncio.sleep(0.7)
             chosen.append(self._topic_name(match))
+            if body is not None:
+                try:
+                    base_text = str(await body.inner_text()).strip() or base_text
+                except Exception:
+                    pass
             if field is not None:
                 try:
                     await page.keyboard.press('Escape')

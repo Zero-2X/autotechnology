@@ -256,7 +256,9 @@ def test_preparation_skips_a_seed_without_a_suggestion(tmp_path):
     assert result['topics'] == []
     assert 'Escape' in page.pressed
     # Typed seed text must be cleaned up so body is not corrupted.
-    assert 'Backspace' in page.pressed
+    body_control = (page.controls.get('.ql-editor')
+                    or page.controls.get('div[contenteditable="true"]'))
+    assert '#OpenAI' not in body_control.value
 
 
 def test_preparation_reports_missing_topic_control(tmp_path):
@@ -292,12 +294,12 @@ def test_preparation_picks_platform_topic_chips_without_picker(tmp_path):
     original = page.locator
 
     def locator(selector):
-        for chip in page._chips:
-            if f'text="{chip}"' in selector:
+        for chip_markup in page._chips:
+            if f'text="{chip_markup}"' in selector:
                 class Chip(TopicControl):
                     async def click(self_item):
-                        clicked.append(chip)
-                return Chip(chip)
+                        clicked.append(self_item.value)
+                return Chip(chip_markup)
         return original(selector)
 
     page.locator = locator
@@ -311,3 +313,15 @@ def test_preparation_picks_platform_topic_chips_without_picker(tmp_path):
     assert result['topics']
     assert all(not topic.startswith('#') for topic in result['topics'])
     assert set(result['topics']) <= {'AI智能体', 'AI绘画', '如何用AI手搓APP'}
+
+
+def test_topic_seed_longer_than_30_chars_is_truncated(tmp_path):
+    page = TopicPage(suggestions={'x' * 30: []})
+    page.controls['button.contentBtn.topic-btn'] = TopicControl()
+    (tmp_path / 'test.png').write_bytes(b'fixture')
+    long_seed = 'x' * 45
+    item = ImageNote('account-1', 'title', 'body', (tmp_path / 'test.png',), (long_seed,))
+    asyncio.run(XiaohongshuDraftPreparer().prepare(
+        page=page, note=item, bound_account_key='account-1'))
+    assert page.inserted == ['x' * 30]
+    assert all(len(seed) <= 30 for seed in page.inserted)
