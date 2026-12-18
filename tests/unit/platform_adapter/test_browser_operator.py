@@ -392,3 +392,36 @@ def test_douyin_image_paths_for_job_keeps_images_in_image_note_mode():
         "a.png", "b.png",
     ]
     assert runner._image_paths_for_job(profile_for("抖音"), ["a.png"], content_mode="video") == []
+
+
+def test_douyin_login_form_detection_matches_reference_rules():
+    runner = _runner_module()
+    assert runner._douyin_login_form_present("扫码登录 验证码登录 请使用抖音扫码")
+    assert runner._douyin_login_form_present("创作者登录 MCN机构登录")
+    assert runner._douyin_login_form_present("请输入手机号 请输入验证码")
+    assert not runner._douyin_login_form_present(
+        "高清发布 首页 内容管理 互动管理 变现中心 创作中心 作品描述"
+    )
+
+
+def test_douyin_logged_in_requires_no_login_form_and_four_labels():
+    runner = _runner_module()
+
+    class Page:
+        def __init__(self, text):
+            self.text = text
+
+        def locator(self, selector):
+            return self
+
+        async def inner_text(self, timeout=None):
+            return self.text
+
+        async def evaluate(self, script):
+            return False
+
+    logged_in = "高清发布 首页 内容管理 互动管理 内容管理 创作中心"
+    assert asyncio.run(runner._douyin_logged_in(Page(logged_in))) == "高清发布"
+    assert asyncio.run(runner._douyin_logged_in(Page("高清发布 首页"))) is None
+    login_shell = "高清发布 首页 内容管理 互动管理 创作中心 扫码登录 验证码登录"
+    assert asyncio.run(runner._douyin_logged_in(Page(login_shell))) is None

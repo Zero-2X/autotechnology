@@ -189,10 +189,38 @@ def _looks_like_login_page(url: str, text: str) -> bool:
     login_text_markers = (
         "sign in", "log in", "登录界面", "扫码登录", "验证码登录", "密码登录",
         "登录即代表", "请输入手机号", "请输入验证码", "快速登录", "我是创作者",
+        "登录/注册", "创作者登录", "mcn机构登录", "如何扫码",
     )
     return any(marker in normalized_url for marker in login_url_markers) or any(
         marker in normalized_text for marker in login_text_markers
     )
+
+
+def _douyin_login_form_present(text: str) -> bool:
+    """Reference xhs_auto rule: two login labels or phone+code inputs."""
+    normalized = str(text or "").lower()
+    markers = ("扫码登录", "验证码登录", "密码登录", "登录/注册", "创作者登录",
+               "mcn机构登录", "如何扫码")
+    if sum(1 for marker in markers if marker in normalized) >= 2:
+        return True
+    return ("手机号" in normalized and "验证码" in normalized)
+
+
+async def _douyin_login_form_on_page(page: Page) -> bool:
+    """Check login form labels plus DOM inputs (xhs_auto detection)."""
+    try:
+        text = await page.locator("body").inner_text(timeout=1_000)
+    except Exception:
+        text = ""
+    if _douyin_login_form_present(text):
+        return True
+    try:
+        return bool(await page.evaluate(
+            """() => !!document.querySelector('input[placeholder*="手机号"]')
+                    && !!document.querySelector('input[placeholder*="验证码"]')"""
+        ))
+    except Exception:
+        return False
 
 
 async def _fill_x_thread(page: Page, profile: PlatformBrowserProfile, parts: list[str]) -> None:
@@ -417,11 +445,48 @@ def _authenticated_workspace_evidence(profile: PlatformBrowserProfile, url: str,
     return next((marker for marker in markers if marker in normalized), None)
 
 
+# Same label set as reference xhs_auto `_is_creator_home_page` (>=4 labels).
+_DOUYIN_STRONG_MARKERS = ("高清发布", "首页", "内容管理", "互动管理",
+                         "变现中心", "创作中心")
+
+
+async def _douyin_logged_in(page: Page) -> str | None:
+    """Reference xhs_auto rule: no login form and >=4 creator-centre labels."""
+    if await _douyin_login_form_on_page(page):
+        return None
+    try:
+        text = await page.locator("body").inner_text(timeout=1_000)
+    except Exception:
+        return None
+    hits = [marker for marker in _DOUYIN_STRONG_MARKERS if marker in text]
+    if len(hits) >= 4:
+        return hits[0]
+    return None
+
+
 async def _wait_for_login(page: Page, profile: PlatformBrowserProfile, seconds: int = 900) -> str | None:
     """Keep the headed login handoff available long enough for OTP/CAPTCHA steps."""
     deadline = time.monotonic() + seconds
+    consecutive = 0
+    # Douyin's creator centre renders a public shell with workspace labels
+    # before the login wall appears, so a single early marker is not proof of
+    # sign-in.  Use the reference page-state rule (no login form plus creator
+    # centre labels) and require it to hold across polls after the page
+    # settles.
+    if profile.platform == "抖音":
+        await asyncio.sleep(4)
     while time.monotonic() < deadline:
         url = page.url.lower()
+        if profile.platform == "抖音":
+            evidence = await _douyin_logged_in(page)
+            if evidence:
+                consecutive += 1
+                if consecutive >= 3:
+                    return evidence
+            else:
+                consecutive = 0
+            await asyncio.sleep(1)
+            continue
         try:
             text = (await page.locator("body").inner_text(timeout=1_000)).lower()
         except Exception:
