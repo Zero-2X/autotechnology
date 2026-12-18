@@ -16,6 +16,7 @@ import asyncio
 from typing import Any, Sequence
 
 from adapters.xiaohongshu.browser import BrowserPreparationError
+from adapters.douyin.topics import add_douyin_topics
 
 DOUYIN_IMAGE_NOTE_URL = (
     "https://creator.douyin.com/creator-micro/content/post/image?enter_from=home_draft"
@@ -95,54 +96,6 @@ async def _wait_for_editor(page: Any, seconds: float = 60.0) -> bool:
     return False
 
 
-async def _add_topics(page: Any, seeds: Sequence[str]) -> list[str]:
-    """Select real topics from Douyin's suggestion popup using search seeds."""
-    chosen: list[str] = []
-    for raw in seeds:
-        seed = str(raw or "").strip().lstrip("#").strip()[:30]
-        if not seed:
-            continue
-        try:
-            trigger = page.get_by_text("#添加话题", exact=True).first
-            if not await trigger.count():
-                continue
-            await trigger.click()
-            await asyncio.sleep(0.4)
-            await page.keyboard.insert_text(seed)
-            match = None
-            for _ in range(15):
-                root = page.locator(".mention-suggest-mount-dom").last
-                if await root.count():
-                    try:
-                        text = str(await root.inner_text()).strip()
-                    except Exception:
-                        text = ""
-                    for line in text.splitlines():
-                        name = line.strip().lstrip("#").strip()
-                        if name and (name.lower() == seed.lower() or seed.lower() in name.lower()):
-                            match = name
-                            break
-                if match:
-                    break
-                await asyncio.sleep(0.4)
-            if not match:
-                try:
-                    await page.keyboard.press("Escape")
-                except Exception:
-                    pass
-                continue
-            try:
-                candidate = root.get_by_text(match, exact=True).first
-                await candidate.click()
-            except Exception:
-                await page.keyboard.press("Enter")
-            await asyncio.sleep(0.5)
-            chosen.append(match)
-        except Exception:
-            continue
-    return chosen
-
-
 async def prepare_douyin_image_note(
     page: Any,
     *,
@@ -183,7 +136,7 @@ async def prepare_douyin_image_note(
             await editor_locator.fill(body)
         except Exception:
             pass
-    chosen = await _add_topics(page, topics) if topics else []
+    chosen = await add_douyin_topics(page, topics) if topics else []
     return {
         "status": "draft_prepared",
         "title": effective_title,

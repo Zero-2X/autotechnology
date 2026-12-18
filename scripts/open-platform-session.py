@@ -645,7 +645,12 @@ async def _run(args: argparse.Namespace) -> int:
                     await page.wait_for_timeout(900)
             body = str(job.get("body") or "").strip()
             hashtags = [str(tag).strip() for tag in job.get("hashtags", []) if str(tag).strip()]
-            text = body + (("\n\n" + " ".join(hashtags)) if hashtags else "")
+            # Douyin topics are chosen through its own 「#添加话题」 suggestion
+            # popup so they become real topic nodes with the # marker; never
+            # append them as plain text to the description.
+            text = body if args.platform == "抖音" else (
+                body + (("\n\n" + " ".join(hashtags)) if hashtags else "")
+            )
             if args.platform == "X":
                 raw_thread = [str(item).strip() for item in job.get("thread", []) if str(item).strip()]
                 parts = raw_thread or [part.strip() for part in textwrap.wrap(body, width=270, break_long_words=False, break_on_hyphens=False) if part.strip()]
@@ -732,6 +737,13 @@ async def _run(args: argparse.Namespace) -> int:
                 await _fill_first(page, profile.title_inputs, str(job.get("title") or ""), label="标题", required=args.platform == "抖音")
                 await _fill_first(page, profile.body_inputs, text, label="描述", required=True)
                 if args.platform == "抖音":
+                    # Topics go through Douyin's own suggestion popup so each
+                    # one becomes a real #话题 node (not plain text).
+                    try:
+                        from adapters.douyin.topics import add_douyin_topics
+                        await add_douyin_topics(page, hashtags)
+                    except Exception:
+                        pass
                     # AI-assisted hotspot content: tick the official
                     # 「内容由AI生成」 self-declaration when the page offers it.
                     try:
