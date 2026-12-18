@@ -445,9 +445,14 @@ def _authenticated_workspace_evidence(profile: PlatformBrowserProfile, url: str,
     return next((marker for marker in markers if marker in normalized), None)
 
 
-# Same label set as reference xhs_auto `_is_creator_home_page` (>=4 labels).
-_DOUYIN_STRONG_MARKERS = ("高清发布", "首页", "内容管理", "互动管理",
-                         "变现中心", "创作中心")
+# Creator-centre labels from the live Douyin upload page (2026-12) plus the
+# reference xhs_auto set.  The current top bar reads 作品发布 / 首页 / 内容管理 /
+# 数据中心 / 收入变现 / 创作服务, which only hits two of the old reference
+# labels; keep both sets and require >=4 matches.
+_DOUYIN_STRONG_MARKERS = (
+    "作品发布", "首页", "内容管理", "数据中心", "收入变现", "创作服务",
+    "发布视频", "发布图文", "创作中心", "高清发布", "互动管理", "变现中心",
+)
 
 
 async def _douyin_logged_in(page: Page) -> str | None:

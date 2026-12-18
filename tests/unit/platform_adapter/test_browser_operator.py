@@ -421,7 +421,10 @@ def test_douyin_logged_in_requires_no_login_form_and_four_labels():
             return False
 
     logged_in = "高清发布 首页 内容管理 互动管理 内容管理 创作中心"
-    assert asyncio.run(runner._douyin_logged_in(Page(logged_in))) == "高清发布"
+    assert asyncio.run(runner._douyin_logged_in(Page(logged_in)))
     assert asyncio.run(runner._douyin_logged_in(Page("高清发布 首页"))) is None
     login_shell = "高清发布 首页 内容管理 互动管理 创作中心 扫码登录 验证码登录"
     assert asyncio.run(runner._douyin_logged_in(Page(login_shell))) is None
+    # Live page text captured 2026-12-18 from the logged-in upload page.
+    live = "作品发布 首页 内容管理 数据中心 收入变现 创作服务 发布视频 发布图文 "            "点击上传 或直接将视频文件拖入此区域 上传视频"
+    assert asyncio.run(runner._douyin_logged_in(Page(live)))
