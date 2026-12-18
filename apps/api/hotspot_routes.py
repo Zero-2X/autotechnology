@@ -363,12 +363,16 @@ def install_hotspot_routes(
             if cover is not None:
                 payload["cover_data_uri"] = cover.get("data_uri") or ""
             if video_record is not None:
-                payload["video_path"] = video_record.get("output_path") or ""
+                output_path = video_record.get("output_path") or ""
+                payload["video_path"] = output_path
                 payload["video"] = {
-                    key: video_record[key]
-                    for key in ("output_path", "output_sha256", "media_object_id",
-                                "duration_seconds", "width", "height", "fps")
-                    if video_record.get(key) is not None
+                    "video_path": output_path,
+                    **{
+                        key: video_record[key]
+                        for key in ("output_path", "output_sha256", "media_object_id",
+                                    "duration_seconds", "width", "height", "fps")
+                        if video_record.get(key) is not None
+                    },
                 }
             response = launch(platform, account_key, payload)
             return pipeline.candidates.pipeline_command_save(

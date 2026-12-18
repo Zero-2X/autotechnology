@@ -295,6 +295,11 @@ def launch_platform_session(
         video = data.get("video") if isinstance(data.get("video"), Mapping) else data
         video_path = video.get("video_path") if isinstance(video, Mapping) else None
         video_url = video.get("video_url") if isinstance(video, Mapping) else None
+        if not video_path and not video_url:
+            # Callers may keep the path only at the top level while sending a
+            # video metadata object (e.g. hotspot publish payloads).
+            video_path = data.get("video_path")
+            video_url = data.get("video_url")
         job['video_path'], integrity = _prepare_video(video_path or video_url, platform=platform, video=video,
                                                      resolve_registered_video=resolve_registered_video)
         if integrity is not None:

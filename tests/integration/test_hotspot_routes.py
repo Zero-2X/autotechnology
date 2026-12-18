@@ -223,6 +223,7 @@ def test_publish_expands_missing_variant_and_renders_douyin_video(setup):
     content = LAUNCH_CALLS[-1]["content"]
     assert content["content_mode"] == "video"
     assert content["video_path"].endswith(".mp4")
+    assert content["video"]["video_path"] == content["video_path"]
     assert content["video"]["output_path"].endswith(".mp4")
     assert len(content["title"]) <= 30
 
