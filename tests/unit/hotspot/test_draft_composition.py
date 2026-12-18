@@ -87,3 +87,25 @@ def test_generate_draft_returns_empty_when_model_never_produces_a_usable_result(
     result = generate_draft(hotspot=HOTSPOT, panel=PANEL, evidence=EVIDENCE,
                             platforms=["小红书"], model=model)
     assert result == {}
+
+
+def test_platform_titles_are_capped_to_platform_limits():
+    long_title = "OpenAI Skydive 来了：AI 开始实时操作你的 Mac"
+    assert len(long_title) > 20
+
+    def model(*, messages, schema, purpose):
+        return {
+            "canonical": {"title": long_title, "body": "正文。"},
+            "variants": [
+                {"platform": "小红书", "title": long_title, "body": "小红书正文。"},
+                {"platform": "抖音", "title": long_title, "body": "抖音正文。"},
+            ],
+        }
+
+    result = generate_draft(hotspot=HOTSPOT, panel=PANEL, evidence=EVIDENCE,
+                            platforms=["小红书", "抖音"], model=model)
+    xhs = next(v for v in result["variants"] if v["platform"] == "小红书")
+    douyin = next(v for v in result["variants"] if v["platform"] == "抖音")
+    assert len(xhs["title"]) <= 20
+    assert xhs["title"] == long_title[:20]
+    assert len(douyin["title"]) <= 30

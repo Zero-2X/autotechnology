@@ -312,3 +312,47 @@ def test_session_metadata_preserves_last_publish_evidence(tmp_path):
     data = json.loads(session.read_text(encoding="utf-8"))
     assert data["last_publish_job_id"] == "x-job-1"
     assert data["last_publish_status"] == "publish_submitted"
+
+
+def test_douyin_image_note_mode_selected_when_images_present(tmp_path, monkeypatch):
+    class Process:
+        pid = 4329
+    monkeypatch.setattr(
+        "adapters.platform_browser.operator.subprocess.Popen",
+        lambda *args, **kwargs: Process(),
+    )
+    encoded = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jrZkAAAAASUVORK5CYII='
+    result = launch_platform_session(
+        "抖音", "acct-douyin", target="publish",
+        content={
+            "title": "一个超过三十个字符的标题" * 3,
+            "body": "图文描述正文",
+            "media_assets": [{"platform": "抖音", "data_uri": "data:image/png;base64," + encoded}],
+        },
+        root=Path(tmp_path),
+    )
+    job = json.loads(
+        (Path(tmp_path) / ".local/platform-browser-jobs/抖音" / result["job_id"] / "job.json")
+        .read_text(encoding="utf-8")
+    )
+    assert job["content_mode"] == "image_note"
+    assert job["image_paths"]
+    assert len(job["title"]) <= 30
+
+
+def test_douyin_without_images_or_video_still_requires_video(tmp_path):
+    with pytest.raises(BrowserLaunchError) as error:
+        launch_platform_session(
+            "抖音", "acct-douyin", target="publish",
+            content={"title": "T", "body": "正文"},
+            root=Path(tmp_path),
+        )
+    assert error.value.code == "BROWSER_VIDEO_REQUIRED"
+
+
+def test_douyin_image_paths_for_job_keeps_images_in_image_note_mode():
+    runner = _runner_module()
+    assert runner._image_paths_for_job(profile_for("抖音"), ["a.png", "b.png"], content_mode="image_note") == [
+        "a.png", "b.png",
+    ]
+    assert runner._image_paths_for_job(profile_for("抖音"), ["a.png"], content_mode="video") == []

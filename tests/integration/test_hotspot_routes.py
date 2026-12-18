@@ -189,19 +189,22 @@ def test_publish_prepares_draft_without_clicking(setup):
     assert LAUNCH_CALLS[0]["content"]["media_assets"][0]["data_uri"] == PNG_DATA_URI
 
 
-def test_publish_expands_missing_variant_then_requires_video(setup):
+def test_publish_expands_missing_variant_and_prepares_douyin_image_note(setup):
     # The draft was generated for 小红书 only.  Publishing to 抖音 fills in the
-    # missing 抖音 copy on demand, then still blocks on the video requirement.
+    # missing 抖音 copy on demand, generates a cover, and launches image-note mode.
     value, _ = setup
     hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
     response = value.post(f"/internal/hotspots/{hotspot_id}:publish",
                           json={"platform": "抖音", "account_key": "default"},
                           headers={"Idempotency-Key": str(uuid4())})
-    assert response.status_code == 409, response.text
-    assert response.json()["detail"]["code"] == "PUBLISH_VIDEO_REQUIRED"
+    assert response.status_code == 200, response.text
     detail = value.get(f"/internal/hotspots/{hotspot_id}").json()["data"]
     assert "抖音" in detail["draft"]["platforms"]
     assert {v["platform"] for v in detail["draft"]["variants"]} == {"小红书", "抖音"}
+    content = LAUNCH_CALLS[-1]["content"]
+    assert content["content_mode"] == "image_note"
+    assert content["cover_data_uri"].startswith("data:image/png;base64,")
+    assert len(content["title"]) <= 30
 
 
 def test_expand_route_adds_missing_platform_variant(setup):
@@ -220,15 +223,18 @@ def test_expand_route_adds_missing_platform_variant(setup):
     assert xhs["body"] == "足够长的正文内容"
 
 
-def test_publish_to_douyin_requires_video(setup):
+def test_publish_to_douyin_prepares_image_note(setup):
     value, _ = setup
     hotspot_id = run(value, platforms=["抖音"]).json()["data"]["candidate"]["id"]
     response = value.post(f"/internal/hotspots/{hotspot_id}:publish",
                           json={"platform": "抖音", "account_key": "default"},
                           headers={"Idempotency-Key": str(uuid4())})
-    assert response.status_code == 409, response.text
-    assert response.json()["detail"]["code"] == "PUBLISH_VIDEO_REQUIRED"
-    assert LAUNCH_CALLS == []
+    assert response.status_code == 200, response.text
+    assert LAUNCH_CALLS and LAUNCH_CALLS[-1]["platform"] == "抖音"
+    content = LAUNCH_CALLS[-1]["content"]
+    assert content["content_mode"] == "image_note"
+    assert content["title"] and content["body"]
+    assert content["cover_data_uri"].startswith("data:image/")
 
 
 def test_publish_is_idempotent_for_a_repeated_key(setup):

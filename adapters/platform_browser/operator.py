@@ -256,6 +256,7 @@ def launch_platform_session(
         "hashtags": [],
         "image_paths": [],
         "video_path": None,
+        "content_mode": "video",
     }
     if target=='publish':
         job['operations_policy_revision']=ensure_browser_action(project_root,account_key,'prepare_publish',content_id=str((content or {}).get('content_id') or ''))['revision']
@@ -298,7 +299,20 @@ def launch_platform_session(
                                                      resolve_registered_video=resolve_registered_video)
         if integrity is not None:
             job['video_integrity'] = integrity
-        if profile.supports_video and not job["video_path"]:
+        # Douyin supports an image-note (图文) composer as well as video.  When
+        # no video is supplied but raster images are, switch to image-note mode
+        # instead of failing on the video requirement.
+        explicit_mode = str(data.get("content_mode") or "").strip().lower()
+        if explicit_mode == "image_note" or (
+                platform == "抖音" and not job["video_path"] and job["image_paths"]):
+            if platform != "抖音":
+                raise BrowserLaunchError(
+                    "BROWSER_IMAGE_NOTE_UNSUPPORTED",
+                    f"{platform} 浏览器发布暂不支持纯图文模式",
+                )
+            job["content_mode"] = "image_note"
+            job["title"] = str(job.get("title") or "")[:30].strip()
+        elif profile.supports_video and not job["video_path"]:
             raise BrowserLaunchError("BROWSER_VIDEO_REQUIRED", f"{platform} 浏览器发布需要服务端本地视频文件")
         if platform == 'YouTube':
             from .youtube import youtube_options

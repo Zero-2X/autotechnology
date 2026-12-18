@@ -81,6 +81,14 @@ def draft_prompt(hotspot: Mapping[str, Any], panel: Mapping[str, Any],
     ]
 
 
+_PLATFORM_TITLE_LIMITS = {"小红书": 20, "抖音": 30}
+
+
+def _platform_title(platform: str, title: str) -> str:
+    limit = _PLATFORM_TITLE_LIMITS.get(platform)
+    return title[:limit].strip() if limit and len(title) > limit else title
+
+
 def generate_draft(*, hotspot: Mapping[str, Any], panel: Mapping[str, Any],
                    evidence: Sequence[Mapping[str, Any]],
                    platforms: Sequence[str], model,
@@ -122,7 +130,7 @@ def generate_draft(*, hotspot: Mapping[str, Any], panel: Mapping[str, Any],
         composed_variants = [
             {
                 "platform": platform,
-                "title": str(by_platform[platform]["title"]).strip(),
+                "title": _platform_title(platform, str(by_platform[platform]["title"]).strip()),
                 "body": clean_published_body(str(by_platform[platform]["body"])),
                 "hashtags": seeds,
             }

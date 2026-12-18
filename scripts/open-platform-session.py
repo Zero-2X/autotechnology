@@ -328,14 +328,16 @@ async def _upload_many(page: Page, selectors: Iterable[str], paths: list[str]) -
     return False
 
 
-def _image_paths_for_job(profile: PlatformBrowserProfile, paths: Iterable[object]) -> list[str]:
+def _image_paths_for_job(profile: PlatformBrowserProfile, paths: Iterable[object],
+                         *, content_mode: str = "video") -> list[str]:
     """Return image attachments that can safely share the platform file input.
 
     Video creator centres often reuse a generic ``input[type=file]`` element.
     A second ``set_input_files`` call would replace the video selected above,
-    so video profiles deliberately receive no image attachments here.
+    so video profiles deliberately receive no image attachments here unless the
+    job explicitly requests image-note mode (抖音 图文).
     """
-    if profile.supports_video:
+    if profile.supports_video and content_mode != "image_note":
         return []
     return [str(path) for path in paths if str(path).strip()][:4]
 
@@ -543,6 +545,37 @@ async def _run(args: argparse.Namespace) -> int:
                     await _fill_x_thread(page, profile, parts)
                 else:
                     await _fill_first(page, profile.text_inputs or profile.body_inputs, parts[0], label="正文", required=True)
+            elif args.platform == "抖音" and str(job.get("content_mode") or "") == "image_note":
+                from adapters.douyin.image_note import prepare_douyin_image_note
+                images = [str(path) for path in job.get("image_paths", []) if str(path).strip()]
+                if not images:
+                    diagnostics = await _write_page_diagnostics(
+                        page,
+                        root / ".local" / "platform-browser-jobs" / args.platform / args.job_id,
+                        stage="image-note-no-images",
+                    )
+                    status("operator_action_required", url=page.url,
+                           error="抖音图文发布需要本地配图；请在产出稿导入配图后重试", **diagnostics)
+                    await _keep_open(context, max_seconds=900)
+                    return 0
+                result = await prepare_douyin_image_note(
+                    page,
+                    title=str(job.get("title") or ""),
+                    body=body,
+                    images=images,
+                    topics=hashtags,
+                )
+                media_count = len(images)
+                await _write_page_diagnostics(
+                    page,
+                    root / ".local" / "platform-browser-jobs" / args.platform / args.job_id,
+                    stage="prepared",
+                )
+                status("draft_prepared", url=page.url, message="已填入平台页面，等待发布确认",
+                       media_count=media_count, topics=result.get("topics", []),
+                       content_mode="image_note")
+                await _keep_open(context, max_seconds=1_800)
+                return 0
             elif args.platform in {"抖音", "YouTube", "TikTok"}:
                 video_path = str(job.get("video_path") or "")
                 if video_path.startswith("https://"):
@@ -589,7 +622,8 @@ async def _run(args: argparse.Namespace) -> int:
                 await _fill_first(page, profile.body_inputs, text, label="描述", required=True)
             else:
                 await _fill_first(page, profile.text_inputs or profile.body_inputs, text, label="正文", required=True)
-            image_paths = _image_paths_for_job(profile, job.get("image_paths", []))
+            image_paths = _image_paths_for_job(profile, job.get("image_paths", []),
+                                               content_mode=str(job.get("content_mode") or "video"))
             if image_paths and not await _upload_with_media_entry(page, profile, image_paths):
                 diagnostics = await _write_page_diagnostics(
                     page,

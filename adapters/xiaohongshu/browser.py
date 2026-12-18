@@ -23,6 +23,16 @@ class PublishSubmissionUnknown(BrowserPreparationError):
     """The publish click may have reached Xiaohongshu; never retry blindly."""
 
 
+# Xiaohongshu rejects titles longer than 20 characters.
+TITLE_MAX_LENGTH = 20
+
+
+def fit_title(title: str, limit: int = TITLE_MAX_LENGTH) -> str:
+    """Trim a title to the platform limit without leaving trailing spaces."""
+    value = str(title or "").strip()
+    return value[:limit].strip() if len(value) > limit else value
+
+
 @dataclass(frozen=True)
 class ImageNote:
     account_key: str
@@ -134,7 +144,18 @@ class XiaohongshuDraftPreparer:
                 await body.press('Backspace')
         except Exception:
             pass
-        await title.fill(note.title)
+        effective_title = fit_title(note.title)
+        # The platform input enforces 20 characters; typing via fill may be
+        # silently truncated by the field, so use JS set + input event for the
+        # exact string and verify it afterwards.
+        await title.fill(effective_title)
+        try:
+            if hasattr(title, "evaluate"):
+                await title.evaluate(
+                    "el => { el.value = el.value.slice(0, 20); el.dispatchEvent(new Event('input', {bubbles: true})); }"
+                )
+        except Exception:
+            pass
         # ProseMirror turns each newline into a new paragraph, so blank lines in
         # the markdown body would render as a big gap; collapse to single lines.
         clean_body = re.sub(r"\n{2,}", "\n", note.body)
@@ -156,7 +177,7 @@ class XiaohongshuDraftPreparer:
             actual_text.startswith(expected_text)
             and all(token.startswith('#') for token in actual_text[len(expected_text):].strip().split())
         )
-        if actual_title != note.title or not body_matches:
+        if actual_title != effective_title or not body_matches:
             raise BrowserPreparationError(
                 f'EDITOR_READBACK_MISMATCH: selector={body_selector!r}; title={actual_title[:120]!r}; body_prefix={actual_body[:240]!r}'
             )

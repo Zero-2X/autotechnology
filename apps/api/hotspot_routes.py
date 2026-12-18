@@ -23,12 +23,21 @@ from modules.hotspot.topics import topic_seeds
 from modules.hotspot.pipeline import MAX_BASE_KEY_LENGTH
 
 
-# MVP text-first support.  Only 小红书 publishes a text-only draft; 抖音 is
-# discoverable but its publish needs a video asset (see PUBLISH_VIDEO_REQUIRED).
-# This literal is kept deliberately: the pipeline exposes no platform config,
-# and widening it must be a conscious change.
+# Hotspot desk supports 小红书 (text + image) and 抖音 (图文 image-note).
+# A 抖音 draft that carries only text still requires an image or video; see
+# PUBLISH_VIDEO_REQUIRED / PUBLISH_COVER_REQUIRED.
 _PLATFORMS = {"小红书", "抖音"}
-_VIDEO_PLATFORMS = {"抖音", "YouTube", "TikTok"}
+# Platforms that require a local video file when no image-note mode exists.
+_VIDEO_PLATFORMS = {"YouTube", "TikTok"}
+# Platforms that can publish an image-note (图文) with a cover image.
+_IMAGE_NOTE_PLATFORMS = {"小红书", "抖音"}
+_TITLE_LIMITS = {"小红书": 20, "抖音": 30}
+
+
+def _platform_title(platform: str, title: str) -> str:
+    limit = _TITLE_LIMITS.get(platform)
+    value = str(title or "").strip()
+    return value[:limit].strip() if limit and len(value) > limit else value
 _PUBLISH_KEY_PREFIX = "publish:"
 _CONFLICT_CODES = {
     "IDEMPOTENCY_KEY_REUSED",
@@ -266,7 +275,7 @@ def install_hotspot_routes(
                     f"{platform} 发布需要视频文件；当前草稿只有文字稿",
                 )
             cover = None
-            if platform not in _VIDEO_PLATFORMS:
+            if platform in _IMAGE_NOTE_PLATFORMS:
                 cover = cover_from_draft(draft, platform)
                 if cover is None:
                     # No usable cover yet (old draft or only a flat placeholder):
@@ -297,7 +306,8 @@ def install_hotspot_routes(
                 # the hotspot draft id in its own field.
                 "content_id": "",
                 "hotspot_draft_id": draft["draft_id"],
-                "title": variant.get("title") or "",
+                # Platform title limits: 小红书 rejects >20 characters, 抖音 >30.
+                "title": _platform_title(platform, variant.get("title") or ""),
                 # Old drafts may still carry the 专家观点 / 编辑部圆桌 appendix
                 # and source footer; publish always ships the clean article.
                 "body": clean_published_body(variant.get("body") or ""),
@@ -309,6 +319,7 @@ def install_hotspot_routes(
                     candidate.get("title") or "", candidate.get("category") or "other",
                 )),
                 "media_assets": [cover] if cover else [],
+                "content_mode": "image_note" if platform in _IMAGE_NOTE_PLATFORMS else "video",
             }
             if cover is not None:
                 payload["cover_data_uri"] = cover.get("data_uri") or ""
