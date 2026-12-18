@@ -78,6 +78,8 @@ if ($env:OPENAI_API_KEY) {
 }
 & node (Join-Path $root 'apps\web-console\scripts\build.mjs') --out-dir $webBuild
 if ($LASTEXITCODE -ne 0) { throw 'Web console build failed.' }
+& node (Join-Path $root 'apps\hotspot-desk\scripts\build.mjs') --out-dir (Join-Path $root 'apps\hotspot-desk\dist')
+if ($LASTEXITCODE -ne 0) { throw 'Hotspot desk build failed.' }
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [IO.File]::WriteAllText((Join-Path $webBuild 'runtime-config.json'), ($plan | ConvertTo-Json -Depth 4), $utf8)
 $browserConfig = @{ apiBase = $apiBase; mode = $Mode; authenticationRequired = [bool]$runtime.authentication_required } | ConvertTo-Json -Compress

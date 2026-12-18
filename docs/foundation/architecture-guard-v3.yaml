@@ -1,7 +1,8 @@
+# Revision 4 registers the hotspot radar tables.
 # Revision 3 registers the private media catalog tables.
 # Revisions 1 and 2 are retained unchanged; dependency and unknown-write rules remain strict.
 baseline_key: architecture-guard
-baseline_version: 3
+baseline_version: 4
 status: active
 module_root: modules
 composition_root: apps
@@ -10,6 +11,13 @@ cross_module_import_rule: same_module_only
 app_direct_sql_write: forbidden
 unknown_module_table_write: forbidden
 table_owners:
+  hotspot_candidates: hotspot
+  hotspot_commands: hotspot
+  hotspot_drafts: hotspot
+  hotspot_events: hotspot
+  hotspot_evidence: hotspot
+  hotspot_panels: hotspot
+  hotspot_scores: hotspot
   media_catalog_assets: media
   media_catalog_aliases: media
   media_catalog_edges: media

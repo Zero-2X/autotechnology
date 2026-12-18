@@ -256,6 +256,7 @@ def launch_platform_session(
         "hashtags": [],
         "image_paths": [],
         "video_path": None,
+        "content_mode": "video",
     }
     if target=='publish':
         job['operations_policy_revision']=ensure_browser_action(project_root,account_key,'prepare_publish',content_id=str((content or {}).get('content_id') or ''))['revision']
@@ -294,11 +295,28 @@ def launch_platform_session(
         video = data.get("video") if isinstance(data.get("video"), Mapping) else data
         video_path = video.get("video_path") if isinstance(video, Mapping) else None
         video_url = video.get("video_url") if isinstance(video, Mapping) else None
+        if not video_path and not video_url:
+            # Callers may keep the path only at the top level while sending a
+            # video metadata object (e.g. hotspot publish payloads).
+            video_path = data.get("video_path")
+            video_url = data.get("video_url")
         job['video_path'], integrity = _prepare_video(video_path or video_url, platform=platform, video=video,
                                                      resolve_registered_video=resolve_registered_video)
         if integrity is not None:
             job['video_integrity'] = integrity
-        if profile.supports_video and not job["video_path"]:
+        # 抖音 defaults to video publishing.  Its image-note (图文) composer is
+        # still available, but only when the caller explicitly asks for it via
+        # content_mode="image_note".
+        explicit_mode = str(data.get("content_mode") or "").strip().lower()
+        if explicit_mode == "image_note":
+            if platform != "抖音":
+                raise BrowserLaunchError(
+                    "BROWSER_IMAGE_NOTE_UNSUPPORTED",
+                    f"{platform} 浏览器发布暂不支持纯图文模式",
+                )
+            job["content_mode"] = "image_note"
+            job["title"] = str(job.get("title") or "")[:30].strip()
+        elif profile.supports_video and not job["video_path"]:
             raise BrowserLaunchError("BROWSER_VIDEO_REQUIRED", f"{platform} 浏览器发布需要服务端本地视频文件")
         if platform == 'YouTube':
             from .youtube import youtube_options

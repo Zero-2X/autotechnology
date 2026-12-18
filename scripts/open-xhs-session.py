@@ -351,8 +351,9 @@ async def prepare_publish(page, root: Path, account_key: str, job_path: str,
         note = ImageNote(
             account_key=account_key,
             title=job["title"],
-            body=job["body"] + ("\n\n" + " ".join(job["hashtags"]) if job["hashtags"] else ""),
+            body=job["body"],
             images=(Path(job["cover_path"]),),
+            hashtags=tuple(str(tag) for tag in (job.get("hashtags") or []) if str(tag).strip()),
         )
         result = None
         last_error = None

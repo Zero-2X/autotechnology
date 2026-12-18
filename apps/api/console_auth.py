@@ -29,10 +29,15 @@ def error_response(code, message, status):
     return JSONResponse({'detail': {'code': code, 'message': message}}, status_code=status, headers={'Cache-Control': 'no-store'})
 
 
+def same_origin(request):
+    return f'{request.url.scheme}://{request.url.netloc}'
+
+
 def origin_allowed(request, origin):
-    # Non-browser clients may omit Origin; browser mutations cannot use null or
-    # another local port. CSRF is independently required for session mutations.
-    return request.headers.get('origin') in {None, origin}
+    # Non-browser clients may omit Origin.  A browser mutation is allowed only
+    # from the configured console origin or the API's own origin (the hotspot
+    # desk is served by the API process); CSRF is independently required.
+    return request.headers.get('origin') in {None, origin, same_origin(request)}
 
 
 def partner_origin(request):

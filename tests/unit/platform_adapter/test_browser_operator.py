@@ -312,3 +312,167 @@ def test_session_metadata_preserves_last_publish_evidence(tmp_path):
     data = json.loads(session.read_text(encoding="utf-8"))
     assert data["last_publish_job_id"] == "x-job-1"
     assert data["last_publish_status"] == "publish_submitted"
+
+
+def test_douyin_video_is_the_default_and_images_alone_do_not_switch_mode(tmp_path, monkeypatch):
+    class Process:
+        pid = 4329
+    monkeypatch.setattr(
+        "adapters.platform_browser.operator.subprocess.Popen",
+        lambda *args, **kwargs: Process(),
+    )
+    encoded = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jrZkAAAAASUVORK5CYII='
+    with pytest.raises(BrowserLaunchError) as error:
+        launch_platform_session(
+            "抖音", "acct-douyin", target="publish",
+            content={
+                "title": "标题",
+                "body": "正文",
+                "media_assets": [{"platform": "抖音", "data_uri": "data:image/png;base64," + encoded}],
+            },
+            root=Path(tmp_path),
+        )
+    assert error.value.code == "BROWSER_VIDEO_REQUIRED"
+    clip = Path(tmp_path) / "clip.mp4"
+    clip.write_bytes(b"fixture-video-bytes")
+    result = launch_platform_session(
+        "抖音", "acct-douyin", target="publish",
+        content={"title": "标题" * 20, "body": "视频描述正文", "video_path": str(clip)},
+        root=Path(tmp_path),
+    )
+    job = json.loads(
+        (Path(tmp_path) / ".local/platform-browser-jobs/抖音" / result["job_id"] / "job.json")
+        .read_text(encoding="utf-8")
+    )
+    assert job["content_mode"] == "video"
+    assert job["video_path"] == str(clip.resolve())
+    assert job["image_paths"] == []
+
+
+def test_douyin_image_note_mode_is_explicit_only(tmp_path, monkeypatch):
+    class Process:
+        pid = 4330
+    monkeypatch.setattr(
+        "adapters.platform_browser.operator.subprocess.Popen",
+        lambda *args, **kwargs: Process(),
+    )
+    encoded = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jrZkAAAAASUVORK5CYII='
+    result = launch_platform_session(
+        "抖音", "acct-douyin", target="publish",
+        content={
+            "title": "一个超过三十个字符的标题" * 3,
+            "body": "图文描述正文",
+            "content_mode": "image_note",
+            "media_assets": [{"platform": "抖音", "data_uri": "data:image/png;base64," + encoded}],
+        },
+        root=Path(tmp_path),
+    )
+    job = json.loads(
+        (Path(tmp_path) / ".local/platform-browser-jobs/抖音" / result["job_id"] / "job.json")
+        .read_text(encoding="utf-8")
+    )
+    assert job["content_mode"] == "image_note"
+    assert job["image_paths"]
+    assert len(job["title"]) <= 30
+
+
+def test_douyin_without_images_or_video_still_requires_video(tmp_path):
+    with pytest.raises(BrowserLaunchError) as error:
+        launch_platform_session(
+            "抖音", "acct-douyin", target="publish",
+            content={"title": "T", "body": "正文"},
+            root=Path(tmp_path),
+        )
+    assert error.value.code == "BROWSER_VIDEO_REQUIRED"
+
+
+def test_douyin_image_paths_for_job_keeps_images_in_image_note_mode():
+    runner = _runner_module()
+    assert runner._image_paths_for_job(profile_for("抖音"), ["a.png", "b.png"], content_mode="image_note") == [
+        "a.png", "b.png",
+    ]
+    assert runner._image_paths_for_job(profile_for("抖音"), ["a.png"], content_mode="video") == []
+
+
+def test_douyin_login_form_detection_matches_reference_rules():
+    runner = _runner_module()
+    assert runner._douyin_login_form_present("扫码登录 验证码登录 请使用抖音扫码")
+    assert runner._douyin_login_form_present("创作者登录 MCN机构登录")
+    assert runner._douyin_login_form_present("请输入手机号 请输入验证码")
+    assert not runner._douyin_login_form_present(
+        "高清发布 首页 内容管理 互动管理 变现中心 创作中心 作品描述"
+    )
+
+
+def test_douyin_logged_in_requires_no_login_form_and_four_labels():
+    runner = _runner_module()
+
+    class Page:
+        def __init__(self, text):
+            self.text = text
+
+        def locator(self, selector):
+            return self
+
+        async def inner_text(self, timeout=None):
+            return self.text
+
+        async def evaluate(self, script):
+            return False
+
+    logged_in = "高清发布 首页 内容管理 互动管理 内容管理 创作中心"
+    assert asyncio.run(runner._douyin_logged_in(Page(logged_in)))
+    assert asyncio.run(runner._douyin_logged_in(Page("高清发布 首页"))) is None
+    login_shell = "高清发布 首页 内容管理 互动管理 创作中心 扫码登录 验证码登录"
+    assert asyncio.run(runner._douyin_logged_in(Page(login_shell))) is None
+    # Live page text captured 2026-12-18 from the logged-in upload page.
+    live = "作品发布 首页 内容管理 数据中心 收入变现 创作服务 发布视频 发布图文 "            "点击上传 或直接将视频文件拖入此区域 上传视频"
+    assert asyncio.run(runner._douyin_logged_in(Page(live)))
+
+
+def test_persistent_launch_retries_while_profile_is_closing(monkeypatch):
+    runner = _runner_module()
+    calls = {'n': 0}
+
+    class Runtime:
+        class chromium:
+            @staticmethod
+            async def launch_persistent_context(path, **kwargs):
+                calls['n'] += 1
+                if calls['n'] < 3:
+                    raise RuntimeError(
+                        'BrowserType.launch_persistent_context: Target page, '
+                        'context or browser has been closed'
+                    )
+                return 'context-ok'
+
+    sleep_calls = []
+
+    async def fake_sleep(seconds):
+        sleep_calls.append(seconds)
+
+    monkeypatch.setattr(runner.asyncio, 'sleep', fake_sleep)
+    result = asyncio.run(runner._launch_persistent_context(
+        Runtime(), Path(tmp_path_placeholder) if False else Path('.'), {}, attempts=4, delay=0.01,
+    ))
+    assert result == 'context-ok'
+    assert calls['n'] == 3
+    assert len(sleep_calls) == 2
+
+
+def test_persistent_launch_reports_profile_busy_after_retries(monkeypatch):
+    runner = _runner_module()
+
+    class Runtime:
+        class chromium:
+            @staticmethod
+            async def launch_persistent_context(path, **kwargs):
+                raise RuntimeError('user data directory is already in use')
+
+    async def fake_sleep(seconds):
+        return None
+
+    monkeypatch.setattr(runner.asyncio, 'sleep', fake_sleep)
+    with pytest.raises(BrowserLaunchError) as error:
+        asyncio.run(runner._launch_persistent_context(Runtime(), Path('.'), {}, attempts=2, delay=0.01))
+    assert error.value.code == 'BROWSER_PROFILE_BUSY'

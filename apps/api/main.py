@@ -18,7 +18,7 @@ from pathlib import Path
 import subprocess
 import time
 import threading
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Header, HTTPException, Request, Response
@@ -146,9 +146,25 @@ from modules.iam.domain.console_permissions import authorize_snapshot, ConsolePe
 from apps.api.console_auth import COOKIE as CONSOLE_SESSION_COOKIE, install_console_auth
 from apps.api.collaboration import install_collaboration
 from apps.api.expansion import install_expansion
+from apps.api.hotspot_routes import install_hotspot_routes
+from modules.hotspot import HotspotError, HotspotPipeline
+from packages.source_fetch.public_fetch import fetch_public_snapshot
 
 
 SERVICE_NAME = "api"
+
+
+def _model_payload(result: Any, required: list[str]) -> Any:
+    """Project a model result onto the keys the caller's schema requires.
+
+    `generate_structured` appends provider bookkeeping (source, model, usage,
+    request id, ...) to every response.  The domain contracts reject unknown
+    keys, so the composition root keeps only the schema's `required` keys and
+    never persists provider metadata inside a scored or judged payload.
+    """
+    if not isinstance(result, Mapping):
+        return result
+    return {key: result[key] for key in required if key in result}
 RUNTIME_NAME = "modular-monolith"
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONSOLE_STATE_PATH = PROJECT_ROOT / ".local" / "workflow-state.json"
@@ -502,6 +518,9 @@ def create_app(
     console_auth_store: ConsoleAuthStore | None = None,
     experiment_runner: Any | None = None,
     editorial_series_service: EditorialSeriesService | None = None,
+    hotspot_pipeline: HotspotPipeline | None = None,
+    hotspot_launch: Callable[..., dict[str, Any]] | None = None,
+    hotspot_video_render: Callable[..., Mapping[str, Any]] | None = None,
 ) -> FastAPI:
     runtime_config = runtime_settings(PROJECT_ROOT)
     health_checks = health_registry or default_health_registry()
@@ -515,6 +534,7 @@ def create_app(
     owns_topic_opportunity_service = topic_opportunity_service is None
     owns_source_library = topic_pool_service is None and topic_grounding_service is None
     owns_terminology_service = terminology_service is None
+    owns_hotspot_pipeline = hotspot_pipeline is None
     supplied_topic_brief_service = topic_brief_service is not None
     enable_topic_grounding_gate = not supplied_topic_brief_service or runtime_config['authentication_required'] or topic_grounding_service is not None
 
@@ -572,6 +592,8 @@ def create_app(
                 app.state.content_source_library.close()
             if owns_terminology_service and app.state._terminology_connection is not None:
                 app.state._terminology_connection.close()
+            if owns_hotspot_pipeline and getattr(app.state, 'hotspot_pipeline', None) is not None:
+                app.state.hotspot_pipeline.close()
 
     app = FastAPI(
         title="AI Content Workflow API",
@@ -617,6 +639,147 @@ def create_app(
     app.state.topic_evaluation_service = topic_evaluation_service
     app.state.topic_grounding_service = topic_grounding_service
     app.state._topic_grounding_gate_enabled = enable_topic_grounding_gate
+
+    if hotspot_pipeline is None:
+        # The pipeline opens one connection per service, so `:memory:` would
+        # give each service its own database and make every read-back fail.
+        # Development gets its own file rather than sharing auth-mode state.
+        hotspot_db_path = CONSOLE_STATE_PATH.with_name(
+            'hotspot-desk.sqlite3' if runtime_config['authentication_required']
+            else 'hotspot-desk-dev.sqlite3'
+        )
+        Path(hotspot_db_path).parent.mkdir(parents=True, exist_ok=True)
+
+        _hotspot_search_timeout = float(os.getenv('HOTSPOT_SEARCH_TIMEOUT_SECONDS', '600'))
+        _hotspot_search_attempts = max(1, int(os.getenv('HOTSPOT_SEARCH_ATTEMPTS', '3')))
+
+        def _hotspot_search(*, query, prompt_messages, response_schema):
+            payload: dict[str, Any] = {}
+            for _attempt in range(_hotspot_search_attempts):
+                result = generate_structured(
+                    messages=list(prompt_messages), schema=dict(response_schema),
+                    purpose='hotspot_search', tools=[{'type': 'web_search'}],
+                    timeout=_hotspot_search_timeout,
+                )
+                payload = _model_payload(result, ['candidates'])
+                if isinstance(payload, Mapping) and payload.get('candidates'):
+                    break
+            return payload
+
+        def _hotspot_quotes(*, prompt_messages, response_schema):
+            payload: dict[str, Any] = {}
+            for _attempt in range(_hotspot_search_attempts):
+                result = generate_structured(
+                    messages=list(prompt_messages), schema=dict(response_schema),
+                    purpose='hotspot_quotes', tools=[{'type': 'web_search'}],
+                    timeout=_hotspot_search_timeout,
+                )
+                payload = _model_payload(result, ['quotes'])
+                if isinstance(payload, Mapping) and payload.get('quotes'):
+                    break
+            return payload
+
+        def _hotspot_panel(*, seat, prompt_messages, response_schema):
+            result = generate_structured(messages=list(prompt_messages),
+                                         schema=dict(response_schema), purpose='hotspot_panel')
+            return _model_payload(result, list(response_schema.get('required') or []))
+
+        def _hotspot_judge(*, judge, prompt_messages, response_schema):
+            result = generate_structured(messages=list(prompt_messages),
+                                         schema=dict(response_schema), purpose='hotspot_score')
+            return _model_payload(result, list(response_schema.get('required') or []))
+
+        def _hotspot_draft(*, hotspot, panel, evidence, platforms):
+            from modules.content_studio.service import build_content_studio
+            from apps.api.hotspot_draft import generate_draft
+
+            def _draft_model(*, messages, schema, purpose):
+                return generate_structured(messages=messages, schema=dict(schema), purpose=purpose)
+
+            generated = generate_draft(
+                hotspot=hotspot, panel=panel, evidence=evidence,
+                platforms=platforms, model=_draft_model,
+            )
+            quotes_block = "\n".join(
+                f"{row['speaker']}（{row.get('speaker_role') or row.get('speaker_org') or '专家'}）："
+                f"{row['claim_quote']}（{row['source_url']}）"
+                for row in evidence if row.get('quote_verified')
+            )
+            command = {
+                'topic': hotspot['title'],
+                'audience': 'AI 工程师与产品团队',
+                'language': 'zh-CN',
+                'platforms': list(platforms),
+                'source_text': f"{hotspot['summary']}\n\n专家观点：\n{quotes_block}",
+                'rights_basis': 'public_reference',
+                'source_url': (hotspot['sources'][0]['url'] if hotspot.get('sources') else None),
+                'editorial_angle': f"编辑部圆桌结论：{panel['consensus']}",
+            }
+            try:
+                studio = build_content_studio(command, model_result=generated or None)
+            except Exception as exc:
+                raise HotspotError("DRAFT_PORT_FAILED", str(exc)) from exc
+            # Replace the studio's placeholder SVG with a topic-related cover
+            # illustration so a text-only hotspot still ships with a real
+            # themed image instead of a blank or solid-colour block.
+            try:
+                from modules.hotspot.cover import generate_topic_cover
+                from modules.hotspot.media import COVER_PLATFORMS
+                covers = [
+                    generate_topic_cover(
+                        hotspot.get('title') or '', hotspot.get('category') or 'other',
+                        platform=platform,
+                    )
+                    for platform in platforms if platform in COVER_PLATFORMS
+                ]
+                if covers:
+                    existing = [
+                        asset for asset in (studio.get('media_assets') or [])
+                        if not (isinstance(asset, Mapping)
+                                and asset.get('platform') in {c['platform'] for c in covers}
+                                and asset.get('kind') == 'cover')
+                    ]
+                    studio = {**studio, 'media_assets': existing + covers}
+            except Exception:
+                pass
+            # Hashtags for hotspot drafts are search seeds derived from the
+            # hotspot title/category, not invented final tags: the browser
+            # picks real popular topics from the platform's own suggestion
+            # list using these seeds.
+            from modules.hotspot.topics import topic_seeds
+            seeds = list(topic_seeds(hotspot.get('title') or '', hotspot.get('category') or 'other'))
+            studio = {
+                **studio,
+                'variants': [
+                    {**variant, 'hashtags': seeds}
+                    for variant in (studio.get('variants') or [])
+                ],
+            }
+            # The studio names its result `project_id`; the hotspot draft
+            # contract needs a stable `draft_id` (unique per studio build).
+            return {**studio, 'draft_id': studio['project_id']}
+
+        hotspot_pipeline = HotspotPipeline(
+            hotspot_db_path,
+            fetcher=fetch_public_snapshot,
+            search=_hotspot_search,
+            quote_finder=_hotspot_quotes,
+            panel_model=_hotspot_panel,
+            judge_model=_hotspot_judge,
+            draft=_hotspot_draft,
+            seats=(
+                {'seat_id': 'critic', 'model': 'gpt-6.2-sol', 'persona': '风控挑刺'},
+                {'seat_id': 'architect', 'model': 'claude-opus-5.5', 'persona': '架构审校'},
+                {'seat_id': 'contrarian', 'model': 'gemini-4-carbon', 'persona': '独立反驳'},
+                {'seat_id': 'decider', 'model': 'gemini-4-neon', 'persona': '唯一拍板'},
+            ),
+            judges=(
+                {'judge_id': 'j1', 'model': 'gpt-6.2-sol'},
+                {'judge_id': 'j2', 'model': 'claude-opus-5.5'},
+                {'judge_id': 'j3', 'model': 'gemini-4-carbon'},
+            ),
+        )
+    app.state.hotspot_pipeline = hotspot_pipeline
     app.state._knowledge_service_injected = knowledge_service is not None
     app.state._knowledge_core_service_injected = knowledge_core_service is not None
     app.state._provenance_service_injected = provenance_service is not None
@@ -6108,6 +6271,41 @@ def create_app(
         except TaskReplayError as exc:
             raise replay_error(exc) from exc
         return success_response(decision.as_contract())
+
+    def _default_hotspot_launch(platform: str, account_key: str, content: dict[str, Any], *,
+                                target: str = 'publish') -> dict[str, Any]:
+        # Never auto-publish: the operator finishes on the official page.
+        if platform == '小红书':
+            return launch_operator_session(
+                account_key, target=target, content=content or None,
+                auto_publish=False, root=PROJECT_ROOT,
+            )
+        return launch_platform_session(
+            platform, account_key, target=target, content=content or None,
+            auto_publish=False, root=PROJECT_ROOT,
+            resolve_registered_video=lambda path, video: media_workspace().resolve_registered_video(path, video),
+        )
+
+    def _default_hotspot_video_render(candidate, variant, platform) -> Mapping[str, Any]:
+        from modules.hotspot.video import motion_plan_for_variant
+        from modules.content_studio.motion import assemble_motion_video
+
+        plan = motion_plan_for_variant(
+            str(variant.get('title') or ''), str(variant.get('body') or ''),
+        )
+        with media_write_activity(PROJECT_ROOT / '.local'):
+            record = assemble_motion_video(plan, PROJECT_ROOT)
+        return catalogue_native(record, record.get('output_path', ''), 'hotspot-desk')
+
+    install_hotspot_routes(
+        app, pipeline=app.state.hotspot_pipeline,
+        launch=hotspot_launch or _default_hotspot_launch,
+        video_render=hotspot_video_render or _default_hotspot_video_render,
+        desk_dir=PROJECT_ROOT / 'apps' / 'hotspot-desk' / 'dist',
+        tenant_context=get_tenant_context, header_uuid=header_uuid,
+        require_idempotency_key=require_idempotency_key,
+        success_response=success_response,
+    )
 
     return app
 

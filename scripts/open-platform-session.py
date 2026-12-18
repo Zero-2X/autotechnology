@@ -189,10 +189,38 @@ def _looks_like_login_page(url: str, text: str) -> bool:
     login_text_markers = (
         "sign in", "log in", "登录界面", "扫码登录", "验证码登录", "密码登录",
         "登录即代表", "请输入手机号", "请输入验证码", "快速登录", "我是创作者",
+        "登录/注册", "创作者登录", "mcn机构登录", "如何扫码",
     )
     return any(marker in normalized_url for marker in login_url_markers) or any(
         marker in normalized_text for marker in login_text_markers
     )
+
+
+def _douyin_login_form_present(text: str) -> bool:
+    """Reference xhs_auto rule: two login labels or phone+code inputs."""
+    normalized = str(text or "").lower()
+    markers = ("扫码登录", "验证码登录", "密码登录", "登录/注册", "创作者登录",
+               "mcn机构登录", "如何扫码")
+    if sum(1 for marker in markers if marker in normalized) >= 2:
+        return True
+    return ("手机号" in normalized and "验证码" in normalized)
+
+
+async def _douyin_login_form_on_page(page: Page) -> bool:
+    """Check login form labels plus DOM inputs (xhs_auto detection)."""
+    try:
+        text = await page.locator("body").inner_text(timeout=1_000)
+    except Exception:
+        text = ""
+    if _douyin_login_form_present(text):
+        return True
+    try:
+        return bool(await page.evaluate(
+            """() => !!document.querySelector('input[placeholder*="手机号"]')
+                    && !!document.querySelector('input[placeholder*="验证码"]')"""
+        ))
+    except Exception:
+        return False
 
 
 async def _fill_x_thread(page: Page, profile: PlatformBrowserProfile, parts: list[str]) -> None:
@@ -328,14 +356,16 @@ async def _upload_many(page: Page, selectors: Iterable[str], paths: list[str]) -
     return False
 
 
-def _image_paths_for_job(profile: PlatformBrowserProfile, paths: Iterable[object]) -> list[str]:
+def _image_paths_for_job(profile: PlatformBrowserProfile, paths: Iterable[object],
+                         *, content_mode: str = "video") -> list[str]:
     """Return image attachments that can safely share the platform file input.
 
     Video creator centres often reuse a generic ``input[type=file]`` element.
     A second ``set_input_files`` call would replace the video selected above,
-    so video profiles deliberately receive no image attachments here.
+    so video profiles deliberately receive no image attachments here unless the
+    job explicitly requests image-note mode (抖音 图文).
     """
-    if profile.supports_video:
+    if profile.supports_video and content_mode != "image_note":
         return []
     return [str(path) for path in paths if str(path).strip()][:4]
 
@@ -415,11 +445,53 @@ def _authenticated_workspace_evidence(profile: PlatformBrowserProfile, url: str,
     return next((marker for marker in markers if marker in normalized), None)
 
 
+# Creator-centre labels from the live Douyin upload page (2026-12) plus the
+# reference xhs_auto set.  The current top bar reads 作品发布 / 首页 / 内容管理 /
+# 数据中心 / 收入变现 / 创作服务, which only hits two of the old reference
+# labels; keep both sets and require >=4 matches.
+_DOUYIN_STRONG_MARKERS = (
+    "作品发布", "首页", "内容管理", "数据中心", "收入变现", "创作服务",
+    "发布视频", "发布图文", "创作中心", "高清发布", "互动管理", "变现中心",
+)
+
+
+async def _douyin_logged_in(page: Page) -> str | None:
+    """Reference xhs_auto rule: no login form and >=4 creator-centre labels."""
+    if await _douyin_login_form_on_page(page):
+        return None
+    try:
+        text = await page.locator("body").inner_text(timeout=1_000)
+    except Exception:
+        return None
+    hits = [marker for marker in _DOUYIN_STRONG_MARKERS if marker in text]
+    if len(hits) >= 4:
+        return hits[0]
+    return None
+
+
 async def _wait_for_login(page: Page, profile: PlatformBrowserProfile, seconds: int = 900) -> str | None:
     """Keep the headed login handoff available long enough for OTP/CAPTCHA steps."""
     deadline = time.monotonic() + seconds
+    consecutive = 0
+    # Douyin's creator centre renders a public shell with workspace labels
+    # before the login wall appears, so a single early marker is not proof of
+    # sign-in.  Use the reference page-state rule (no login form plus creator
+    # centre labels) and require it to hold across polls after the page
+    # settles.
+    if profile.platform == "抖音":
+        await asyncio.sleep(4)
     while time.monotonic() < deadline:
         url = page.url.lower()
+        if profile.platform == "抖音":
+            evidence = await _douyin_logged_in(page)
+            if evidence:
+                consecutive += 1
+                if consecutive >= 3:
+                    return evidence
+            else:
+                consecutive = 0
+            await asyncio.sleep(1)
+            continue
         try:
             text = (await page.locator("body").inner_text(timeout=1_000)).lower()
         except Exception:
@@ -435,6 +507,42 @@ async def _close_publishing_context(context, args, root):
     await context.close()
     if args.target == 'publish':
         _write_status(args.platform,args.job_id,{'browser_context_closed':True},root)
+
+
+_PROFILE_BUSY_MARKERS = (
+    'target page, context or browser has been closed',
+    'processsingleton',
+    'user data directory is already in use',
+    'profile appears to be in use',
+)
+
+
+async def _launch_persistent_context(runtime, profile_dir: Path, launch: dict[str, Any],
+                                     *, attempts: int = 10, delay: float = 2.0):
+    """Launch a persistent profile, backing off while another task closes it.
+
+    A publish job started right after a login handoff can race the previous
+    Chromium's profile teardown on Windows; Chrome exits with code 21 and
+    Playwright reports the target closed.  Retrying after a short wait avoids
+    surfacing a false failure to the operator.
+    """
+    last_error: Exception | None = None
+    for attempt in range(max(1, attempts)):
+        try:
+            return await runtime.chromium.launch_persistent_context(str(profile_dir), **launch)
+        except Exception as exc:
+            message = str(exc).lower()
+            if not any(marker in message for marker in _PROFILE_BUSY_MARKERS):
+                raise
+            last_error = exc
+            if attempt + 1 >= attempts:
+                break
+            await asyncio.sleep(delay)
+    assert last_error is not None
+    raise BrowserLaunchError(
+        'BROWSER_PROFILE_BUSY',
+        '浏览器的专用会话正在被另一个任务关闭或使用，请等窗口完全关闭后重试',
+    ) from last_error
 
 
 async def _run(args: argparse.Namespace) -> int:
@@ -486,7 +594,7 @@ async def _run(args: argparse.Namespace) -> int:
         launch["executable_path"] = executable
     try:
         async with AsyncExitStack() as upload_files, async_playwright() as runtime:
-            context: BrowserContext = await runtime.chromium.launch_persistent_context(str(profile_dir), **launch)
+            context: BrowserContext = await _launch_persistent_context(runtime, profile_dir, launch)
             page = context.pages[0] if context.pages else await context.new_page()
             current_url = page.url or profile.home_url
             status("browser_running", url=current_url, profile=str(profile_dir.resolve()))
@@ -522,17 +630,27 @@ async def _run(args: argparse.Namespace) -> int:
                 # the operator finishes login, persist the session and close
                 # this short-lived window so publishing can reuse the profile.
                 current_url = page.url
-                status("connected", url=current_url, message="登录完成，会话已保存；窗口将关闭并可直接开始发布")
+                # Report connected only after the window is actually closed:
+                # writing it first lets the desk start a publish job while the
+                # old Chromium still holds the profile lock on Windows.
+                status("closing_window", url=current_url, message="登录完成，正在关闭登录窗口；关闭后即可开始发布")
                 await page.wait_for_timeout(1_500)
                 await _close_publishing_context(context,args,root)
+                await asyncio.sleep(1.5)
                 _write_session(args.platform, args.account_key, url=current_url, status="connected", root=root, browser_running=False, auth_evidence=auth_evidence)
+                status("connected", url=current_url, message="登录完成，会话已保存；窗口已关闭，可直接开始发布")
                 return 0
             for entry_step in profile.entry_steps:
                 if await _click_first(page, entry_step):
                     await page.wait_for_timeout(900)
             body = str(job.get("body") or "").strip()
             hashtags = [str(tag).strip() for tag in job.get("hashtags", []) if str(tag).strip()]
-            text = body + (("\n\n" + " ".join(hashtags)) if hashtags else "")
+            # Douyin topics are chosen through its own 「#添加话题」 suggestion
+            # popup so they become real topic nodes with the # marker; never
+            # append them as plain text to the description.
+            text = body if args.platform == "抖音" else (
+                body + (("\n\n" + " ".join(hashtags)) if hashtags else "")
+            )
             if args.platform == "X":
                 raw_thread = [str(item).strip() for item in job.get("thread", []) if str(item).strip()]
                 parts = raw_thread or [part.strip() for part in textwrap.wrap(body, width=270, break_long_words=False, break_on_hyphens=False) if part.strip()]
@@ -543,6 +661,37 @@ async def _run(args: argparse.Namespace) -> int:
                     await _fill_x_thread(page, profile, parts)
                 else:
                     await _fill_first(page, profile.text_inputs or profile.body_inputs, parts[0], label="正文", required=True)
+            elif args.platform == "抖音" and str(job.get("content_mode") or "") == "image_note":
+                from adapters.douyin.image_note import prepare_douyin_image_note
+                images = [str(path) for path in job.get("image_paths", []) if str(path).strip()]
+                if not images:
+                    diagnostics = await _write_page_diagnostics(
+                        page,
+                        root / ".local" / "platform-browser-jobs" / args.platform / args.job_id,
+                        stage="image-note-no-images",
+                    )
+                    status("operator_action_required", url=page.url,
+                           error="抖音图文发布需要本地配图；请在产出稿导入配图后重试", **diagnostics)
+                    await _keep_open(context, max_seconds=900)
+                    return 0
+                result = await prepare_douyin_image_note(
+                    page,
+                    title=str(job.get("title") or ""),
+                    body=body,
+                    images=images,
+                    topics=hashtags,
+                )
+                media_count = len(images)
+                await _write_page_diagnostics(
+                    page,
+                    root / ".local" / "platform-browser-jobs" / args.platform / args.job_id,
+                    stage="prepared",
+                )
+                status("draft_prepared", url=page.url, message="已填入平台页面，等待发布确认",
+                       media_count=media_count, topics=result.get("topics", []),
+                       content_mode="image_note")
+                await _keep_open(context, max_seconds=1_800)
+                return 0
             elif args.platform in {"抖音", "YouTube", "TikTok"}:
                 video_path = str(job.get("video_path") or "")
                 if video_path.startswith("https://"):
@@ -587,9 +736,25 @@ async def _run(args: argparse.Namespace) -> int:
                         raise RuntimeError('恢复草稿与原任务标题不一致，未继续发布')
                 await _fill_first(page, profile.title_inputs, str(job.get("title") or ""), label="标题", required=args.platform == "抖音")
                 await _fill_first(page, profile.body_inputs, text, label="描述", required=True)
+                if args.platform == "抖音":
+                    # Topics go through Douyin's own suggestion popup so each
+                    # one becomes a real #话题 node (not plain text).
+                    try:
+                        from adapters.douyin.topics import add_douyin_topics
+                        await add_douyin_topics(page, hashtags)
+                    except Exception:
+                        pass
+                    # AI-assisted hotspot content: tick the official
+                    # 「内容由AI生成」 self-declaration when the page offers it.
+                    try:
+                        from adapters.douyin.declaration import select_ai_declaration
+                        await select_ai_declaration(page)
+                    except Exception:
+                        pass
             else:
                 await _fill_first(page, profile.text_inputs or profile.body_inputs, text, label="正文", required=True)
-            image_paths = _image_paths_for_job(profile, job.get("image_paths", []))
+            image_paths = _image_paths_for_job(profile, job.get("image_paths", []),
+                                               content_mode=str(job.get("content_mode") or "video"))
             if image_paths and not await _upload_with_media_entry(page, profile, image_paths):
                 diagnostics = await _write_page_diagnostics(
                     page,
@@ -716,6 +881,8 @@ async def _run(args: argparse.Namespace) -> int:
         final_status = "submitted_unknown" if submission_started else "failed"
         error = {'error': str(exc)}
         if isinstance(exc, BrowserLaunchError) and exc.code == 'BROWSER_VIDEO_INTEGRITY_FAILED':
+            error = {'error': exc.code, 'message': str(exc), 'submission_not_attempted': True}
+        elif isinstance(exc, BrowserLaunchError) and exc.code == 'BROWSER_PROFILE_BUSY':
             error = {'error': exc.code, 'message': str(exc), 'submission_not_attempted': True}
         status(final_status, requires_requery=submission_started, url=current_url, **error, **diagnostics)
         _write_session(args.platform, args.account_key, url=current_url, status="connected" if auth_evidence else "login_required",

@@ -30,10 +30,13 @@ class ResponsesProvider:
         self._transport = transport
         self._timeout = timeout
 
-    def __call__(self, *, messages: list, model: str, response_schema: dict | None = None) -> dict:
+    def __call__(self, *, messages: list, model: str, response_schema: dict | None = None,
+                 tools: list[dict[str, Any]] | None = None) -> dict:
         if not model.strip():
             raise ModelError('MODEL_CONFIG_MISSING', 'An explicit model ID is required')
         payload: dict[str, Any] = {'model': model, 'input': messages, 'store': False, 'stream': False}
+        if tools:
+            payload['tools'] = tools
         if response_schema is not None:
             Draft202012Validator.check_schema(response_schema)
             payload['text'] = {'format': {'type': 'json_schema', 'name': 'workflow_output',
@@ -75,13 +78,27 @@ class ResponsesProvider:
                         raise ValueError('refusal')
                     if part.get('type') == 'output_text':
                         texts.append(part['text'])
-            output = '\n'.join(texts)
-            if not output.strip():
+            if not texts or not any(str(text).strip() for text in texts):
                 raise ValueError('no text output')
             if response_schema is not None:
-                output = json.loads(output)
-                if not Draft202012Validator(response_schema).is_valid(output):
+                validator = Draft202012Validator(response_schema)
+                # Some providers emit several message items in one response
+                # (an empty placeholder plus the real payload).  Joining them
+                # with a newline produces invalid JSON, so parse each text on
+                # its own and keep the richest schema-valid object.
+                valid = []
+                for candidate_text in texts:
+                    try:
+                        value = json.loads(candidate_text)
+                    except (ValueError, TypeError):
+                        continue
+                    if validator.is_valid(value):
+                        valid.append(value)
+                if not valid:
                     raise ValueError('schema mismatch')
+                output = max(valid, key=lambda value: len(json.dumps(value, ensure_ascii=False)))
+            else:
+                output = '\n'.join(texts)
             return {'output': output, 'input_tokens': int(usage.get('input_tokens', 0)),
                     'output_tokens': int(usage.get('output_tokens', 0)), 'reported_usage': reported_usage}
         except (ValueError, TypeError, KeyError, AttributeError):
