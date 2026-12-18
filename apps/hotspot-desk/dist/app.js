@@ -679,7 +679,7 @@ function publishBlock(hotspot, draft) {
     result.hidden = false;
   };
   const PUBLISH_PENDING = new Set([
-    'command_queued', 'browser_starting', 'browser_running', 'preparing',
+    'command_queued', 'browser_starting', 'browser_running', 'closing_window', 'preparing',
     'retrying_publish_surface', 'dispatching',
   ]);
   const PUBLISH_TERMINAL = new Set([

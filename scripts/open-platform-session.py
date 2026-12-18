@@ -509,6 +509,42 @@ async def _close_publishing_context(context, args, root):
         _write_status(args.platform,args.job_id,{'browser_context_closed':True},root)
 
 
+_PROFILE_BUSY_MARKERS = (
+    'target page, context or browser has been closed',
+    'processsingleton',
+    'user data directory is already in use',
+    'profile appears to be in use',
+)
+
+
+async def _launch_persistent_context(runtime, profile_dir: Path, launch: dict[str, Any],
+                                     *, attempts: int = 10, delay: float = 2.0):
+    """Launch a persistent profile, backing off while another task closes it.
+
+    A publish job started right after a login handoff can race the previous
+    Chromium's profile teardown on Windows; Chrome exits with code 21 and
+    Playwright reports the target closed.  Retrying after a short wait avoids
+    surfacing a false failure to the operator.
+    """
+    last_error: Exception | None = None
+    for attempt in range(max(1, attempts)):
+        try:
+            return await runtime.chromium.launch_persistent_context(str(profile_dir), **launch)
+        except Exception as exc:
+            message = str(exc).lower()
+            if not any(marker in message for marker in _PROFILE_BUSY_MARKERS):
+                raise
+            last_error = exc
+            if attempt + 1 >= attempts:
+                break
+            await asyncio.sleep(delay)
+    assert last_error is not None
+    raise BrowserLaunchError(
+        'BROWSER_PROFILE_BUSY',
+        '浏览器的专用会话正在被另一个任务关闭或使用，请等窗口完全关闭后重试',
+    ) from last_error
+
+
 async def _run(args: argparse.Namespace) -> int:
     root = _project_root()
     profile = profile_for(args.platform)
@@ -558,7 +594,7 @@ async def _run(args: argparse.Namespace) -> int:
         launch["executable_path"] = executable
     try:
         async with AsyncExitStack() as upload_files, async_playwright() as runtime:
-            context: BrowserContext = await runtime.chromium.launch_persistent_context(str(profile_dir), **launch)
+            context: BrowserContext = await _launch_persistent_context(runtime, profile_dir, launch)
             page = context.pages[0] if context.pages else await context.new_page()
             current_url = page.url or profile.home_url
             status("browser_running", url=current_url, profile=str(profile_dir.resolve()))
@@ -594,10 +630,15 @@ async def _run(args: argparse.Namespace) -> int:
                 # the operator finishes login, persist the session and close
                 # this short-lived window so publishing can reuse the profile.
                 current_url = page.url
-                status("connected", url=current_url, message="登录完成，会话已保存；窗口将关闭并可直接开始发布")
+                # Report connected only after the window is actually closed:
+                # writing it first lets the desk start a publish job while the
+                # old Chromium still holds the profile lock on Windows.
+                status("closing_window", url=current_url, message="登录完成，正在关闭登录窗口；关闭后即可开始发布")
                 await page.wait_for_timeout(1_500)
                 await _close_publishing_context(context,args,root)
+                await asyncio.sleep(1.5)
                 _write_session(args.platform, args.account_key, url=current_url, status="connected", root=root, browser_running=False, auth_evidence=auth_evidence)
+                status("connected", url=current_url, message="登录完成，会话已保存；窗口已关闭，可直接开始发布")
                 return 0
             for entry_step in profile.entry_steps:
                 if await _click_first(page, entry_step):
@@ -828,6 +869,8 @@ async def _run(args: argparse.Namespace) -> int:
         final_status = "submitted_unknown" if submission_started else "failed"
         error = {'error': str(exc)}
         if isinstance(exc, BrowserLaunchError) and exc.code == 'BROWSER_VIDEO_INTEGRITY_FAILED':
+            error = {'error': exc.code, 'message': str(exc), 'submission_not_attempted': True}
+        elif isinstance(exc, BrowserLaunchError) and exc.code == 'BROWSER_PROFILE_BUSY':
             error = {'error': exc.code, 'message': str(exc), 'submission_not_attempted': True}
         status(final_status, requires_requery=submission_started, url=current_url, **error, **diagnostics)
         _write_session(args.platform, args.account_key, url=current_url, status="connected" if auth_evidence else "login_required",

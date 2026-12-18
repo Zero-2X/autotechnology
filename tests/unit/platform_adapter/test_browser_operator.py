@@ -428,3 +428,51 @@ def test_douyin_logged_in_requires_no_login_form_and_four_labels():
     # Live page text captured 2026-12-18 from the logged-in upload page.
     live = "作品发布 首页 内容管理 数据中心 收入变现 创作服务 发布视频 发布图文 "            "点击上传 或直接将视频文件拖入此区域 上传视频"
     assert asyncio.run(runner._douyin_logged_in(Page(live)))
+
+
+def test_persistent_launch_retries_while_profile_is_closing(monkeypatch):
+    runner = _runner_module()
+    calls = {'n': 0}
+
+    class Runtime:
+        class chromium:
+            @staticmethod
+            async def launch_persistent_context(path, **kwargs):
+                calls['n'] += 1
+                if calls['n'] < 3:
+                    raise RuntimeError(
+                        'BrowserType.launch_persistent_context: Target page, '
+                        'context or browser has been closed'
+                    )
+                return 'context-ok'
+
+    sleep_calls = []
+
+    async def fake_sleep(seconds):
+        sleep_calls.append(seconds)
+
+    monkeypatch.setattr(runner.asyncio, 'sleep', fake_sleep)
+    result = asyncio.run(runner._launch_persistent_context(
+        Runtime(), Path(tmp_path_placeholder) if False else Path('.'), {}, attempts=4, delay=0.01,
+    ))
+    assert result == 'context-ok'
+    assert calls['n'] == 3
+    assert len(sleep_calls) == 2
+
+
+def test_persistent_launch_reports_profile_busy_after_retries(monkeypatch):
+    runner = _runner_module()
+
+    class Runtime:
+        class chromium:
+            @staticmethod
+            async def launch_persistent_context(path, **kwargs):
+                raise RuntimeError('user data directory is already in use')
+
+    async def fake_sleep(seconds):
+        return None
+
+    monkeypatch.setattr(runner.asyncio, 'sleep', fake_sleep)
+    with pytest.raises(BrowserLaunchError) as error:
+        asyncio.run(runner._launch_persistent_context(Runtime(), Path('.'), {}, attempts=2, delay=0.01))
+    assert error.value.code == 'BROWSER_PROFILE_BUSY'
