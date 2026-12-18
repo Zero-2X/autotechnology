@@ -620,6 +620,14 @@ async def _run(args: argparse.Namespace) -> int:
                         raise RuntimeError('恢复草稿与原任务标题不一致，未继续发布')
                 await _fill_first(page, profile.title_inputs, str(job.get("title") or ""), label="标题", required=args.platform == "抖音")
                 await _fill_first(page, profile.body_inputs, text, label="描述", required=True)
+                if args.platform == "抖音":
+                    # AI-assisted hotspot content: tick the official
+                    # 「内容由AI生成」 self-declaration when the page offers it.
+                    try:
+                        from adapters.douyin.declaration import select_ai_declaration
+                        await select_ai_declaration(page)
+                    except Exception:
+                        pass
             else:
                 await _fill_first(page, profile.text_inputs or profile.body_inputs, text, label="正文", required=True)
             image_paths = _image_paths_for_job(profile, job.get("image_paths", []),

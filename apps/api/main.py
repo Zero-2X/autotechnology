@@ -520,6 +520,7 @@ def create_app(
     editorial_series_service: EditorialSeriesService | None = None,
     hotspot_pipeline: HotspotPipeline | None = None,
     hotspot_launch: Callable[..., dict[str, Any]] | None = None,
+    hotspot_video_render: Callable[..., Mapping[str, Any]] | None = None,
 ) -> FastAPI:
     runtime_config = runtime_settings(PROJECT_ROOT)
     health_checks = health_registry or default_health_registry()
@@ -6285,9 +6286,21 @@ def create_app(
             resolve_registered_video=lambda path, video: media_workspace().resolve_registered_video(path, video),
         )
 
+    def _default_hotspot_video_render(candidate, variant, platform) -> Mapping[str, Any]:
+        from modules.hotspot.video import motion_plan_for_variant
+        from modules.content_studio.motion import assemble_motion_video
+
+        plan = motion_plan_for_variant(
+            str(variant.get('title') or ''), str(variant.get('body') or ''),
+        )
+        with media_write_activity(PROJECT_ROOT / '.local'):
+            record = assemble_motion_video(plan, PROJECT_ROOT)
+        return catalogue_native(record, record.get('output_path', ''), 'hotspot-desk')
+
     install_hotspot_routes(
         app, pipeline=app.state.hotspot_pipeline,
         launch=hotspot_launch or _default_hotspot_launch,
+        video_render=hotspot_video_render or _default_hotspot_video_render,
         desk_dir=PROJECT_ROOT / 'apps' / 'hotspot-desk' / 'dist',
         tenant_context=get_tenant_context, header_uuid=header_uuid,
         require_idempotency_key=require_idempotency_key,

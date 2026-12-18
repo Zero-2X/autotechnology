@@ -299,12 +299,11 @@ def launch_platform_session(
                                                      resolve_registered_video=resolve_registered_video)
         if integrity is not None:
             job['video_integrity'] = integrity
-        # Douyin supports an image-note (图文) composer as well as video.  When
-        # no video is supplied but raster images are, switch to image-note mode
-        # instead of failing on the video requirement.
+        # 抖音 defaults to video publishing.  Its image-note (图文) composer is
+        # still available, but only when the caller explicitly asks for it via
+        # content_mode="image_note".
         explicit_mode = str(data.get("content_mode") or "").strip().lower()
-        if explicit_mode == "image_note" or (
-                platform == "抖音" and not job["video_path"] and job["image_paths"]):
+        if explicit_mode == "image_note":
             if platform != "抖音":
                 raise BrowserLaunchError(
                     "BROWSER_IMAGE_NOTE_UNSUPPORTED",

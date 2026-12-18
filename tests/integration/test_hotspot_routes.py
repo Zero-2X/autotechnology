@@ -69,6 +69,21 @@ def build_pipeline(tmp_path):
     )
 
 
+VIDEO_RENDER_CALLS = []
+
+
+def fake_video_render(candidate, variant, platform):
+    VIDEO_RENDER_CALLS.append({"candidate": candidate, "variant": variant, "platform": platform})
+    output = Path(candidate.get("title") or "clip").with_suffix(".mp4")
+    import tempfile
+    directory = Path(tempfile.gettempdir()) / "hotspot-video-test"
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / f"clip-{len(VIDEO_RENDER_CALLS)}.mp4"
+    target.write_bytes(b"fixture-video-bytes")
+    return {"output_path": str(target), "output_sha256": "a" * 64,
+            "duration_seconds": 12, "width": 1080, "height": 1920, "fps": 30}
+
+
 def fake_launch(platform, account_key, content, **options):
     LAUNCH_CALLS.append({"platform": platform, "account_key": account_key,
                          "content": content, "auto_publish": options.get("auto_publish"),
@@ -81,13 +96,15 @@ def fake_launch(platform, account_key, content, **options):
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
     LAUNCH_CALLS.clear()
+    VIDEO_RENDER_CALLS.clear()
     monkeypatch.setenv("WORKFLOW_MODE", "development")
     monkeypatch.setattr("apps.api.main.PROJECT_ROOT", tmp_path)
     monkeypatch.setattr("apps.api.main.CONSOLE_STATE_PATH", tmp_path / ".local" / "workflow-state.json")
     if DIST.exists():
         shutil.copytree(DIST, tmp_path / "apps" / "hotspot-desk" / "dist")
     pipeline = build_pipeline(tmp_path)
-    app = create_app(hotspot_pipeline=pipeline, hotspot_launch=fake_launch)
+    app = create_app(hotspot_pipeline=pipeline, hotspot_launch=fake_launch,
+                     hotspot_video_render=fake_video_render)
     value = TestClient(app)
     value.headers.update({"X-Org-Id": ORG, "X-Actor-Id": ACTOR})
     try:
@@ -189,9 +206,10 @@ def test_publish_prepares_draft_without_clicking(setup):
     assert LAUNCH_CALLS[0]["content"]["media_assets"][0]["data_uri"] == PNG_DATA_URI
 
 
-def test_publish_expands_missing_variant_and_prepares_douyin_image_note(setup):
+def test_publish_expands_missing_variant_and_renders_douyin_video(setup):
     # The draft was generated for 小红书 only.  Publishing to 抖音 fills in the
-    # missing 抖音 copy on demand, generates a cover, and launches image-note mode.
+    # missing 抖音 copy on demand, renders a vertical video from that copy, and
+    # launches video mode.
     value, _ = setup
     hotspot_id = run(value, platforms=["小红书"]).json()["data"]["candidate"]["id"]
     response = value.post(f"/internal/hotspots/{hotspot_id}:publish",
@@ -201,9 +219,11 @@ def test_publish_expands_missing_variant_and_prepares_douyin_image_note(setup):
     detail = value.get(f"/internal/hotspots/{hotspot_id}").json()["data"]
     assert "抖音" in detail["draft"]["platforms"]
     assert {v["platform"] for v in detail["draft"]["variants"]} == {"小红书", "抖音"}
+    assert VIDEO_RENDER_CALLS and VIDEO_RENDER_CALLS[-1]["platform"] == "抖音"
     content = LAUNCH_CALLS[-1]["content"]
-    assert content["content_mode"] == "image_note"
-    assert content["cover_data_uri"].startswith("data:image/png;base64,")
+    assert content["content_mode"] == "video"
+    assert content["video_path"].endswith(".mp4")
+    assert content["video"]["output_path"].endswith(".mp4")
     assert len(content["title"]) <= 30
 
 
@@ -223,7 +243,7 @@ def test_expand_route_adds_missing_platform_variant(setup):
     assert xhs["body"] == "足够长的正文内容"
 
 
-def test_publish_to_douyin_prepares_image_note(setup):
+def test_publish_to_douyin_renders_video_from_draft(setup):
     value, _ = setup
     hotspot_id = run(value, platforms=["抖音"]).json()["data"]["candidate"]["id"]
     response = value.post(f"/internal/hotspots/{hotspot_id}:publish",
@@ -232,9 +252,17 @@ def test_publish_to_douyin_prepares_image_note(setup):
     assert response.status_code == 200, response.text
     assert LAUNCH_CALLS and LAUNCH_CALLS[-1]["platform"] == "抖音"
     content = LAUNCH_CALLS[-1]["content"]
-    assert content["content_mode"] == "image_note"
+    assert content["content_mode"] == "video"
+    assert content["video_path"].endswith(".mp4")
     assert content["title"] and content["body"]
-    assert content["cover_data_uri"].startswith("data:image/")
+    # The rendered video is stored on the draft, so a second publish reuses it.
+    calls_before = len(VIDEO_RENDER_CALLS)
+    second = value.post(f"/internal/hotspots/{hotspot_id}:publish",
+                        json={"platform": "抖音", "account_key": "default"},
+                        headers={"Idempotency-Key": str(uuid4())})
+    assert second.status_code == 200, second.text
+    assert len(VIDEO_RENDER_CALLS) == calls_before
+    assert LAUNCH_CALLS[-1]["content"]["video_path"] == content["video_path"]
 
 
 def test_publish_is_idempotent_for_a_repeated_key(setup):

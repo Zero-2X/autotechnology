@@ -8,7 +8,7 @@ composition root injects the pipeline so the module graph stays acyclic.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 from fastapi import Header, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
@@ -23,14 +23,14 @@ from modules.hotspot.topics import topic_seeds
 from modules.hotspot.pipeline import MAX_BASE_KEY_LENGTH
 
 
-# Hotspot desk supports 小红书 (text + image) and 抖音 (图文 image-note).
-# A 抖音 draft that carries only text still requires an image or video; see
-# PUBLISH_VIDEO_REQUIRED / PUBLISH_COVER_REQUIRED.
+# Hotspot desk supports 小红书 (text + image) and 抖音 (text -> generated video).
+# 抖音 publishes a vertical motion video rendered from the draft copy; the
+# route renders it on demand when the draft has no video yet.
 _PLATFORMS = {"小红书", "抖音"}
-# Platforms that require a local video file when no image-note mode exists.
-_VIDEO_PLATFORMS = {"YouTube", "TikTok"}
-# Platforms that can publish an image-note (图文) with a cover image.
-_IMAGE_NOTE_PLATFORMS = {"小红书", "抖音"}
+# Platforms that publish a video file.
+_VIDEO_PLATFORMS = {"抖音", "YouTube", "TikTok"}
+# Platforms that publish an image-note (图文) with a cover image.
+_IMAGE_NOTE_PLATFORMS = {"小红书"}
 _TITLE_LIMITS = {"小红书": 20, "抖音": 30}
 
 
@@ -90,7 +90,7 @@ def _desk_file(desk_dir: Path, name: str, media_type: str) -> FileResponse | JSO
 
 def install_hotspot_routes(
     app, *, pipeline, launch, desk_dir, tenant_context, header_uuid,
-    require_idempotency_key, success_response,
+    require_idempotency_key, success_response, video_render=None,
 ) -> None:
     """Register hotspot routes and the static desk page.
 
@@ -100,6 +100,36 @@ def install_hotspot_routes(
     `launch(platform, account_key, content) -> dict` and must always run with
     `auto_publish=False`; the desk never clicks Publish for the operator.
     """
+
+    def _ensure_douyin_video(*, org_id: str, hotspot_id: str, platform: str,
+                             candidate: Mapping[str, Any], variant: Mapping[str, Any],
+                             draft: Mapping[str, Any]) -> Mapping[str, Any] | None:
+        videos = draft.get("videos") if isinstance(draft.get("videos"), Mapping) else {}
+        record = videos.get(platform) if isinstance(videos, Mapping) else None
+        if isinstance(record, Mapping):
+            path = str(record.get("output_path") or "")
+            if path and Path(path).is_file():
+                return record
+        if video_render is None:
+            raise HotspotError(
+                "PUBLISH_VIDEO_REQUIRED",
+                "抖音发布需要视频文件；当前环境未配置视频渲染",
+            )
+        try:
+            rendered = video_render(candidate, variant, platform)
+        except HotspotError:
+            raise
+        except Exception as exc:
+            raise HotspotError(
+                "PUBLISH_VIDEO_REQUIRED",
+                f"抖音视频渲染失败：{exc}",
+            ) from exc
+        if not isinstance(rendered, Mapping) or not str(rendered.get("output_path") or "").strip():
+            raise HotspotError("PUBLISH_VIDEO_REQUIRED", "抖音视频渲染未返回视频文件")
+        pipeline.candidates.attach_draft_video(
+            org_id=org_id, hotspot_id=hotspot_id, platform=platform, video=rendered,
+        )
+        return rendered
 
     def context() -> tuple[str, str, Any]:
         current = tenant_context()
@@ -267,7 +297,16 @@ def install_hotspot_routes(
                         "DRAFT_PLATFORM_MISSING",
                         f"当前草稿没有「{platform}」平台的文案；请用包含该平台的扫描重新生成草稿",
                     )
-            if platform in _VIDEO_PLATFORMS and not (
+            video_record = None
+            if platform == "抖音":
+                video_record = _ensure_douyin_video(
+                    org_id=org_id, hotspot_id=hotspot_id, platform=platform,
+                    candidate=candidate, variant=variant, draft=draft,
+                )
+                if video_record is not None:
+                    draft = pipeline.candidates.latest_draft(
+                        org_id=org_id, hotspot_id=hotspot_id) or draft
+            elif platform in _VIDEO_PLATFORMS and not (
                     draft.get("video_path") or draft.get("video_url")
                     or variant.get("video_path") or variant.get("video_url")):
                 raise HotspotError(
@@ -323,6 +362,14 @@ def install_hotspot_routes(
             }
             if cover is not None:
                 payload["cover_data_uri"] = cover.get("data_uri") or ""
+            if video_record is not None:
+                payload["video_path"] = video_record.get("output_path") or ""
+                payload["video"] = {
+                    key: video_record[key]
+                    for key in ("output_path", "output_sha256", "media_object_id",
+                                "duration_seconds", "width", "height", "fps")
+                    if video_record.get(key) is not None
+                }
             response = launch(platform, account_key, payload)
             return pipeline.candidates.pipeline_command_save(
                 org_id=org_id, actor_id=actor_id, trace_id=current.trace_id,

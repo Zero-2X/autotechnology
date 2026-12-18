@@ -314,9 +314,44 @@ def test_session_metadata_preserves_last_publish_evidence(tmp_path):
     assert data["last_publish_status"] == "publish_submitted"
 
 
-def test_douyin_image_note_mode_selected_when_images_present(tmp_path, monkeypatch):
+def test_douyin_video_is_the_default_and_images_alone_do_not_switch_mode(tmp_path, monkeypatch):
     class Process:
         pid = 4329
+    monkeypatch.setattr(
+        "adapters.platform_browser.operator.subprocess.Popen",
+        lambda *args, **kwargs: Process(),
+    )
+    encoded = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jrZkAAAAASUVORK5CYII='
+    with pytest.raises(BrowserLaunchError) as error:
+        launch_platform_session(
+            "抖音", "acct-douyin", target="publish",
+            content={
+                "title": "标题",
+                "body": "正文",
+                "media_assets": [{"platform": "抖音", "data_uri": "data:image/png;base64," + encoded}],
+            },
+            root=Path(tmp_path),
+        )
+    assert error.value.code == "BROWSER_VIDEO_REQUIRED"
+    clip = Path(tmp_path) / "clip.mp4"
+    clip.write_bytes(b"fixture-video-bytes")
+    result = launch_platform_session(
+        "抖音", "acct-douyin", target="publish",
+        content={"title": "标题" * 20, "body": "视频描述正文", "video_path": str(clip)},
+        root=Path(tmp_path),
+    )
+    job = json.loads(
+        (Path(tmp_path) / ".local/platform-browser-jobs/抖音" / result["job_id"] / "job.json")
+        .read_text(encoding="utf-8")
+    )
+    assert job["content_mode"] == "video"
+    assert job["video_path"] == str(clip.resolve())
+    assert job["image_paths"] == []
+
+
+def test_douyin_image_note_mode_is_explicit_only(tmp_path, monkeypatch):
+    class Process:
+        pid = 4330
     monkeypatch.setattr(
         "adapters.platform_browser.operator.subprocess.Popen",
         lambda *args, **kwargs: Process(),
@@ -327,6 +362,7 @@ def test_douyin_image_note_mode_selected_when_images_present(tmp_path, monkeypat
         content={
             "title": "一个超过三十个字符的标题" * 3,
             "body": "图文描述正文",
+            "content_mode": "image_note",
             "media_assets": [{"platform": "抖音", "data_uri": "data:image/png;base64," + encoded}],
         },
         root=Path(tmp_path),

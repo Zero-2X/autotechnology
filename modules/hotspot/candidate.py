@@ -510,6 +510,41 @@ class HotspotCandidateService(HotspotStore):
             )
         return {"draft_id": draft_id, **content}
 
+    def attach_draft_video(
+        self, *, org_id: str, hotspot_id: str, platform: str,
+        video: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Store a rendered video record on the latest draft for one platform."""
+        tenant = uuid_text(org_id, "org_id")
+        identity = uuid_text(hotspot_id, "hotspot_id")
+        if platform not in {"小红书", "抖音"}:
+            raise HotspotError("INVALID_HOTSPOT_COMMAND", "platform must be 小红书 or 抖音")
+        if not isinstance(video, Mapping):
+            raise HotspotError("INVALID_HOTSPOT_COMMAND", "video must be an object")
+        output_path = text(video.get("output_path"), "output_path", 1024)
+        with self.transaction():
+            self._get_row(tenant, identity)
+            row = self._connection.execute(
+                "SELECT payload FROM hotspot_drafts "
+                "WHERE org_id = ? AND hotspot_id = ? "
+                "ORDER BY created_at DESC, id DESC LIMIT 1",
+                (tenant, identity),
+            ).fetchone()
+            if row is None:
+                raise HotspotError("DRAFT_REQUIRED", "run the pipeline before attaching a video")
+            stored = json.loads(row["payload"])
+            draft_id = stored["draft_id"]
+            content = dict(stored["payload"])
+            videos = dict(content.get("videos") or {})
+            videos[platform] = {**dict(video), "output_path": output_path}
+            content["videos"] = videos
+            self._connection.execute(
+                "UPDATE hotspot_drafts SET payload = ? WHERE org_id = ? AND id = ?",
+                (json.dumps({**stored, "payload": content}, ensure_ascii=False, sort_keys=True),
+                 tenant, draft_id),
+            )
+        return {"draft_id": draft_id, **content}
+
     # -- pipeline-level command bookkeeping ----------------------------------
     #
     # A pipeline run is a command in its own right: a same-key replay must not
